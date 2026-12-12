@@ -31,17 +31,27 @@ $rows = Db::all("
 // El propio primero, después las sociedades por nombre
 usort($rows, fn($a, $b) => [(int)$a['id'] !== (int)$user['cliente_id'], $a['razon_social']] <=> [(int)$b['id'] !== (int)$user['cliente_id'], $b['razon_social']]);
 
+// Relación de cada cuenta con la propia: sociedades que administra o sus administradores
+$propioId = (int)$user['cliente_id'];
+$socIds = array_map('intval', array_column(Db::all('SELECT sociedad_id FROM cliente_vinculos WHERE persona_id=? AND acceso=1', [$propioId]), 'sociedad_id'));
+$etiq = [];
+foreach (Acceso::cuentas($user) as $cu) $etiq[(int)$cu['id']] = $cu['relacion'] ?? '';
+$nSoc = count(array_filter($rows, fn($r) => in_array((int)$r['id'], $socIds, true)));
+$nAdm = count($rows) - 1 - $nSoc;
+$pl = fn(int $n, string $uno, string $varios) => $n . ' ' . ($n === 1 ? $uno : $varios);
+$partes = array_filter([$nSoc ? 'la de ' . ($nSoc === 1 ? 'la sociedad' : 'las ' . $nSoc . ' sociedades') . ' que administrás' : null,
+                        $nAdm ? 'la de ' . ($nAdm === 1 ? 'quien la administra' : 'sus ' . $nAdm . ' administradores') : null]);
 $deudaTot = array_sum(array_map(fn($r) => (float)$r['deuda'], $rows));
 $conVenc = count(array_filter($rows, fn($r) => $r['dfe_venc']));
 
 layout_top('Mi panel', $user); ?>
 <div class="cab"><div>
   <h1>Hola, <?= h(explode(' ', trim((string)$user['nombre']))[0] ?? '') ?></h1>
-  <p class="sub">Tu situación fiscal y la de las <?= count($rows) - 1 ?> sociedades que administrás.</p>
+  <p class="sub">Tu situación fiscal<?= $partes ? ' y ' . h(implode(' y ', $partes)) : '' ?>.</p>
 </div></div>
 
 <div class="kpis">
-  <div class="kpi"><div class="l">Cuentas</div><div class="n"><?= count($rows) ?></div><div class="d">vos + <?= count($rows) - 1 ?> sociedades</div></div>
+  <div class="kpi"><div class="l">Cuentas</div><div class="n"><?= count($rows) ?></div><div class="d">vos<?= $nSoc ? ' + ' . h($pl($nSoc, 'sociedad', 'sociedades')) : '' ?><?= $nAdm ? ' + ' . h($pl($nAdm, 'administrador', 'administradores')) : '' ?></div></div>
   <div class="kpi"><div class="l">Deuda total en ARCA</div><div class="n"<?= $deudaTot > 0 ? ' style="color:var(--red)"' : '' ?>><?= h(fmt_money($deudaTot)) ?></div><div class="d">según Cuentas Tributarias</div></div>
   <?php if (modulo_dfe()): ?><div class="kpi"><div class="l">Notificaciones con vencimiento</div><div class="n"><?= $conVenc ?></div><div class="d<?= $conVenc ? ' ambar' : '' ?>"><?= $conVenc ? 'revisalas con el estudio' : 'sin vencimientos próximos' ?></div></div>
   <?php else: $pagarTot = 0.0; foreach ($rows as $rr) { $pagarTot += TM\Resumen::aPagar((int)$rr['id']); } ?>
@@ -54,7 +64,7 @@ layout_top('Mi panel', $user); ?>
     <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
       <div style="min-width:0"><div style="font-weight:700;font-size:16px"><?= h($r['razon_social']) ?></div>
         <div class="cuit"><?= h(fmt_cuit($r['cuit'])) ?></div></div>
-      <span class="tag <?= $propio ? 't-blue' : 't-mut' ?>"><?= $propio ? 'Vos' : h($r['roles'] ?: 'Sociedad') ?></span>
+      <span class="tag <?= $propio ? 't-blue' : 't-mut' ?>"><?= $propio ? 'Vos' : h(in_array((int)$r['id'], $socIds, true) ? 'Sociedad' . ($r['roles'] ? ' · ' . $r['roles'] : '') : ($etiq[(int)$r['id']] ?: 'Administrador')) ?></span>
     </div>
     <?php if ($posR): ?><div style="margin-top:12px;padding:10px 12px;border-radius:8px;background:<?= ($posR['total_pagar'] ?? 0) > 0 ? 'var(--red-l)' : 'var(--ok-l)' ?>">
       <div style="font-size:12px;color:var(--mut)">A pagar · <?= h(TM\Planilla::etiquetaPeriodo($posR['periodo'])) ?></div>

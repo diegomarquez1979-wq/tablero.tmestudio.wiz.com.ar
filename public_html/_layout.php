@@ -31,6 +31,7 @@ function icono(string $n, int $s = 18): string
         'pagos'    => '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>',
         'calendario' => '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/>',
         'tablero'  => '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+        'ojo'      => '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
         'clientes' => '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
         'importar' => '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
         'sync'     => '<path d="M21 12a9 9 0 0 1-15.5 6.3L3 16"/><path d="M3 12a9 9 0 0 1 15.5-6.3L21 8"/><path d="M21 3v5h-5M3 21v-5h5"/>',
@@ -163,6 +164,16 @@ function layout_top(string $titulo, ?array $user = null): void
     .secciones { top:0; position:static }
   }
 </style></head><body>
+<?php if (TM\Auth::enVista()): $vv = $_SESSION['vista']; $vErr = $_SESSION['flash_err'] ?? ''; unset($_SESSION['flash_err']); ?>
+<div style="background:#13283f;color:#fff;font-size:13.5px">
+  <div style="max-width:1280px;margin:0 auto;padding:8px 20px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+    <?= icono('ojo', 16) ?><span><b>Vista cliente</b> · estás viendo el portal como <b><?= h($vv['razon']) ?></b><?= $vv['email'] ? ' (' . h($vv['email']) . ')' : ' · este cliente todavía no tiene acceso' ?>. No se puede modificar nada.</span>
+    <?php if ($vErr): ?><span style="background:#b42318;border-radius:5px;padding:2px 8px"><?= h($vErr) ?></span><?php endif ?>
+    <form method="post" action="vista.php" style="margin:0 0 0 auto"><input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>">
+      <button name="accion" value="salir" style="background:#fff;color:#13283f;border:0;border-radius:6px;padding:5px 12px;font-weight:600;cursor:pointer">Volver al estudio</button></form>
+  </div>
+</div>
+<?php endif ?>
 <header class="top"><div class="top-in">
   <a class="marca" href="<?= $rol === 'cliente' ? 'panel.php' : 'index.php' ?>"><img src="img/tm-logo.png" alt="Tablado Marquez · Estudio Contable" height="32"></a>
   <?php if ($user && $rol === 'cliente'): ?>
@@ -182,6 +193,7 @@ function layout_top(string $titulo, ?array $user = null): void
     <nav class="nav" aria-label="Principal">
       <a href="index.php"<?= $act(['index.php', 'calendario.php']) ?>><?= icono('tablero') ?><span>Panel de control</span></a>
       <a href="clientes.php"<?= $act(['clientes.php', 'cliente.php']) ?>><?= icono('clientes') ?><span>Clientes</span></a>
+      <a href="vista.php"<?= $act(['vista.php']) ?>><?= icono('ojo') ?><span>Vista cliente</span></a>
       <?php if (modulo_dfe()): ?><a href="sync.php"<?= $act(['sync.php']) ?>><?= icono('sync') ?><span>Sincronizar</span></a><?php endif ?>
     </nav>
   <?php endif ?>

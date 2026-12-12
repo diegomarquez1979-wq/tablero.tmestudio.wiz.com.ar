@@ -10,7 +10,7 @@ namespace TM;
 final class Auth
 {
     /** Páginas que puede abrir un usuario cliente. */
-    private const PAGINAS_CLIENTE = ['panel.php', 'cliente.php', 'facturacion.php', 'resumen.php', 'reporte.php', 'logout.php'];
+    private const PAGINAS_CLIENTE = ['panel.php', 'cliente.php', 'facturacion.php', 'resumen.php', 'reporte.php', 'logout.php', 'vista.php'];
 
     public static function start(): void
     {
@@ -70,6 +70,12 @@ final class Auth
         self::start();
         if (empty($_SESSION['uid'])) { header('Location: login.php'); exit; }
 
+        // Vista cliente: el estudio mira el portal como un cliente, sin poder modificar nada
+        if (self::enVista() && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && basename($_SERVER['SCRIPT_NAME'] ?? '') !== 'vista.php') {
+            $_SESSION['flash_err'] = 'Estás en Vista cliente: no se puede modificar nada. Volvé al estudio para hacer cambios.';
+            header('Location: ' . ($_SERVER['HTTP_REFERER'] ?? 'panel.php'));
+            exit;
+        }
         if (($_SESSION['rol'] ?? '') === 'cliente') {
             $pagina = basename($_SERVER['SCRIPT_NAME'] ?? '');
             if (empty($_SESSION['cliente_id'])) { self::logout(); header('Location: login.php'); exit; }
@@ -79,6 +85,38 @@ final class Auth
             }
         }
         return $_SESSION;
+    }
+
+    /** ¿Un usuario del estudio está mirando el portal como cliente? */
+    public static function enVista(): bool
+    {
+        return !empty($_SESSION['vista']['rol']);
+    }
+
+    /** El usuario del estudio pasa a ver el portal como el cliente indicado. */
+    public static function entrarVista(int $clienteId): void
+    {
+        if (self::enVista() || ($_SESSION['rol'] ?? '') === 'cliente') throw new \RuntimeException('Sólo un usuario del estudio puede usar la vista cliente.');
+        $c = Db::one('SELECT id, razon_social FROM clientes WHERE id=? AND activo=1', [$clienteId]);
+        if (!$c) throw new \RuntimeException('Cliente inexistente.');
+        $u = Db::one("SELECT nombre, email FROM usuarios WHERE rol='cliente' AND cliente_id=? AND activo=1", [$clienteId]);
+        $_SESSION['vista'] = ['rol' => $_SESSION['rol'], 'nombre' => $_SESSION['nombre'], 'cliente_id' => $_SESSION['cliente_id'] ?? null,
+                              'email' => $u['email'] ?? null, 'razon' => $c['razon_social']];
+        $_SESSION['rol'] = 'cliente';
+        $_SESSION['cliente_id'] = (int)$c['id'];
+        $_SESSION['nombre'] = $u['nombre'] ?? $c['razon_social'];
+        Db::log('vista_cliente', (int)$c['id'], true, 'Vista cliente abierta por ' . $_SESSION['vista']['nombre']);
+    }
+
+    /** Vuelve a la sesión del estudio. */
+    public static function salirVista(): ?int
+    {
+        if (!self::enVista()) return null;
+        $cid = (int)$_SESSION['cliente_id'];
+        $v = $_SESSION['vista'];
+        $_SESSION['rol'] = $v['rol']; $_SESSION['nombre'] = $v['nombre']; $_SESSION['cliente_id'] = $v['cliente_id'];
+        unset($_SESSION['vista']);
+        return $cid;
     }
 
     public static function esCliente(array $s): bool

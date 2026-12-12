@@ -153,6 +153,8 @@ layout_top($c['razon_social'], $user); ?>
   <div id="reporte" style="display:flex;flex-wrap:wrap;gap:8px;position:relative">
     <a class="btn" href="resumen.php?id=<?= (int)$c['id'] ?>"><?= icono('pdf', 16) ?><?= $esCli ? 'Mi resumen impositivo' : 'Resumen del cliente' ?></a>
     <a class="btn btn-sec" href="reporte.php?id=<?= (int)$c['id'] ?>&amp;detallado=1&amp;ver=1" target="_blank" rel="noopener">Reporte detallado (PDF)</a>
+    <?php if (!$esCli): ?><form method="post" action="vista.php" style="margin:0"><input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><input type="hidden" name="cliente_id" value="<?= (int)$c['id'] ?>">
+      <button name="accion" value="entrar" class="btn-sec" title="Ver el portal como lo ve este cliente">Ver como cliente</button></form><?php endif ?>
     <?php if (!$esCli && $puede): ?>
     <form method="post" style="margin:0" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Sincronizando…'">
       <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><input type="hidden" name="cliente_id" value="<?= $id ?>"><input type="hidden" name="accion" value="revisar_comp">
