@@ -41,7 +41,10 @@ $nAdm = count($rows) - 1 - $nSoc;
 $pl = fn(int $n, string $uno, string $varios) => $n . ' ' . ($n === 1 ? $uno : $varios);
 $partes = array_filter([$nSoc ? 'la de ' . ($nSoc === 1 ? 'la sociedad' : 'las ' . $nSoc . ' sociedades') . ' que administrás' : null,
                         $nAdm ? 'la de ' . ($nAdm === 1 ? 'quien la administra' : 'sus ' . $nAdm . ' administradores') : null]);
-$deudaTot = array_sum(array_map(fn($r) => (float)$r['deuda'], $rows));
+// Deuda con ARCA = Cuentas Tributarias + saldo de planes de facilidades (lo que pasa a un plan sale del SCT)
+foreach ($rows as &$rw) { $rw['planes'] = TM\Resumen::saldoPlanes((int)$rw['id']); } unset($rw);
+$deudaTot = array_sum(array_map(fn($r) => (float)$r['deuda'] + $r['planes'], $rows));
+$hayPlanes = array_sum(array_column($rows, 'planes')) > 0;
 $conVenc = count(array_filter($rows, fn($r) => $r['dfe_venc']));
 
 layout_top('Mi panel', $user); ?>
@@ -60,7 +63,7 @@ layout_top('Mi panel', $user); ?>
 
 <div class="kpis">
   <div class="kpi"><div class="l">Cuentas</div><div class="n"><?= count($rows) ?></div><div class="d">vos<?= $nSoc ? ' + ' . h($pl($nSoc, 'sociedad', 'sociedades')) : '' ?><?= $nAdm ? ' + ' . h($pl($nAdm, 'administrador', 'administradores')) : '' ?></div></div>
-  <div class="kpi"><div class="l">Deuda total en ARCA</div><div class="n"<?= $deudaTot > 0 ? ' style="color:var(--red)"' : '' ?>><?= h(fmt_money($deudaTot)) ?></div><div class="d">según Cuentas Tributarias</div></div>
+  <div class="kpi"><div class="l">Deuda total con ARCA</div><div class="n"<?= $deudaTot > 0 ? ' style="color:var(--red)"' : '' ?>><?= h(fmt_money($deudaTot)) ?></div><div class="d"><?= $hayPlanes ? 'Cuentas Tributarias + planes de facilidades' : 'según Cuentas Tributarias' ?></div></div>
   <?php if (modulo_dfe()): ?><div class="kpi"><div class="l">Notificaciones con vencimiento</div><div class="n"><?= $conVenc ?></div><div class="d<?= $conVenc ? ' ambar' : '' ?>"><?= $conVenc ? 'revisalas con el estudio' : 'sin vencimientos próximos' ?></div></div>
   <?php else: $pagarTot = 0.0; foreach ($rows as $rr) { $pagarTot += TM\Resumen::aPagar((int)$rr['id']); } ?>
   <div class="kpi"><div class="l">A pagar este mes</div><div class="n"<?= $pagarTot > 0 ? ' style="color:var(--red)"' : '' ?>><?= h(fmt_money($pagarTot)) ?></div><div class="d">entre todas tus cuentas</div></div><?php endif ?>
@@ -78,7 +81,9 @@ layout_top('Mi panel', $user); ?>
       <div style="font-size:12px;color:var(--mut)">A pagar · <?= h(TM\Planilla::etiquetaPeriodo($posR['periodo'])) ?></div>
       <div style="font-weight:700;font-size:18px;color:<?= ($posR['total_pagar'] ?? 0) > 0 ? 'var(--red)' : 'var(--ok)' ?>"><?= ($posR['total_pagar'] ?? 0) > 0 ? h(fmt_money($posR['total_pagar'])) : 'Nada a pagar' ?></div></div><?php endif ?>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;font-size:13px">
-      <div><div style="color:var(--mut)">Deuda ARCA</div><div style="font-weight:600;<?= (float)$r['deuda'] > 0 ? 'color:var(--red)' : '' ?>"><?= $r['deuda'] === null ? 'sin datos' : h(fmt_money($r['deuda'])) ?></div></div>
+      <?php $dR = (float)$r['deuda'] + $r['planes']; ?>
+      <div><div style="color:var(--mut)">Deuda ARCA</div><div style="font-weight:600;<?= $dR > 0 ? 'color:var(--red)' : '' ?>"><?= $r['deuda'] === null && !$r['planes'] ? 'sin datos' : h(fmt_money($dR)) ?></div>
+        <?php if ($r['planes'] > 0): ?><div style="font-size:11.5px;color:var(--mut)">incluye <?= h(fmt_money($r['planes'])) ?> en planes</div><?php endif ?></div>
       <div><div style="color:var(--mut)"><?= $mono ? 'Régimen' : 'Última DDJJ IVA' ?></div><div style="font-weight:600"><?= $mono ? 'Monotributo' : ($per ? h(substr($per, 4, 2) . '/' . substr($per, 0, 4)) . ((float)$pagar > 0 ? ' · a pagar' : '') : 'sin datos') ?></div></div>
       <?php if (modulo_dfe()): ?><div><div style="color:var(--mut)">Domicilio electrónico</div><div style="font-weight:600"><?= (int)$r['dfe_30'] ?> en 30 días</div></div>
       <div><div style="color:var(--mut)">Próximo vencimiento</div><div style="font-weight:600;<?= $r['dfe_venc'] ? 'color:var(--amb)' : '' ?>"><?= $r['dfe_venc'] ? h(date('d/m/Y', strtotime($r['dfe_venc']))) : '—' ?></div></div><?php endif ?>

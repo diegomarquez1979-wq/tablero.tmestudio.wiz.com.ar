@@ -196,9 +196,10 @@ Tablado Marquez · Estudio Contable</textarea></label>
 <div class="kpis">
   <?php if (modulo_dfe()): ?><div class="kpi"><div class="l">Domicilio electrónico</div><div class="n"><?= $dfePend ?></div>
     <div class="d<?= $dfeProx ? ' ambar' : '' ?>"><?= $dfeProx ? 'Próximo vencimiento ' . h(date('d/m', strtotime($dfeProx))) : ($dfePend ? 'sin revisar' : 'sin pendientes') ?></div></div><?php endif ?>
-  <div class="kpi"><div class="l">Deuda Cuentas Tributarias</div>
-    <div class="n"<?= $sctR['totales']['total'] > 0 ? ' style="color:var(--red)"' : '' ?>><?= $sctR['filas'] ? h(fmt_money($sctR['totales']['total'])) : '—' ?></div>
-    <div class="d"><?= $sctR['fecha'] ? 'al ' . h(date('d/m/Y', strtotime($sctR['fecha']))) : 'sin datos' ?></div></div>
+  <?php $plK = TM\Resumen::saldoPlanes((int)$c['id']); $dK = (float)$sctR['totales']['total'] + $plK; ?>
+  <div class="kpi"><div class="l">Deuda con ARCA</div>
+    <div class="n"<?= $dK > 0 ? ' style="color:var(--red)"' : '' ?>><?= $sctR['filas'] || $plK ? h(fmt_money($dK)) : '—' ?></div>
+    <div class="d"><?= $sctR['fecha'] ? 'Cuentas Tributarias al ' . h(date('d/m/Y', strtotime($sctR['fecha']))) : 'sin datos de Cuentas Tributarias' ?><?= $plK > 0 ? ' · incluye ' . h(fmt_money($plK)) . ' en planes' : '' ?></div></div>
   <?php if ($monoR): $pct = $monoR['porcentaje']; ?>
   <div class="kpi"><div class="l">Monotributo · categoría <?= h($monoR['categoria'] ?? '?') ?></div>
     <div class="n"<?= $pct !== null && $pct >= 80 ? ' style="color:' . ($pct >= 100 ? 'var(--red)' : 'var(--amb)') . '"' : '' ?>><?= $pct === null ? '—' : number_format($pct, 1, ',', '.') . ' %' ?></div>

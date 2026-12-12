@@ -178,16 +178,17 @@ final class Resumen
                 'nota' => 'Comprobantes · ' . self::etiquetaSync($sync['comprobantes'])];
         }
 
-        // 4) Deudas (Cuentas Tributarias)
-        if ($sct['fecha']) {
-            $fsct = date('d/m/Y', strtotime($sct['fecha']));
+        // 4) Deudas con ARCA: Cuentas Tributarias + saldo de los planes de facilidades (la deuda que pasa a un plan sale del SCT)
+        $planesDeuda = array_values(array_filter(Planes::delCliente($clienteId), fn($pl) => !$pl['sin_cronograma'] && $pl['saldo_pendiente'] > 0));
+        if ($sct['fecha'] || $planesDeuda) {
+            $fsct = $sct['fecha'] ? date('d/m/Y', strtotime($sct['fecha'])) : null;
             // Comparación con el mes anterior (último SCT de cada mes)
             $compara = null;
-            $evo = Sct::evolucion($clienteId, 2);
+            $evo = $sct['fecha'] ? Sct::evolucion($clienteId, 2) : [];
             if (count($evo) === 2 && $evo[1]['var'] !== null) {
                 $a = $evo[0]; $v = $evo[1]['var'];
                 $compara = 'Comparando el ' . date('d/m/Y', strtotime($a['fecha'])) . ' vs. el ' . date('d/m/Y', strtotime($evo[1]['fecha'])) . ', '
-                    . (abs($v) < 0.01 ? 'la deuda no cambió.' : 'la deuda ' . ($v < 0 ? 'bajó ' : 'subió ') . self::m(abs($v))
+                    . (abs($v) < 0.01 ? 'la deuda en Cuentas Tributarias no cambió.' : 'la deuda en Cuentas Tributarias ' . ($v < 0 ? 'bajó ' : 'subió ') . self::m(abs($v))
                     . ($evo[1]['var_pct'] !== null ? ' (' . number_format(abs($evo[1]['var_pct']), 1, ',', '.') . '%)' : '') . '.');
             }
             $grupos = [];
@@ -200,26 +201,38 @@ final class Resumen
                 $g['cap'] += (float)$r['deuda']; $g['res'] += (float)$r['int_resarcitorio']; $g['pun'] += (float)$r['int_punitorio'];
                 unset($g);
             }
-            if ($grupos) {
-                $filasD = []; $tot = [0.0, 0.0, 0.0];
-                foreach ($grupos as $imp => $g) {
-                    $pers = array_values(array_unique($g['per'])); sort($pers);
-                    $n = count($pers);
-                    $rango = $n ? "\n" . $n . ($n === 1 ? ' período: ' . self::etqPeriodo($pers[0]) : ' períodos: ' . self::etqPeriodo($pers[0]) . ' a ' . self::etqPeriodo($pers[$n - 1])) : '';
-                    $nom = preg_replace_callback('/\b(Iva|Arba|Afip|Arca|Sicore|Suss)\b/u', fn($m) => mb_strtoupper($m[1]), mb_convert_case(mb_strtolower($imp), MB_CASE_TITLE));
-                    $filasD[] = [$nom . $rango,
-                        $g['cap'] ? self::m($g['cap']) : '-', $g['res'] ? self::m($g['res']) : '-', $g['pun'] ? self::m($g['pun']) : '-', self::m($g['cap'] + $g['res'] + $g['pun'])];
-                    $tot[0] += $g['cap']; $tot[1] += $g['res']; $tot[2] += $g['pun'];
-                }
-                usort($filasD, fn($a, $b) => Planilla::num($b[4]) <=> Planilla::num($a[4]));
-                $tt = array_sum($tot);
-                $sec[] = ['titulo' => 'DEUDAS CON ARCA', 'textos' => array_values(array_filter(["Según ARCA al $fsct, tenés deudas por " . self::m($tt) . ' (incluye intereses). Te recomendamos regularizarlas: consultanos cómo.', $compara])),
-                    'monto' => null, 'head' => ['Impuesto y períodos adeudados', 'Capital', 'Int. resarc. / actualiz.', 'Int. punitorios', 'Total'],
+            $filasD = []; $tot = [0.0, 0.0, 0.0];
+            foreach ($grupos as $imp => $g) {
+                $pers = array_values(array_unique($g['per'])); sort($pers);
+                $n = count($pers);
+                $rango = $n ? "\n" . $n . ($n === 1 ? ' período: ' . self::etqPeriodo($pers[0]) : ' períodos: ' . self::etqPeriodo($pers[0]) . ' a ' . self::etqPeriodo($pers[$n - 1])) : '';
+                $nom = preg_replace_callback('/\b(Iva|Arba|Afip|Arca|Sicore|Suss)\b/u', fn($m) => mb_strtoupper($m[1]), mb_convert_case(mb_strtolower($imp), MB_CASE_TITLE));
+                $filasD[] = [$nom . $rango,
+                    $g['cap'] ? self::m($g['cap']) : '-', $g['res'] ? self::m($g['res']) : '-', $g['pun'] ? self::m($g['pun']) : '-', self::m($g['cap'] + $g['res'] + $g['pun'])];
+                $tot[0] += $g['cap']; $tot[1] += $g['res']; $tot[2] += $g['pun'];
+            }
+            usort($filasD, fn($a, $b) => Planilla::num($b[4]) <=> Planilla::num($a[4]));
+            $tSct = array_sum($tot);
+            $tPl = 0.0;
+            foreach ($planesDeuda as $pl) {
+                $intF = max(0, $pl['saldo_pendiente'] - $pl['capital_pendiente']);
+                $filasD[] = ["Plan de facilidades {$pl['nro_plan']}\n" . $pl['pendientes'] . ($pl['pendientes'] === 1 ? ' cuota pendiente' : ' cuotas pendientes') . ($pl['impagas'] ? ' (' . count($pl['impagas']) . ' impaga' . (count($pl['impagas']) > 1 ? 's' : '') . ')' : ''),
+                    self::m($pl['capital_pendiente']), $intF ? self::m($intF) : '-', '-', self::m($pl['saldo_pendiente'])];
+                $tot[0] += $pl['capital_pendiente']; $tot[1] += $intF; $tPl += $pl['saldo_pendiente'];
+            }
+            $tt = $tSct + $tPl;
+            $notaD = trim(($fsct ? 'Cuentas Tributarias · ' . self::etiquetaSync($sync['sct']) : '') . ($planesDeuda ? ($fsct ? ' · ' : '') . 'planes según Mis Facilidades' : ''));
+            if ($filasD) {
+                if ($planesDeuda && $tSct > 0) $txt = 'Tenés deudas con ARCA por ' . self::m($tt) . ': ' . self::m($tSct) . " en Cuentas Tributarias al $fsct (incluye intereses) y " . self::m($tPl) . ' en planes de facilidades.';
+                elseif ($planesDeuda) $txt = ($fsct ? "Según ARCA al $fsct no tenés deudas fuera de los planes. " : '') . 'Te quedan ' . self::m($tPl) . ' por pagar en planes de facilidades.';
+                else $txt = "Según ARCA al $fsct, tenés deudas por " . self::m($tt) . ' (incluye intereses). Te recomendamos regularizarlas: consultanos cómo.';
+                $sec[] = ['titulo' => 'DEUDAS CON ARCA', 'textos' => array_values(array_filter([$txt, $compara])),
+                    'monto' => null, 'head' => ['Impuesto y períodos adeudados', 'Capital', 'Intereses', 'Int. punitorios', 'Total'],
                     'filas' => $filasD, 'total' => ['Total', self::m($tot[0]), self::m($tot[1]), self::m($tot[2]), self::m($tt)],
-                    'nota' => 'Cuentas Tributarias · ' . self::etiquetaSync($sync['sct'])];
+                    'nota' => $notaD];
             } else {
                 $sec[] = ['titulo' => 'DEUDAS CON ARCA', 'textos' => array_values(array_filter(["Según ARCA al $fsct, no tenés deudas.", $compara])), 'monto' => null, 'head' => null, 'filas' => [], 'total' => null,
-                    'nota' => 'Cuentas Tributarias · ' . self::etiquetaSync($sync['sct'])];
+                    'nota' => $notaD];
             }
         }
 
@@ -281,6 +294,12 @@ final class Resumen
         ];
     }
 
+    /** Saldo pendiente de los planes de facilidades del cliente (lo que sigue debiendo en planes). */
+    public static function saldoPlanes(int $clienteId): float
+    {
+        return round(array_sum(array_map(fn($pl) => $pl['sin_cronograma'] ? 0 : $pl['saldo_pendiente'], Planes::delCliente($clienteId))), 2);
+    }
+
     /**
      * Monotributistas: deuda en Cuentas Tributarias, tope de la categoría, facturado de 12 meses y
      * la evolución mensual de ventas y compras. Lo usan la página "Mi situación fiscal" y su PDF. null si no es monotributista.
@@ -303,7 +322,7 @@ final class Resumen
             $serie[] = ['etq' => $mesC[(int)$d->format('n')], 'anio' => $d->format('y'), 'tip' => $mesC[(int)$d->format('n')] . ' ' . $d->format('Y'),
                         'v' => max(0, $evo[$key]['emitido'] ?? 0), 'c' => max(0, $evo[$key]['recibido'] ?? 0)];
         }
-        return ['mono' => $mono, 'sct' => Sct::ultima($id), 'fact12' => $fact12, 'serie' => $serie,
+        return ['mono' => $mono, 'sct' => Sct::ultima($id), 'planes' => self::saldoPlanes($id), 'fact12' => $fact12, 'serie' => $serie,
                 'hay_evo' => array_sum(array_column($serie, 'v')) + array_sum(array_column($serie, 'c')) > 0];
     }
 }

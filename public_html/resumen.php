@@ -20,7 +20,7 @@ $r = TM\Resumen::obtener($id, $per);
 $visibles = $esCli ? TM\Acceso::visibles($user) : [];
 // Monotributistas: recuadros de deuda, tope de la categoría, facturación y evolución (los mismos datos que el PDF)
 $mr = TM\Resumen::monotributo($c);
-if ($mr) { $monoR = $mr['mono']; $sctR = $mr['sct']; $fact12 = $mr['fact12']; $serie = $mr['serie']; $hayEvo = $mr['hay_evo']; } else { $monoR = null; }
+if ($mr) { $monoR = $mr['mono']; $sctR = $mr['sct']; $plR = $mr['planes']; $fact12 = $mr['fact12']; $serie = $mr['serie']; $hayEvo = $mr['hay_evo']; } else { $monoR = null; }
 
 /** Mini gráfico de barras agrupadas (ventas vs compras), SVG sin dependencias. */
 function mini_evolucion(array $serie): string
@@ -176,9 +176,10 @@ layout_top('Resumen impositivo', $user); ?>
 
 <?php if ($monoR): $pct = $monoR['porcentaje']; ?>
 <div class="kpis kpis-mono">
-  <div class="kpi"><div class="l">Deuda Cuentas Tributarias</div>
-    <div class="n"<?= $sctR['totales']['total'] > 0 ? ' style="color:var(--red)"' : '' ?>><?= $sctR['filas'] ? h(fmt_money($sctR['totales']['total'])) : '—' ?></div>
-    <div class="d"><?= $sctR['fecha'] ? 'al ' . h(date('d/m/Y', strtotime($sctR['fecha']))) : 'sin datos' ?></div></div>
+  <?php $dM = (float)$sctR['totales']['total'] + $plR; ?>
+  <div class="kpi"><div class="l">Deuda con ARCA</div>
+    <div class="n"<?= $dM > 0 ? ' style="color:var(--red)"' : '' ?>><?= $sctR['filas'] || $plR ? h(fmt_money($dM)) : '—' ?></div>
+    <div class="d"><?= $sctR['fecha'] ? 'Cuentas Tributarias al ' . h(date('d/m/Y', strtotime($sctR['fecha']))) : 'sin datos de Cuentas Tributarias' ?><?= $plR > 0 ? ' · incluye ' . h(fmt_money($plR)) . ' en planes' : '' ?></div></div>
   <div class="kpi"><div class="l">Monotributo · categoría <?= h($monoR['categoria'] ?? '?') ?></div>
     <div class="n"<?= $pct !== null && $pct >= 80 ? ' style="color:' . ($pct >= 100 ? 'var(--red)' : 'var(--amb)') . '"' : '' ?>><?= $pct === null ? '—' : number_format($pct, 1, ',', '.') . ' %' ?></div>
     <div class="d">del tope · facturado <?= h(fmt_money($monoR['facturado'])) ?></div></div>

@@ -88,8 +88,9 @@ final class ResumenPdf
         $gap = 9; $w = (self::R - self::L - 2 * $gap) / 3; $h = 50; $y = $this->y;
         $pct = $mono['porcentaje'];
         $cajas = [
-            ['DEUDA CUENTAS TRIBUTARIAS', $sct['filas'] ? self::plata((float)$sct['totales']['total']) : '-', $sct['fecha'] ? 'al ' . date('d/m/Y', strtotime($sct['fecha'])) : 'sin datos',
-                $sct['filas'] && $sct['totales']['total'] > 0 ? self::ROJO : self::NAVY],
+            ['DEUDA CON ARCA', $sct['filas'] || $mr['planes'] ? self::plata((float)$sct['totales']['total'] + $mr['planes']) : '-',
+                ($sct['fecha'] ? 'SCT al ' . date('d/m/Y', strtotime($sct['fecha'])) : 'sin datos de SCT') . ($mr['planes'] > 0 ? ' · incluye planes' : ''),
+                (float)$sct['totales']['total'] + $mr['planes'] > 0 ? self::ROJO : self::NAVY],
             ['MONOTRIBUTO · CATEGORÍA ' . ($mono['categoria'] ?? '?'), $pct === null ? '-' : number_format($pct, 1, ',', '.') . ' %', 'del tope · facturado ' . self::plata((float)$mono['facturado']),
                 $pct !== null && $pct >= 100 ? self::ROJO : ($pct !== null && $pct >= 80 ? '#b54708' : self::NAVY)],
             ['FACTURADO ÚLTIMOS 12 MESES', $mr['fact12'] ? self::plata($mr['fact12']) : '-', 'según Mis Comprobantes', self::NAVY],

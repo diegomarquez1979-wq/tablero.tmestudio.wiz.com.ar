@@ -11,6 +11,11 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.11', '2026-12-12', 'La deuda incluye los planes de facilidades', [
+            'Deuda con ARCA = Cuentas Tributarias + saldo pendiente de los planes (la deuda que pasa a un plan deja de figurar en el SCT).',
+            'Resumen del cliente (web, PDF y mail): "Deudas con ARCA" suma una fila por cada plan con sus cuotas pendientes.',
+            'Panel del cliente, recuadros del monotributista y ficha: la deuda indica cuánto corresponde a planes.',
+        ]],
         ['1.10', '2026-12-12', 'Novedades y planes con pagos reales', [
             'Campanita de novedades: el control de versiones del tablero, con lo que se va sumando.',
             'Planes de facilidades: se cruza el cronograma con el detalle de pagos de Mis Facilidades (cuotas pagadas con fecha, impagas y pagos a cuenta).',
