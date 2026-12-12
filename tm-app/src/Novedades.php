@@ -1,0 +1,81 @@
+<?php
+declare(strict_types=1);
+
+namespace TM;
+
+/**
+ * Control de versiones del tablero: qué se fue sumando en cada versión (campanita de arriba a la derecha).
+ * Para una versión nueva, agregar una entrada AL PRINCIPIO de LISTA.
+ */
+final class Novedades
+{
+    /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
+    public const LISTA = [
+        ['1.10', '2026-12-12', 'Novedades y planes con pagos reales', [
+            'Campanita de novedades: el control de versiones del tablero, con lo que se va sumando.',
+            'Planes de facilidades: se cruza el cronograma con el detalle de pagos de Mis Facilidades (cuotas pagadas con fecha, impagas y pagos a cuenta).',
+            'Varios planes por cliente: cada PDF se asigna por su número de plan, sin importar el nombre del archivo.',
+            'Panel del cliente: "A pagar" suma las cuotas de planes y las tarjetas quedan alineadas.',
+        ]],
+        ['1.9', '2026-12-11', 'Planes de facilidades y situación fiscal del monotributista', [
+            'Planes de facilidades de ARCA: se lee el cronograma de Mis Facilidades desde la subcarpeta PARCA o desde Importar archivos.',
+            'Resumen del cliente: la cuota del plan en "Este mes tenés que pagar" y una sección Planes de facilidades.',
+            'Mi situación fiscal (monotributistas): recuadros de deuda, tope de la categoría y facturación, y un gráfico de ventas y compras de 12 meses, también en el PDF.',
+        ]],
+        ['1.8', '2026-12-11', 'Vista cliente y comprobantes', [
+            'Vista cliente: el estudio ve el portal exactamente como lo ve cada cliente, sin poder modificar nada.',
+            'Vista detallada: links a la DDJJ, el acuse y el VEP en las tablas de IVA e IIBB ARBA (el cliente los abre sin acceso a Drive).',
+            'El código del tablero quedó versionado en GitHub (tablero.tmestudio.wiz.com.ar).',
+        ]],
+        ['1.7', '2026-12-11', 'Panel de control', [
+            'Tablero y calendario unificados en el Panel de control: recuadros, calendario del mes y detalle.',
+            'Casilla de presentado con la fecha y columna "Liquidado por" para asignar a quién del estudio le toca cada impuesto.',
+            'Menú simplificado: Importar archivos y Calendario de vencimientos pasaron al menú del usuario.',
+        ]],
+        ['1.6', '2026-12-11', 'Mails, pagos e IIBB ARBA', [
+            'Mails con el diseño del estudio y envío por SMTP desde una casilla propia; aviso por mail al dar de alta usuarios y clientes.',
+            'Pagos: se importa la consulta de VEPs de ARCA (aunque la baje el administrador) y se cruza con los VEP emitidos.',
+            'Aviso de deudas de ARBA: verifica qué meses de IIBB quedaron pagos.',
+            'IIBB ARBA: lectura de DDJJ, VEP y acuses, con la tabla de DDJJ presentadas en la ficha y en el reporte.',
+            'F.931 pasa a llamarse EMPLEADOR-APORTES SEG. SOCIAL y se lee desde la carpeta Sueldos.',
+        ]],
+        ['1.5', '2026-12-10', 'Comprobantes de liquidación desde Drive', [
+            'Carpeta de comprobantes por cliente: DDJJ, VEP y acuses se leen solos al sincronizar y marcan la presentación.',
+            'Cuentas tributarias: comparación entre exportaciones de SCT y soporte del formato .xls.',
+            'Resumen del cliente armado con los datos del tablero (sin la planilla), en la web, en PDF y por mail.',
+        ]],
+    ];
+
+    public static function actual(): string
+    {
+        return self::LISTA[0][0];
+    }
+
+    private static function asegurarColumna(): void
+    {
+        if (!Db::one("SHOW COLUMNS FROM usuarios LIKE 'novedades_vistas'")) {
+            Db::exec("ALTER TABLE usuarios ADD COLUMN novedades_vistas VARCHAR(20) NULL");
+        }
+    }
+
+    /** ¿El usuario tiene versiones sin ver? */
+    public static function hayNuevas(int $usuarioId): bool
+    {
+        self::asegurarColumna();
+        $vista = (string)(Db::one('SELECT novedades_vistas FROM usuarios WHERE id=?', [$usuarioId])['novedades_vistas'] ?? '');
+        return $vista === '' || version_compare(self::actual(), $vista, '>');
+    }
+
+    /** Versión que el usuario ya vio (null = ninguna): para resaltar lo nuevo. */
+    public static function vista(int $usuarioId): ?string
+    {
+        self::asegurarColumna();
+        return Db::one('SELECT novedades_vistas FROM usuarios WHERE id=?', [$usuarioId])['novedades_vistas'] ?? null;
+    }
+
+    public static function marcarVistas(int $usuarioId): void
+    {
+        self::asegurarColumna();
+        Db::exec('UPDATE usuarios SET novedades_vistas=? WHERE id=?', [self::actual(), $usuarioId]);
+    }
+}

@@ -31,6 +31,7 @@ function icono(string $n, int $s = 18): string
         'pagos'    => '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>',
         'calendario' => '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/>',
         'tablero'  => '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+        'campana'  => '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
         'ojo'      => '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
         'clientes' => '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
         'importar' => '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
@@ -76,6 +77,20 @@ function layout_top(string $titulo, ?array $user = null): void
   .nav a:hover { background:#f2f4f7; color:var(--tx) }
   .nav a.activo { background:var(--acc-l); color:var(--acc); font-weight:600 }
   .usuario { position:relative; margin-left:auto }
+  .der { margin-left:auto; display:flex; align-items:center; gap:4px }
+  .der .usuario { margin-left:0 }
+  .campana { position:relative }
+  .campana summary { list-style:none; cursor:pointer; width:38px; height:38px; border-radius:8px; display:flex; align-items:center; justify-content:center; color:var(--mut); position:relative }
+  .campana summary::-webkit-details-marker { display:none }
+  .campana summary:hover, .campana[open] summary { background:#f2f4f7; color:var(--tx) }
+  .campana .punto { position:absolute; top:8px; right:9px; width:8px; height:8px; border-radius:50%; background:#d92d20; box-shadow:0 0 0 2px #fff }
+  .campana .panel { position:absolute; right:0; top:44px; width:min(380px, 92vw); background:#fff; border:1px solid var(--line); border-radius:10px; box-shadow:0 10px 30px rgba(16,24,40,.12); z-index:30; max-height:70vh; overflow:auto }
+  .campana .panel .cab { padding:12px 16px; margin:0; gap:8px; border-bottom:1px solid var(--line2); display:flex; justify-content:space-between; align-items:baseline; font-size:14px }
+  .campana .panel .v { padding:12px 16px; margin:0; border-bottom:1px solid var(--line2) }
+  .campana .panel .v ul li { margin:0 0 2px }
+  .campana .panel .v b { font-size:13.5px } .campana .panel .v .f { color:var(--mut); font-size:12px }
+  .campana .panel ul { margin:6px 0 0; padding-left:18px; font-size:13px; line-height:1.45; color:var(--tx) }
+  .campana .panel .todas { display:block; padding:10px 16px; font-size:13px; text-align:center }
   .usuario summary { list-style:none; display:flex; align-items:center; gap:10px; cursor:pointer; padding:4px; border-radius:8px; color:var(--mut); font-size:13px }
   .usuario summary::-webkit-details-marker { display:none }
   .usuario summary:hover { background:#f2f4f7 }
@@ -198,6 +213,27 @@ function layout_top(string $titulo, ?array $user = null): void
     </nav>
   <?php endif ?>
   <?php if ($user): ?>
+  <div class="der">
+  <?php if ($rol !== 'cliente'): $hayNov = TM\Novedades::hayNuevas((int)$user['uid']); ?>
+  <details class="campana" id="campana">
+    <summary aria-label="Novedades del tablero" title="Novedades del tablero · versión <?= h(TM\Novedades::actual()) ?>"><?= icono('campana', 19) ?><?php if ($hayNov): ?><span class="punto"></span><?php endif ?></summary>
+    <div class="panel">
+      <div class="cab"><b>Novedades del tablero</b><span style="color:var(--mut);font-size:12px">versión <?= h(TM\Novedades::actual()) ?></span></div>
+      <?php foreach (array_slice(TM\Novedades::LISTA, 0, 3) as [$nv, $nf, $nt, $ni]): ?>
+      <div class="v"><b>Versión <?= h($nv) ?> · <?= h($nt) ?></b><div class="f"><?= h(date('d/m/Y', strtotime($nf))) ?></div>
+        <ul><?php foreach ($ni as $it): ?><li><?= h($it) ?></li><?php endforeach ?></ul></div>
+      <?php endforeach ?>
+      <a class="todas" href="novedades.php">Ver todas las novedades</a>
+    </div>
+  </details>
+  <?php if ($hayNov): ?><script>
+    document.getElementById('campana').addEventListener('toggle', function () {
+      if (!this.open || this.dataset.visto) return; this.dataset.visto = '1';
+      var f = new FormData(); f.append('csrf', <?= json_encode($_SESSION['csrf'] ?? '') ?>);
+      fetch('novedades.php', { method: 'POST', body: f }).then(function () { var p = document.querySelector('#campana .punto'); if (p) p.remove(); });
+    });
+  </script><?php endif ?>
+  <?php endif ?>
   <details class="usuario">
     <?php if ($rol === 'cliente' && $cuentaAct): ?>
     <summary aria-label="Cambiar de cuenta"><span class="nombre" style="text-align:right;line-height:1.25"><b style="color:var(--tx)"><?= h($cuentaAct['razon_social']) ?></b><?= count($cuentasCli) > 1 ? '<br><span style="font-size:11.5px">' . count($cuentasCli) . ' cuentas · cambiar ▾</span>' : '' ?></span><span class="avatar"><?= h(iniciales((string)$cuentaAct['razon_social'])) ?></span></summary>
@@ -229,6 +265,7 @@ function layout_top(string $titulo, ?array $user = null): void
       <a href="logout.php"><?= icono('salir', 16) ?>Salir</a>
     </div>
   </details>
+  </div>
   <?php endif ?>
 </div></header>
 <main>
@@ -236,7 +273,7 @@ function layout_top(string $titulo, ?array $user = null): void
 
 function layout_bottom(): void
 {
-    echo '</main><div class="pie">© ' . date('Y') . ' Tablado Marquez · Estudio Contable · Todos los derechos reservados.</div></body></html>';
+    echo '</main><div class="pie">© ' . date('Y') . ' Tablado Marquez · Estudio Contable · Todos los derechos reservados.' . (class_exists('TM\\Novedades') ? ' · v' . TM\Novedades::actual() : '') . '</div></body></html>';
 }
 
 /**
