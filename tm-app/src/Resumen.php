@@ -61,6 +61,10 @@ final class Resumen
         foreach (Obligaciones::delMes((int)date('Y'), (int)date('n'), $clienteId) as $o) {
             if (Obligaciones::pendientePago($o)) $t += (float)$o['importe'];
         }
+        // Cuotas de planes de facilidades del mes que todavía no se debitaron (mismo criterio que el resumen)
+        foreach (Planes::cuotasDelMes($clienteId, date('Ym')) as $q) {
+            if ($q['vencimiento'] >= date('Y-m-d')) $t += (float)$q['total'];
+        }
         return $t;
     }
 

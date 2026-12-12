@@ -46,7 +46,15 @@ $conVenc = count(array_filter($rows, fn($r) => $r['dfe_venc']));
 
 layout_top('Mi panel', $user); ?>
 <div class="cab"><div>
-  <h1>Hola, <?= h(explode(' ', trim((string)$user['nombre']))[0] ?? '') ?></h1>
+  <?php
+    // "APELLIDO, NOMBRE" (persona física) → el nombre; una sociedad → su razón social
+    $nomU = trim((string)$user['nombre']);
+    if (str_contains($nomU, ',')) {
+        $saludo = explode(' ', trim(explode(',', $nomU, 2)[1]))[0] ?? '';
+        if ($saludo === mb_strtoupper($saludo)) $saludo = mb_convert_case(mb_strtolower($saludo), MB_CASE_TITLE);
+    } else $saludo = $nomU;
+  ?>
+  <h1>Hola<?= $saludo !== '' ? ', ' . h($saludo) : '' ?></h1>
   <p class="sub">Tu situación fiscal<?= $partes ? ' y ' . h(implode(' y ', $partes)) : '' ?>.</p>
 </div></div>
 
