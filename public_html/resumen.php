@@ -18,11 +18,47 @@ $periodos = TM\Resumen::periodos($id);
 $per = in_array($_GET['p'] ?? '', $periodos, true) ? $_GET['p'] : null;
 $r = TM\Resumen::obtener($id, $per);
 $visibles = $esCli ? TM\Acceso::visibles($user) : [];
-// Monotributistas: recuadros de deuda, tope de la categoría y facturación (los mismos de la vista detallada)
-$monoR = TM\Comprobantes::controlMonotributo($c);
-if ($monoR) {
-    $sctR = TM\Sct::ultima($id);
-    $fact12 = (float)(Db::one("SELECT COALESCE(SUM(signo*total),0) AS t FROM mc_comprobantes WHERE cliente_id=? AND origen='emitido' AND fecha > DATE_SUB(CURDATE(), INTERVAL 12 MONTH)", [$id])['t'] ?? 0);
+// Monotributistas: recuadros de deuda, tope de la categoría, facturación y evolución (los mismos datos que el PDF)
+$mr = TM\Resumen::monotributo($c);
+if ($mr) { $monoR = $mr['mono']; $sctR = $mr['sct']; $fact12 = $mr['fact12']; $serie = $mr['serie']; $hayEvo = $mr['hay_evo']; } else { $monoR = null; }
+
+/** Mini gráfico de barras agrupadas (ventas vs compras), SVG sin dependencias. */
+function mini_evolucion(array $serie): string
+{
+    $W = 840; $H = 190; $L = 54; $R = 8; $T = 12; $B = 28;
+    $max = max(1, max(array_merge(array_column($serie, 'v'), array_column($serie, 'c'))));
+    // escala "linda": 1, 2, 2.5 o 5 × 10^n
+    $paso = 10 ** floor(log10($max / 3)); foreach ([1, 2, 2.5, 5, 10] as $f) if ($max / ($paso * $f) <= 3) { $paso *= $f; break; }
+    $tope = ceil($max / $paso) * $paso;
+    $corto = function (float $v): string {
+        if ($v >= 1e6) return '$' . rtrim(rtrim(number_format($v / 1e6, 1, ',', '.'), '0'), ',') . ' M';
+        if ($v >= 1e3) return '$' . number_format($v / 1e3, 0, ',', '.') . ' k';
+        return '$' . number_format($v, 0, ',', '.');
+    };
+    $plata = fn(float $v) => '$ ' . number_format($v, 2, ',', '.');
+    $n = count($serie); $grupo = ($W - $L - $R) / $n; $bw = min(16, ($grupo - 10) / 2);
+    $y = fn(float $v) => $T + ($H - $T - $B) * (1 - $v / $tope);
+    $o = '<svg viewBox="0 0 ' . $W . ' ' . $H . '" width="100%" role="img" aria-label="Ventas y compras de los últimos 12 meses" style="display:block;font-family:inherit">';
+    for ($g = 0; $g <= $tope + 0.001; $g += $paso) {
+        $yy = round($y($g), 1);
+        $o .= '<line x1="' . $L . '" x2="' . ($W - $R) . '" y1="' . $yy . '" y2="' . $yy . '" stroke="' . ($g == 0 ? '#c9d2dc' : '#edf1f5') . '" stroke-width="1"/>'
+            . '<text x="' . ($L - 8) . '" y="' . ($yy + 4) . '" text-anchor="end" font-size="11" fill="#6b7785">' . $corto($g) . '</text>';
+    }
+    $barra = function (float $x, float $v, string $color) use ($y, $bw, $H, $B): string {
+        if ($v <= 0) return '';
+        $top = $y($v); $base = $H - $B; $h = max(1.5, $base - $top); $r = min(3, $bw / 2, $h);
+        $top = $base - $h;
+        return '<path d="M' . round($x, 1) . ',' . round($base, 1) . 'V' . round($top + $r, 1) . 'Q' . round($x, 1) . ',' . round($top, 1) . ' ' . round($x + $r, 1) . ',' . round($top, 1)
+             . 'H' . round($x + $bw - $r, 1) . 'Q' . round($x + $bw, 1) . ',' . round($top, 1) . ' ' . round($x + $bw, 1) . ',' . round($top + $r, 1) . 'V' . round($base, 1) . 'Z" fill="' . $color . '"/>';
+    };
+    foreach ($serie as $i => $p) {
+        $cx = $L + $grupo * $i + $grupo / 2;
+        $o .= '<g><title>' . htmlspecialchars(ucfirst($p['tip'])) . "\nVentas: " . $plata($p['v']) . "\nCompras: " . $plata($p['c']) . '</title>'
+            . '<rect x="' . round($L + $grupo * $i, 1) . '" y="' . $T . '" width="' . round($grupo, 1) . '" height="' . ($H - $T - $B) . '" fill="transparent"/>'
+            . $barra($cx - $bw - 1, $p['v'], '#2a65a3') . $barra($cx + 1, $p['c'], '#e08a2c')
+            . '<text x="' . round($cx, 1) . '" y="' . ($H - 10) . '" text-anchor="middle" font-size="11" fill="#6b7785">' . $p['etq'] . ($p['etq'] === 'ene' || $i === 0 ? ' ' . $p['anio'] : '') . '</text></g>';
+    }
+    return $o . '</svg>';
 }
 
 /** Clase del estado de pago ("Pendiente de pago", "No hay que pagar", "Pagado"…). */
@@ -50,6 +86,16 @@ layout_top('Resumen impositivo', $user); ?>
   .barra-res { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; max-width:880px; margin:0 auto 14px }
   .barra-res select { padding:8px 10px; border:1px solid #c9d2dc; border-radius:8px; background:#fff; font:inherit }
   .kpis-mono { max-width:880px; margin:0 auto 16px }
+  .evo-mini { max-width:880px; margin:0 auto 16px; background:#fff; border:1px solid var(--line); border-radius:var(--r); padding:14px 18px 10px; box-sizing:border-box }
+  .evo-cab { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap; margin-bottom:6px; font-size:14px }
+  .evo-sub { display:block; font-size:12px; color:var(--mut); font-weight:400 }
+  .evo-ley { display:flex; gap:16px; font-size:13px; color:var(--mut); flex-wrap:wrap }
+  .evo-ley i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; vertical-align:-1px }
+  .evo-ley b { color:var(--tx) }
+  .evo-link { display:inline-block; margin-top:4px; font-size:13px }
+  .evo-svg { overflow-x:auto; -webkit-overflow-scrolling:touch }
+  @media (max-width: 640px) { .evo-svg svg { min-width:580px } .evo-ley { gap:4px 14px } }
+  .evo-mini svg g:hover rect { fill:rgba(42,101,163,.06) }
   .hoja { max-width:880px; margin:0 auto; background:#fff; border:1px solid var(--line); border-radius:6px; padding:38px 44px 28px; box-shadow:0 2px 10px rgba(16,24,40,.05); color:#1d2733 }
   .hoja .enc { display:flex; justify-content:space-between; align-items:center; gap:16px; padding-bottom:16px; border-bottom:3px solid var(--tm-blue) }
   .hoja .enc img { height:46px; width:auto }
@@ -90,7 +136,7 @@ layout_top('Resumen impositivo', $user); ?>
     .hoja th, .hoja td { padding:7px 4px }
   }
   @media print {
-    .kpis-mono { display:none }
+    .kpis-mono, .evo-mini { display:none }
     @page { size:A4; margin:9mm 11mm }
     body { background:#fff !important }
     .top, .barra-res, .extras, footer, .pie-sitio, .no-print { display:none !important }
@@ -138,6 +184,16 @@ layout_top('Resumen impositivo', $user); ?>
     <div class="d">del tope · facturado <?= h(fmt_money($monoR['facturado'])) ?></div></div>
   <div class="kpi"><div class="l">Facturado últimos 12 meses</div><div class="n"><?= $fact12 ? h(fmt_money($fact12)) : '—' ?></div><div class="d">según Mis Comprobantes</div></div>
 </div>
+<?php if ($hayEvo): $tv = array_sum(array_column($serie, 'v')); $tc = array_sum(array_column($serie, 'c')); ?>
+<div class="evo-mini">
+  <div class="evo-cab">
+    <div><b>Cómo venís vendiendo y comprando</b><span class="evo-sub">últimos 12 meses · pasá el mouse o tocá cada mes para ver los importes</span></div>
+    <div class="evo-ley"><span><i style="background:#2a65a3"></i>Ventas <b><?= h(fmt_money($tv)) ?></b></span><span><i style="background:#e08a2c"></i>Compras <b><?= h(fmt_money($tc)) ?></b></span></div>
+  </div>
+  <div class="evo-svg"><?= mini_evolucion($serie) ?></div>
+  <a href="facturacion.php?id=<?= $id ?>&amp;vista=mensual" class="evo-link">Ver la evolución completa →</a>
+</div>
+<?php endif ?>
 <?php endif ?>
 <div class="hoja">
   <div class="enc">

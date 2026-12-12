@@ -63,6 +63,9 @@ final class ResumenPdf
         $p->text(self::L, 116, $r['cuit'] ?: 'CUIT ' . $c['cuit'], 9, false, self::GRIS);
         $this->y = 132;
 
+        // Monotributistas: recuadros y evolución de ventas y compras (igual que la página)
+        if ($mr = Resumen::monotributo($c)) $this->monotributo($mr);
+
         foreach ($r['secciones'] as $s) $this->seccion($s);
 
         // Pie
@@ -70,6 +73,69 @@ final class ResumenPdf
         $this->y += 10;
         $p->line(self::L, $this->y, self::R, $this->y, '#d6dde5');
         $p->text((self::L + self::R) / 2, $this->y + 13, $r['pie'] ?? 'Tablado Marquez · Estudio Contable · Montos en pesos.', 7, false, '#7a8591', 'C');
+    }
+
+    private static function plata(?float $v): string
+    {
+        return $v === null ? '-' : '$ ' . number_format($v, 2, ',', '.');
+    }
+
+    private function monotributo(array $mr): void
+    {
+        $p = $this->pdf;
+        $mono = $mr['mono']; $sct = $mr['sct'];
+        // Tres recuadros
+        $gap = 9; $w = (self::R - self::L - 2 * $gap) / 3; $h = 50; $y = $this->y;
+        $pct = $mono['porcentaje'];
+        $cajas = [
+            ['DEUDA CUENTAS TRIBUTARIAS', $sct['filas'] ? self::plata((float)$sct['totales']['total']) : '-', $sct['fecha'] ? 'al ' . date('d/m/Y', strtotime($sct['fecha'])) : 'sin datos',
+                $sct['filas'] && $sct['totales']['total'] > 0 ? self::ROJO : self::NAVY],
+            ['MONOTRIBUTO · CATEGORÍA ' . ($mono['categoria'] ?? '?'), $pct === null ? '-' : number_format($pct, 1, ',', '.') . ' %', 'del tope · facturado ' . self::plata((float)$mono['facturado']),
+                $pct !== null && $pct >= 100 ? self::ROJO : ($pct !== null && $pct >= 80 ? '#b54708' : self::NAVY)],
+            ['FACTURADO ÚLTIMOS 12 MESES', $mr['fact12'] ? self::plata($mr['fact12']) : '-', 'según Mis Comprobantes', self::NAVY],
+        ];
+        foreach ($cajas as $i => [$l, $n, $d, $col]) {
+            $x = self::L + $i * ($w + $gap);
+            $p->rect($x, $y, $w, $h, '#d9e0e8'); $p->rect($x + 0.6, $y + 0.6, $w - 1.2, $h - 1.2, '#ffffff');
+            $p->text($x + 9, $y + 13, $p->fit($l, $w - 18, 6.8, true), 6.8, true, self::GRIS);
+            $p->text($x + 9, $y + 31, $p->fit($n, $w - 18, 14, true), 14, true, $col);
+            $p->text($x + 9, $y + 43, $p->fit($d, $w - 18, 7, false), 7, false, '#6b7785');
+        }
+        $this->y = $y + $h + 10;
+        if (!$mr['hay_evo']) return;
+
+        // Mini gráfico de barras: ventas (azul) y compras (naranja)
+        $serie = $mr['serie']; $alto = 112; $y0 = $this->y;
+        $this->salto($alto + 30);
+        $y0 = $this->y;
+        $p->rect(self::L, $y0, self::R - self::L, $alto + 26, '#d9e0e8'); $p->rect(self::L + 0.6, $y0 + 0.6, self::R - self::L - 1.2, $alto + 24.8, '#ffffff');
+        $p->text(self::L + 9, $y0 + 14, 'Cómo venís vendiendo y comprando', 8.5, true, self::NAVY);
+        $p->text(self::L + 9, $y0 + 24, 'últimos 12 meses', 6.8, false, '#6b7785');
+        $tv = array_sum(array_column($serie, 'v')); $tc = array_sum(array_column($serie, 'c'));
+        $lc = 'Compras ' . self::plata($tc); $lv = 'Ventas ' . self::plata($tv);
+        $xc = self::R - 9 - $p->width($lc, 7.5); $xv = $xc - 18 - $p->width($lv, 7.5);
+        $p->rect($xv - 10, $y0 + 9, 6, 6, '#2a65a3'); $p->text($xv, $y0 + 14.5, $lv, 7.5, false, self::GRIS);
+        $p->rect($xc - 10, $y0 + 9, 6, 6, '#e08a2c'); $p->text($xc, $y0 + 14.5, $lc, 7.5, false, self::GRIS);
+        // ejes
+        $gL = self::L + 44; $gR = self::R - 10; $gT = $y0 + 34; $gB = $y0 + $alto + 10;
+        $max = max(1, max(array_merge(array_column($serie, 'v'), array_column($serie, 'c'))));
+        $paso = 10 ** floor(log10($max / 3)); foreach ([1, 2, 2.5, 5, 10] as $f) if ($max / ($paso * $f) <= 3) { $paso *= $f; break; }
+        $tope = ceil($max / $paso) * $paso;
+        $yv = fn(float $v) => $gB - ($gB - $gT) * $v / $tope;
+        $corto = fn(float $v) => $v >= 1e6 ? '$' . rtrim(rtrim(number_format($v / 1e6, 1, ',', '.'), '0'), ',') . ' M' : ($v >= 1e3 ? '$' . number_format($v / 1e3, 0, ',', '.') . ' k' : '$' . number_format($v, 0, ',', '.'));
+        for ($g = 0; $g <= $tope + 0.001; $g += $paso) {
+            $yy = $yv($g);
+            $p->line($gL, $yy, $gR, $yy, $g == 0 ? '#c9d2dc' : '#edf1f5', 0.5);
+            $p->text($gL - 5, $yy + 2.5, $corto($g), 6.5, false, '#6b7785', 'R');
+        }
+        $n = count($serie); $grupo = ($gR - $gL) / $n; $bw = min(11, ($grupo - 8) / 2);
+        foreach ($serie as $i => $pt) {
+            $cx = $gL + $grupo * $i + $grupo / 2;
+            if ($pt['v'] > 0) { $hv = max(0.8, $gB - $yv($pt['v'])); $p->rect($cx - $bw - 0.8, $gB - $hv, $bw, $hv, '#2a65a3'); }
+            if ($pt['c'] > 0) { $hc = max(0.8, $gB - $yv($pt['c'])); $p->rect($cx + 0.8, $gB - $hc, $bw, $hc, '#e08a2c'); }
+            $p->text($cx, $gB + 9, $pt['etq'] . ($pt['etq'] === 'ene' || $i === 0 ? ' ' . $pt['anio'] : ''), 6.5, false, '#6b7785', 'C');
+        }
+        $this->y = $y0 + $alto + 26 + 10;
     }
 
     private function barra(string $titulo): void

@@ -245,4 +245,30 @@ final class Resumen
             'periodo' => $periodo, 'recibido' => date('Y-m-d H:i:s'), 'fuente' => 'dashboard',
         ];
     }
+
+    /**
+     * Monotributistas: deuda en Cuentas Tributarias, tope de la categoría, facturado de 12 meses y
+     * la evolución mensual de ventas y compras. Lo usan la página "Mi situación fiscal" y su PDF. null si no es monotributista.
+     */
+    public static function monotributo(array $c): ?array
+    {
+        $mono = Comprobantes::controlMonotributo($c);
+        if (!$mono) return null;
+        $id = (int)$c['id'];
+        $fact12 = (float)(Db::one("SELECT COALESCE(SUM(signo*total),0) AS t FROM mc_comprobantes WHERE cliente_id=? AND origen='emitido' AND fecha > DATE_SUB(CURDATE(), INTERVAL 12 MONTH)", [$id])['t'] ?? 0);
+        $mesC = [1 => 'ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+        $evo = [];
+        foreach (Db::all("SELECT DATE_FORMAT(fecha,'%Y-%m') AS mes, origen, SUM(signo*total) AS v FROM mc_comprobantes
+                          WHERE cliente_id=? AND fecha >= DATE_SUB(DATE_FORMAT(CURDATE(),'%Y-%m-01'), INTERVAL 11 MONTH) GROUP BY mes, origen", [$id]) as $x)
+            $evo[$x['mes']][$x['origen']] = (float)$x['v'];
+        $serie = [];
+        $ini = new \DateTimeImmutable('first day of this month');
+        for ($k = 11; $k >= 0; $k--) {
+            $d = $ini->modify("-$k month"); $key = $d->format('Y-m');
+            $serie[] = ['etq' => $mesC[(int)$d->format('n')], 'anio' => $d->format('y'), 'tip' => $mesC[(int)$d->format('n')] . ' ' . $d->format('Y'),
+                        'v' => max(0, $evo[$key]['emitido'] ?? 0), 'c' => max(0, $evo[$key]['recibido'] ?? 0)];
+        }
+        return ['mono' => $mono, 'sct' => Sct::ultima($id), 'fact12' => $fact12, 'serie' => $serie,
+                'hay_evo' => array_sum(array_column($serie, 'v')) + array_sum(array_column($serie, 'c')) > 0];
+    }
 }
