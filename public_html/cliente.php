@@ -512,11 +512,25 @@ $ESTADO = ['programado' => ['t-blue', 'Débito'], 'cumplida' => ['t-ok', ''], 'v
   <p style="color:var(--mut)">Sin datos de Cuentas Tributarias.<?php if (!$esCli): ?> <a href="importar.php?cliente=<?= (int)$c['id'] ?>">Importar exportación de SCT</a><?php endif ?></p>
 <?php endif ?>
 
+<?php
+  // Links a los comprobantes guardados en las carpetas de Drive del cliente (se abren a través del dashboard)
+  $archComp = TM\Liquidaciones::archivos($id);
+  $linksComp = function (string $cod, string $per) use ($archComp): string {
+      $fs = $archComp[$cod][$per] ?? [];
+      if (!$fs) return '<span style="color:var(--mut2)">—</span>';
+      $o = [];
+      foreach (['DDJJ' => 'DDJJ', 'ACUSE' => 'Acuse', 'VEP' => 'VEP'] as $k => $lbl) {
+          if (isset($fs[$k])) $o[] = '<a class="lnk-comp" href="comprobante.php?f=' . rawurlencode($fs[$k]['id']) . '" target="_blank" rel="noopener" title="' . h($fs[$k]['nombre']) . '">' . $lbl . '</a>';
+      }
+      return '<span class="comp-col">' . implode('', $o) . '</span>';
+  };
+?>
+<style>.lnk-comp{display:inline-block;font-size:12px;font-weight:600;padding:2px 7px;border-radius:5px;background:var(--acc-l);color:var(--acc-d);text-decoration:none;margin:1px 2px 1px 0}.lnk-comp:hover{background:var(--acc);color:#fff}.comp-col{display:inline-flex;flex-direction:column;align-items:flex-start;gap:2px}</style>
 <?php if (!$mono && !sin_ddjj_iva($c)): ?>
 <h2 id="iva">IVA · DDJJ presentadas (Portal IVA) <span class="stamp"><?= h(TM\Resumen::etiquetaSync($sync['iva'])) ?></span> <?php if (!$esCli): ?><a href="importar.php?cliente=<?= (int)$c['id'] ?>" style="font-size:13px;font-weight:400;margin-left:8px">Importar PDF</a><?php endif ?></h2>
 <div style="overflow-x:auto">
 <table>
-  <thead><tr><th>Período</th><th>Estado</th><th>Presentada</th><th class="num">Débito</th><th class="num">Crédito</th><th class="num">Saldo técnico</th><th class="num">Ret. / percep.</th><th class="num">Libre disponib.</th><th class="num">A pagar</th></tr></thead>
+  <thead><tr><th>Período</th><th>Estado</th><th>Presentada</th><th class="num">Débito</th><th class="num">Crédito</th><th class="num">Saldo técnico</th><th class="num">Ret. / percep.</th><th class="num">Libre disponib.</th><th class="num">A pagar</th><th>Comprobantes</th></tr></thead>
   <tbody>
   <?php foreach ($iva as $p): $st = $p['saldo'] === null ? null : (float)$p['saldo']; ?>
     <tr><td><?= h(substr($p['periodo'], 4, 2) . '/' . substr($p['periodo'], 0, 4)) ?></td>
@@ -526,9 +540,10 @@ $ESTADO = ['programado' => ['t-blue', 'Débito'], 'cumplida' => ['t-ok', ''], 'v
       <td class="num"><?= $st === null ? '—' : ($st < 0 ? '<span style="color:var(--ok)">' . $fmt(-$st) . ' a favor</span>' : $fmt($st)) ?></td>
       <td class="num"><?= $fmt($p['retenciones'] ?? null) ?></td>
       <td class="num"><?= $fmt($p['saldo_libre'] ?? null) ?></td>
-      <td class="num"><?= !empty($p['saldo_a_pagar']) && (float)$p['saldo_a_pagar'] > 0 ? '<b style="color:var(--red)">' . $fmt($p['saldo_a_pagar']) . '</b>' : '—' ?></td></tr>
+      <td class="num"><?= !empty($p['saldo_a_pagar']) && (float)$p['saldo_a_pagar'] > 0 ? '<b style="color:var(--red)">' . $fmt($p['saldo_a_pagar']) . '</b>' : '—' ?></td>
+      <td><?= $linksComp('IVA', $p['periodo']) ?></td></tr>
   <?php endforeach ?>
-  <?php if (!$iva): ?><tr><td colspan="9" style="color:var(--mut)">Sin DDJJ de IVA cargadas.<?php if (!$esCli): ?> <a href="importar.php?cliente=<?= (int)$c['id'] ?>">Importar el PDF del F.2051</a><?php endif ?></td></tr><?php endif ?>
+  <?php if (!$iva): ?><tr><td colspan="10" style="color:var(--mut)">Sin DDJJ de IVA cargadas.<?php if (!$esCli): ?> <a href="importar.php?cliente=<?= (int)$c['id'] ?>">Importar el PDF del F.2051</a><?php endif ?></td></tr><?php endif ?>
   </tbody>
 </table>
 </div>
@@ -536,11 +551,11 @@ $ESTADO = ['programado' => ['t-blue', 'Débito'], 'cumplida' => ['t-ok', ''], 'v
 <?php endif ?>
 
 <?php $iibb = TM\Arba::ddjj($id, 12); $verIibb = $iibb || isset($impCli['IIBB_ARBA']); if ($verIibb): ?>
-<style>.t-iibb th,.t-iibb td{padding-left:8px;padding-right:8px}.t-iibb th{white-space:normal;line-height:1.2}</style>
+<style>.t-iibb th,.t-iibb td{padding-left:6px;padding-right:6px}.t-iibb th{white-space:normal;line-height:1.2}</style>
 <h2 id="iibb">IIBB ARBA · DDJJ presentadas<?php if ($iibb): ?> <span class="stamp">actualizado el <?= h(date('d/m/Y H:i', strtotime(max(array_column($iibb, 'registrado'))))) ?></span><?php endif ?></h2>
 <div style="overflow-x:auto">
 <table class="t-iibb" style="font-size:13px">
-  <thead><tr><th>Período</th><th>Estado</th><th>Presentada</th><th class="num">Ingresos</th><th class="num">Alíc.</th><th class="num">Imp. determinado</th><th class="num">Retenc.</th><th class="num">Ret. bancarias</th><th class="num">Percep.</th><th class="num">Percep. aduaneras</th><th class="num">S. a favor ant.</th><th class="num">Saldo</th></tr></thead>
+  <thead><tr><th>Período</th><th>Estado</th><th>Presentada</th><th class="num">Ingresos</th><th class="num">Alíc.</th><th class="num">Imp. determinado</th><th class="num">Retenc.</th><th class="num">Ret. bancarias</th><th class="num">Percep.</th><th class="num">Percep. aduaneras</th><th class="num">S. a favor ant.</th><th class="num">Saldo</th><th>Comprobantes</th></tr></thead>
   <tbody>
   <?php foreach ($iibb as $p): $sc = $p['saldo_cierre'] === null ? null : (float)$p['saldo_cierre']; ?>
     <tr><td><?= h(substr($p['periodo'], 4, 2) . '/' . substr($p['periodo'], 0, 4)) ?></td>
@@ -554,9 +569,10 @@ $ESTADO = ['programado' => ['t-blue', 'Débito'], 'cumplida' => ['t-ok', ''], 'v
       <td class="num"><?= $fmt($p['percepciones']) ?></td>
       <td class="num"><?= $fmt($p['percepciones_aduana']) ?></td>
       <td class="num"><?= $fmt($p['saldo_favor_anterior']) ?></td>
-      <td class="num"><?= $sc === null ? '—' : ($sc > 0 ? '<b style="color:var(--red);white-space:nowrap">' . $fmt($sc) . '</b><br><small style="color:var(--mut)">a pagar</small>' : '<span style="color:var(--ok);white-space:nowrap">' . $fmt(-$sc) . '</span><br><small style="color:var(--mut)">a favor</small>') ?></td></tr>
+      <td class="num"><?= $sc === null ? '—' : ($sc > 0 ? '<b style="color:var(--red);white-space:nowrap">' . $fmt($sc) . '</b><br><small style="color:var(--mut)">a pagar</small>' : '<span style="color:var(--ok);white-space:nowrap">' . $fmt(-$sc) . '</span><br><small style="color:var(--mut)">a favor</small>') ?></td>
+      <td><?= $linksComp('IIBB_ARBA', $p['periodo']) ?></td></tr>
   <?php endforeach ?>
-  <?php if (!$iibb): ?><tr><td colspan="12" style="color:var(--mut)">Sin DDJJ de IIBB ARBA cargadas.<?php if (!$esCli): ?> Guardá los PDFs en la subcarpeta <code>ARBA IIBB</code> de la carpeta de comprobantes (<code>IIBB-<?= h($c['cuit']) ?>-DDJJ-1126.pdf</code>) y tocá Sincronizar.<?php endif ?></td></tr><?php endif ?>
+  <?php if (!$iibb): ?><tr><td colspan="13" style="color:var(--mut)">Sin DDJJ de IIBB ARBA cargadas.<?php if (!$esCli): ?> Guardá los PDFs en la subcarpeta <code>ARBA IIBB</code> de la carpeta de comprobantes (<code>IIBB-<?= h($c['cuit']) ?>-DDJJ-1126.pdf</code>) y tocá Sincronizar.<?php endif ?></td></tr><?php endif ?>
   </tbody>
 </table>
 </div>

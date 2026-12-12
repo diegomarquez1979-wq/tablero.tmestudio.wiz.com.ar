@@ -10,7 +10,7 @@ namespace TM;
 final class Auth
 {
     /** Páginas que puede abrir un usuario cliente. */
-    private const PAGINAS_CLIENTE = ['panel.php', 'cliente.php', 'facturacion.php', 'resumen.php', 'reporte.php', 'logout.php', 'vista.php'];
+    private const PAGINAS_CLIENTE = ['panel.php', 'cliente.php', 'facturacion.php', 'resumen.php', 'reporte.php', 'logout.php', 'vista.php', 'comprobante.php'];
 
     public static function start(): void
     {

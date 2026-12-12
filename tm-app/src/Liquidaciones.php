@@ -120,6 +120,26 @@ final class Liquidaciones
         return ['form' => strtolower($m[1]), 'cuit' => $m[2], 'tipo' => $tipo === 'ACUSE' ? 'DDJJ' : ($tipo === 'PAGO' ? 'VEP' : $tipo), 'periodo' => $per];
     }
 
+    /**
+     * Archivos de liquidación ya leídos de las carpetas de Drive del cliente:
+     * [codigo][periodo]['DDJJ'|'ACUSE'|'VEP'] => ['id' => file_id de Drive, 'nombre' => ...]
+     */
+    public static function archivos(int $clienteId): array
+    {
+        if (!Db::one("SHOW TABLES LIKE 'drive_archivos'")) return [];
+        $out = [];
+        foreach (Db::all("SELECT file_id, nombre, carpeta, modificado FROM drive_archivos WHERE cliente_id=? AND estado='ok' ORDER BY modificado", [$clienteId]) as $f) {
+            $n = self::nombre($f['nombre']);
+            if (!$n || !preg_match('/[-_ ](DDJJ|VEP|PAGO|ACUSE)/i', $f['nombre'], $m)) continue;
+            $tipo = ['PAGO' => 'VEP'][strtoupper($m[1])] ?? strtoupper($m[1]);
+            $cod = self::codigoDe($n['form'], (string)$f['carpeta']);
+            if (!$cod) continue;
+            if ($cod === 'IIBB_ARBA' && strlen($n['periodo']) === 4) $cod = 'ARBA_ANUAL';
+            $out[$cod][$n['periodo']][$tipo] = ['id' => $f['file_id'], 'nombre' => $f['nombre']];   // el más nuevo pisa al anterior
+        }
+        return $out;
+    }
+
     private static function etqForm(string $f): string
     {
         return ctype_digit($f) ? 'F.' . $f : strtoupper($f);
