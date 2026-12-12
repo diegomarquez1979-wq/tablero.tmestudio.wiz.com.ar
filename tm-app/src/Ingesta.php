@@ -82,6 +82,17 @@ final class Ingesta
                 . ($r['clientes'] ? ' · ' . implode(', ', $r['clientes']) : '')
                 . ($r['sin_cliente'] ? ' · CUIT que no son clientes: ' . implode(', ', $r['sin_cliente']) : '')];
         }
+        // Detalle de pagos de un plan (MISFACILIDADES-MMAA.pdf): se cruza con el cronograma
+        if ($ext0 === 'pdf' && filesize($path) < 5_000_000 && Planes::esPagos($bytesPg = (string)file_get_contents($path))) {
+            $d = Planes::leerPagos($bytesPg);
+            $c = self::cliente($d['cuit'], $d['nombre']);
+            Planes::importarPagos((int)$c['id'], $d, trim($carpeta . ' / ' . $nombre, ' /'), $modificado ? substr($modificado, 0, 10) : null);
+            $ok = array_filter($d['pagos'], fn($x) => Planes::pagoOk($x['estado']));
+            $sit = current(array_filter(Planes::delCliente((int)$c['id']), fn($x) => $x['nro_plan'] === $d['nro_plan']));
+            return ['cliente_id' => (int)$c['id'], 'detalle' => "{$c['razon_social']} · Plan {$d['nro_plan']} · detalle de pagos: " . count($ok) . ' pago(s) por $ ' . number_format(array_sum(array_column($ok, 'total')), 2, ',', '.')
+                . ($sit && $sit['sin_cronograma'] ? ' · falta el cronograma de cuotas (MIS_FACILIDADES.pdf)' : '')
+                . ($sit && $sit['impagas'] ? ' · cuotas impagas: ' . implode(', ', array_column($sit['impagas'], 'cuota')) : '')];
+        }
         // Plan de facilidades de ARCA (Mis Facilidades): la CUIT es la del PDF (puede estar en la carpeta del administrador)
         if ($ext0 === 'pdf' && filesize($path) < 5_000_000 && Planes::es($bytesPl = (string)file_get_contents($path))) {
             $pl = Planes::leer($bytesPl);

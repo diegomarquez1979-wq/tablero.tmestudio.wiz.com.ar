@@ -512,35 +512,49 @@ $ESTADO = ['programado' => ['t-blue', 'Débito'], 'cumplida' => ['t-ok', ''], 'v
   <p style="color:var(--mut)">Sin datos de Cuentas Tributarias.<?php if (!$esCli): ?> <a href="importar.php?cliente=<?= (int)$c['id'] ?>">Importar exportación de SCT</a><?php endif ?></p>
 <?php endif ?>
 
-<?php $planesCli = TM\Planes::delCliente($id); if ($planesCli): ?>
+<?php $planesCli = TM\Planes::delCliente($id); if ($planesCli):
+  $ESTC = ['pagada' => ['t-ok', 'Pagada'], 'debitada' => ['t-ok', 'Debitada'], 'impaga' => ['t-red', 'Impaga'], 'sin_confirmar' => ['t-amb', 'A confirmar'], 'proxima' => ['t-blue', 'Próxima'], 'pendiente' => ['t-mut', 'Pendiente']]; ?>
 <h2 id="planes">Planes de facilidades (ARCA) <span class="stamp">cargado el <?= h(date('d/m/Y', strtotime(max(array_column($planesCli, 'registrado'))))) ?></span></h2>
 <?php foreach ($planesCli as $pl): $px = $pl['proxima']; ?>
+<?php if ($pl['sin_cronograma']): ?>
+  <div class="aviso" style="margin-bottom:10px"><b>Plan <?= h($pl['nro_plan']) ?>:</b> está cargado el detalle de pagos pero falta el cronograma de cuotas.<?php if (!$esCli): ?> Bajalo de Mis Facilidades (<code>MIS_FACILIDADES.pdf</code>) y dejalo en la subcarpeta <code>PARCA</code>.<?php endif ?></div>
+<?php else: ?>
+<?php if ($pl['impagas']): ?><div class="aviso error" style="margin-bottom:10px"><b>Plan <?= h($pl['nro_plan']) ?>:</b> <?= count($pl['impagas']) === 1 ? 'la cuota ' . (int)$pl['impagas'][0]['cuota'] . ' figura impaga' : 'las cuotas ' . h(implode(', ', array_column($pl['impagas'], 'cuota'))) . ' figuran impagas' ?> según el detalle de pagos al <?= h(date('d/m/Y', strtotime($pl['pagos_al']))) ?>.</div><?php endif ?>
 <div class="kpis" style="margin-bottom:10px">
-  <div class="kpi"><div class="l">Plan <?= h($pl['nro_plan']) ?></div><div class="n"><?= (int)$pl['pagadas'] ?> <span style="font-size:15px;color:var(--mut);font-weight:500">de <?= (int)$pl['cuotas'] ?> cuotas</span></div>
+  <div class="kpi"><div class="l">Plan <?= h($pl['nro_plan']) ?></div><div class="n"><?= (int)$pl['pagadas'] ?> <span style="font-size:15px;color:var(--mut);font-weight:500">de <?= (int)$pl['cuotas'] ?> cuotas pagas</span></div>
     <div class="barra" style="height:6px;background:#eef1f4;border-radius:4px;margin:8px 0 4px"><i style="display:block;height:6px;border-radius:4px;background:var(--ok);width:<?= $pl['cuotas'] ? round(100 * $pl['pagadas'] / $pl['cuotas']) : 0 ?>%"></i></div>
     <div class="d">consolidado el <?= $pl['fecha_consolidacion'] ? h(date('d/m/Y', strtotime($pl['fecha_consolidacion']))) : '—' ?> · última cuota <?= $pl['ultima'] ? h(date('m/Y', strtotime($pl['ultima']))) : '—' ?></div></div>
   <div class="kpi"><div class="l">Próxima cuota</div><div class="n"><?= $px ? $fmt($px['total']) : '—' ?></div>
-    <div class="d"><?= $px ? 'cuota ' . (int)$px['cuota'] . ' · se debita el ' . h(date('d/m/Y', strtotime($px['vencimiento']))) : 'plan terminado' ?></div></div>
+    <div class="d"><?= $px ? 'cuota ' . (int)$px['cuota'] . ' · se debita el ' . h(date('d/m/Y', strtotime($px['vencimiento']))) : 'sin cuotas por vencer' ?></div></div>
   <div class="kpi"><div class="l">Saldo pendiente</div><div class="n"><?= $fmt($pl['saldo_pendiente']) ?></div>
     <div class="d">capital <?= $fmt($pl['capital_pendiente']) ?> · total del plan <?= $fmt($pl['total']) ?></div></div>
 </div>
+<?php endif ?>
+<?php if ($pl['pagos_cuenta']): $pc = $pl['pagos_cuenta']; ?>
+  <p style="margin:0 0 8px;font-size:14px">Pago a cuenta: <b><?= $fmt($pc['total']) ?></b> el <?= $pc['fecha'] ? h(date('d/m/Y', strtotime($pc['fecha']))) : '—' ?> <span class="tag <?= TM\Planes::pagoOk($pc['estado']) ? 't-ok' : 't-amb' ?>"><?= h($pc['estado'] ?: 'Registrado') ?></span></p>
+<?php endif ?>
+<?php if (!$pl['sin_cronograma']): ?>
 <details style="margin-bottom:14px"><summary style="cursor:pointer;font-size:14px;color:var(--acc)">Ver las <?= (int)$pl['cuotas'] ?> cuotas del plan <?= h($pl['nro_plan']) ?></summary>
 <div style="overflow-x:auto;margin-top:8px">
 <table style="font-size:13.5px">
-  <thead><tr><th>Cuota</th><th class="num">Capital</th><th class="num">Interés financiero</th><th class="num">Total (1° venc.)</th><th>1° vencimiento</th><th class="num">Total (2° venc.)</th><th>2° vencimiento</th><th>Estado</th></tr></thead>
+  <thead><tr><th>Cuota</th><th class="num">Capital</th><th class="num">Interés financiero</th><th class="num">Total (1° venc.)</th><th>1° vencimiento</th><th class="num">Total (2° venc.)</th><th>2° vencimiento</th><th>Estado</th><th>Pago</th></tr></thead>
   <tbody>
-  <?php foreach ($pl['cuotas_detalle'] as $q): $deb = $q['vencimiento'] < date('Y-m-d'); $esProx = $px && (int)$q['cuota'] === (int)$px['cuota']; ?>
-    <tr<?= $esProx ? ' style="background:var(--acc-l)"' : '' ?>><td><?= (int)$q['cuota'] ?></td><td class="num"><?= $fmt($q['capital']) ?></td><td class="num"><?= $fmt($q['interes']) ?></td>
+  <?php foreach ($pl['cuotas_detalle'] as $q): [$cl, $et] = $ESTC[$q['estado']] ?? ['t-mut', $q['estado']]; ?>
+    <tr<?= $q['estado'] === 'proxima' ? ' style="background:var(--acc-l)"' : '' ?>><td><?= (int)$q['cuota'] ?></td><td class="num"><?= $fmt($q['capital']) ?></td><td class="num"><?= $fmt($q['interes']) ?></td>
       <td class="num"><b><?= $fmt($q['total']) ?></b></td><td><?= $q['vencimiento'] ? h(date('d/m/Y', strtotime($q['vencimiento']))) : '—' ?></td>
       <td class="num"><?= $fmt($q['total_2']) ?></td><td><?= $q['vencimiento_2'] ? h(date('d/m/Y', strtotime($q['vencimiento_2']))) : '—' ?></td>
-      <td><?= $deb ? '<span class="tag t-ok">Debitada</span>' : ($esProx ? '<span class="tag t-blue">Próxima</span>' : '<span class="tag t-mut">Pendiente</span>') ?></td></tr>
+      <td><span class="tag <?= $cl ?>"><?= h($et) ?></span></td>
+      <td style="font-size:12.5px;color:var(--mut)"><?= $q['pago'] ? h(($q['pago']['fecha'] ? date('d/m/Y', strtotime($q['pago']['fecha'])) : '') . ' · ' . $fmt($q['pago']['total'])) : '' ?></td></tr>
   <?php endforeach ?>
   </tbody>
 </table>
 </div>
 </details>
+<?php endif ?>
 <?php endforeach ?>
-<p style="color:var(--mut);font-size:13px">Según el cronograma de Mis Facilidades de ARCA. Las cuotas se debitan el día 16; si el débito falla, se puede pagar hasta el 26 con interés resarcitorio. Las cuotas vencidas se toman como debitadas.<?php if (!$esCli): ?> El PDF del plan va en la subcarpeta <code>PARCA</code> de la carpeta de comprobantes.<?php endif ?></p>
+<p style="color:var(--mut);font-size:13px">Según Mis Facilidades de ARCA: el cronograma de cuotas y el detalle de pagos del plan. Las cuotas se debitan el día 16; si el débito falla, se puede pagar hasta el 26 con interés resarcitorio.
+  <?php $sinPg = array_filter($planesCli, fn($pl) => !$pl['con_pagos'] && !$pl['sin_cronograma']); if ($sinPg): ?>Sin detalle de pagos, las cuotas vencidas se toman como debitadas.<?php endif ?>
+  <?php if (!$esCli): ?> Los dos PDF van en la subcarpeta <code>PARCA</code> de la carpeta de comprobantes (el detalle de pagos, p. ej. <code>MISFACILIDADES-1226.pdf</code>).<?php endif ?></p>
 <?php endif ?>
 
 <?php
