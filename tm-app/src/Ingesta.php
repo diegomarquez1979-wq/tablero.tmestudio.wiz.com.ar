@@ -82,6 +82,16 @@ final class Ingesta
                 . ($r['clientes'] ? ' · ' . implode(', ', $r['clientes']) : '')
                 . ($r['sin_cliente'] ? ' · CUIT que no son clientes: ' . implode(', ', $r['sin_cliente']) : '')];
         }
+        // Plan de facilidades de ARCA (Mis Facilidades): la CUIT es la del PDF (puede estar en la carpeta del administrador)
+        if ($ext0 === 'pdf' && filesize($path) < 5_000_000 && Planes::es($bytesPl = (string)file_get_contents($path))) {
+            $pl = Planes::leer($bytesPl);
+            $c = self::cliente($pl['cuit'], $pl['nombre']);
+            Planes::importar((int)$c['id'], $pl, trim($carpeta . ' / ' . $nombre, ' /'));
+            $sit = Planes::delCliente((int)$c['id']);
+            $act = current(array_filter($sit, fn($x) => $x['nro_plan'] === $pl['nro_plan']));
+            return ['cliente_id' => (int)$c['id'], 'detalle' => "{$c['razon_social']} · Plan de facilidades {$pl['nro_plan']} · " . count($pl['cuotas']) . ' cuotas · total $ ' . number_format($pl['total'], 2, ',', '.')
+                . ($act && $act['proxima'] ? ' · próxima cuota ' . date('d/m/Y', strtotime($act['proxima']['vencimiento'])) : '')];
+        }
         // Aviso de Deudas de ARBA (llega como generarAvisoPDFSSO.do o renombrado): se reconoce por el contenido
         if (in_array($ext0, ['pdf', 'do'], true) && filesize($path) < 5_000_000 && Arba::esAviso($head = (string)file_get_contents($path))) {
             return self::avisoArba($head, $nombre, $carpeta);

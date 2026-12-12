@@ -224,8 +224,14 @@ final class Drive
                 if ($sueltos) $diag[] = 'Carpeta principal: ' . count($sueltos) . ' archivo(s) de pagos o deudas (' . implode(', ', array_map(fn($f) => '«' . $f['name'] . '»', array_slice($sueltos, 0, 3))) . ')';
                 if (!$subs && !$sueltos) $diag[] = 'La carpeta no tiene subcarpetas (o la cuenta del dashboard no tiene acceso).';
                 foreach ($subs as $sub) {
+                    if (Liquidaciones::esSubcarpetaPlanes($sub['name'])) {
+                        $lista = array_values(array_filter(self::listar($sub['id'], $pref . ' / ' . $sub['name'], 3, null), fn($f) => strtolower(pathinfo($f['name'], PATHINFO_EXTENSION)) === 'pdf'));
+                        $diag[] = "«{$sub['name']}»: " . count($lista) . ' PDF de planes de facilidades';
+                        foreach ($lista as $f) $archivos[] = $f + ['raiz' => 'comprobantes', 'planes' => true];
+                        continue;
+                    }
                     $cods = Liquidaciones::codigosDeSubcarpeta($sub['name']);
-                    if (!$cods) { $diag[] = "«{$sub['name']}»: no es una subcarpeta conocida (IVA, AUT, MON, GPF, GPJ, ARBA IIBB, ARBA Percepciones…)"; continue; }
+                    if (!$cods) { $diag[] = "«{$sub['name']}»: no es una subcarpeta conocida (IVA, AUT, MON, GPF, GPJ, ARBA IIBB, ARBA Percepciones, PARCA…)"; continue; }
                     if (!array_intersect($cods, $tiene)) { $diag[] = "«{$sub['name']}»: el cliente no tiene cargado " . implode(' ni ', array_map([Obligaciones::class, 'corto'], $cods)); continue; }
                     $lista = self::listar($sub['id'], $pref . ' / ' . $sub['name'], 2, $desde);
                     $validos = count(array_filter($lista, fn($f) => Liquidaciones::nombre($f['name']) || preg_match('/aviso|deuda/i', $f['name'])));
@@ -264,7 +270,7 @@ final class Drive
             $tmp = null;
             try {
                 $ext = strtolower(pathinfo($f['name'], PATHINFO_EXTENSION));
-                if (($f['raiz'] ?? '') === 'comprobantes' && !Liquidaciones::nombre($f['name']) && !preg_match('/aviso|deuda|consultaveps/i', $f['name'])) {
+                if (($f['raiz'] ?? '') === 'comprobantes' && !Liquidaciones::nombre($f['name']) && empty($f['planes']) && !preg_match('/aviso|deuda|consultaveps|facilidad/i', $f['name'])) {
                     $estado = 'ignorado';
                     $detalle = 'Carpeta de comprobantes: el nombre no tiene el formato IMPUESTO-CUIT-DDJJ|VEP-MMAA.pdf.';
                 } elseif (!in_array($ext, ['csv', 'zip', 'pdf', 'xlsx', 'xls', 'do'], true)) {

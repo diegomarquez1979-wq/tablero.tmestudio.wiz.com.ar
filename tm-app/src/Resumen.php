@@ -119,6 +119,14 @@ final class Resumen
             $filas[] = [(self::NOMBRE_CLIENTE[$cod] ?? Obligaciones::nombre($cod)) . ($o['periodo'] !== $periodo ? "\n" . Obligaciones::etiquetaPeriodo($o['periodo']) : ''),
                 $importe === '' ? 'A confirmar' : $importe, $o['fecha'] ? date('d/m/Y', strtotime($o['fecha'])) : '-', $estado];
         }
+        // Cuotas de planes de facilidades de ARCA que vencen en el mes (se debitan el día 16)
+        foreach (Planes::cuotasDelMes($clienteId, $venc->format('Ym')) as $q) {
+            $debitada = $q['vencimiento'] < date('Y-m-d');
+            $filas[] = ["Plan de facilidades {$q['nro_plan']}\ncuota {$q['cuota']} de {$q['total_cuotas']}", self::m((float)$q['total']), date('d/m/Y', strtotime($q['vencimiento'])),
+                $debitada ? 'Debitada' : 'Débito automático'];
+            if (!$debitada) $total += (float)$q['total'];
+            $hayMontos = true;
+        }
         usort($filas, fn($a, $b) => strcmp(implode('/', array_reverse(explode('/', $a[2]))), implode('/', array_reverse(explode('/', $b[2])))));
         $sec[] = ['titulo' => 'ESTE MES TENÉS QUE PAGAR', 'textos' => $hayMontos || !$filas ? [] : ['Los importes se confirman cuando el estudio prepara las declaraciones del mes.'],
             'monto' => $hayMontos || !$filas ? self::m($total) : null,
@@ -210,6 +218,25 @@ final class Resumen
                 $sec[] = ['titulo' => 'DEUDAS CON ARCA', 'textos' => array_values(array_filter(["Según ARCA al $fsct, no tenés deudas.", $compara])), 'monto' => null, 'head' => null, 'filas' => [], 'total' => null,
                     'nota' => 'Cuentas Tributarias · ' . self::etiquetaSync($sync['sct'])];
             }
+        }
+
+        // Planes de facilidades de ARCA (Mis Facilidades)
+        $planes = array_values(array_filter(Planes::delCliente($clienteId), fn($pl) => $pl['pendientes'] > 0));
+        if ($planes) {
+            $filasPl = [];
+            foreach ($planes as $pl) {
+                $px = $pl['proxima'];
+                $filasPl[] = ["Plan {$pl['nro_plan']}" . ($pl['fecha_consolidacion'] ? "\nconsolidado el " . date('d/m/Y', strtotime($pl['fecha_consolidacion'])) : ''),
+                    $pl['pagadas'] . ' de ' . $pl['cuotas'],
+                    $px ? date('d/m/Y', strtotime($px['vencimiento'])) . " (n° {$px['cuota']})" : '-',
+                    $px ? self::m((float)$px['total']) : '-',
+                    self::m($pl['saldo_pendiente'])];
+            }
+            $totPl = array_sum(array_column($planes, 'saldo_pendiente'));
+            $sec[] = ['titulo' => 'PLANES DE FACILIDADES', 'textos' => ['Las cuotas se debitan de tu cuenta el día 16 de cada mes. Si el débito no se hace, se puede pagar hasta el 26 con un pequeño interés.'],
+                'monto' => null, 'head' => ['Plan', 'Cuotas pagas', 'Próxima cuota', 'Importe', 'Saldo pendiente'], 'filas' => $filasPl,
+                'total' => count($planes) > 1 ? ['Total', '', '', '', self::m($totPl)] : null,
+                'nota' => 'Mis Facilidades de ARCA · las cuotas vencidas se toman como debitadas'];
         }
 
         // Deudas con ARBA (Ingresos Brutos), según el último Aviso de Deudas

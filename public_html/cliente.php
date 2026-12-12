@@ -259,7 +259,7 @@ Tablado Marquez · Estudio Contable</textarea></label>
 
 
 <nav class="secciones" aria-label="Secciones">
-  <?php if (modulo_dfe()): ?><a href="#dfe">Domicilio electrónico</a><?php endif ?><a href="#impuestos">Impuestos y vencimientos</a><a href="#facturacion">Facturación</a><a href="#sct">Cuentas tributarias</a><?php if (!$monoR && !sin_ddjj_iva($c)): ?><a href="#iva">IVA</a><?php endif ?><?php if (isset(TM\Obligaciones::delCliente($id)['IIBB_ARBA']) || TM\Arba::ddjj($id, 1)): ?><a href="#iibb">IIBB ARBA</a><?php endif ?><a href="#pagos">Pagos</a><?php if (!$esCli && $puede): ?><a href="#configuracion">Configuración</a><?php endif ?>
+  <?php if (modulo_dfe()): ?><a href="#dfe">Domicilio electrónico</a><?php endif ?><a href="#impuestos">Impuestos y vencimientos</a><a href="#facturacion">Facturación</a><a href="#sct">Cuentas tributarias</a><?php if (TM\Planes::delCliente($id)): ?><a href="#planes">Planes</a><?php endif ?><?php if (!$monoR && !sin_ddjj_iva($c)): ?><a href="#iva">IVA</a><?php endif ?><?php if (isset(TM\Obligaciones::delCliente($id)['IIBB_ARBA']) || TM\Arba::ddjj($id, 1)): ?><a href="#iibb">IIBB ARBA</a><?php endif ?><a href="#pagos">Pagos</a><?php if (!$esCli && $puede): ?><a href="#configuracion">Configuración</a><?php endif ?>
 </nav>
 <?php
 // ---------- Impuestos y vencimientos ----------
@@ -510,6 +510,37 @@ $ESTADO = ['programado' => ['t-blue', 'Débito'], 'cumplida' => ['t-ok', ''], 'v
   <p style="color:var(--mut);font-size:13px">Según la exportación de Cuentas Tributarias de ARCA. Los intereses están calculados al <?= h(date('d/m/Y', strtotime($sctD['filas'][0]['fecha_intereses'] ?? $sctD['fecha']))) ?>.</p>
 <?php else: ?>
   <p style="color:var(--mut)">Sin datos de Cuentas Tributarias.<?php if (!$esCli): ?> <a href="importar.php?cliente=<?= (int)$c['id'] ?>">Importar exportación de SCT</a><?php endif ?></p>
+<?php endif ?>
+
+<?php $planesCli = TM\Planes::delCliente($id); if ($planesCli): ?>
+<h2 id="planes">Planes de facilidades (ARCA) <span class="stamp">cargado el <?= h(date('d/m/Y', strtotime(max(array_column($planesCli, 'registrado'))))) ?></span></h2>
+<?php foreach ($planesCli as $pl): $px = $pl['proxima']; ?>
+<div class="kpis" style="margin-bottom:10px">
+  <div class="kpi"><div class="l">Plan <?= h($pl['nro_plan']) ?></div><div class="n"><?= (int)$pl['pagadas'] ?> <span style="font-size:15px;color:var(--mut);font-weight:500">de <?= (int)$pl['cuotas'] ?> cuotas</span></div>
+    <div class="barra" style="height:6px;background:#eef1f4;border-radius:4px;margin:8px 0 4px"><i style="display:block;height:6px;border-radius:4px;background:var(--ok);width:<?= $pl['cuotas'] ? round(100 * $pl['pagadas'] / $pl['cuotas']) : 0 ?>%"></i></div>
+    <div class="d">consolidado el <?= $pl['fecha_consolidacion'] ? h(date('d/m/Y', strtotime($pl['fecha_consolidacion']))) : '—' ?> · última cuota <?= $pl['ultima'] ? h(date('m/Y', strtotime($pl['ultima']))) : '—' ?></div></div>
+  <div class="kpi"><div class="l">Próxima cuota</div><div class="n"><?= $px ? $fmt($px['total']) : '—' ?></div>
+    <div class="d"><?= $px ? 'cuota ' . (int)$px['cuota'] . ' · se debita el ' . h(date('d/m/Y', strtotime($px['vencimiento']))) : 'plan terminado' ?></div></div>
+  <div class="kpi"><div class="l">Saldo pendiente</div><div class="n"><?= $fmt($pl['saldo_pendiente']) ?></div>
+    <div class="d">capital <?= $fmt($pl['capital_pendiente']) ?> · total del plan <?= $fmt($pl['total']) ?></div></div>
+</div>
+<details style="margin-bottom:14px"><summary style="cursor:pointer;font-size:14px;color:var(--acc)">Ver las <?= (int)$pl['cuotas'] ?> cuotas del plan <?= h($pl['nro_plan']) ?></summary>
+<div style="overflow-x:auto;margin-top:8px">
+<table style="font-size:13.5px">
+  <thead><tr><th>Cuota</th><th class="num">Capital</th><th class="num">Interés financiero</th><th class="num">Total (1° venc.)</th><th>1° vencimiento</th><th class="num">Total (2° venc.)</th><th>2° vencimiento</th><th>Estado</th></tr></thead>
+  <tbody>
+  <?php foreach ($pl['cuotas_detalle'] as $q): $deb = $q['vencimiento'] < date('Y-m-d'); $esProx = $px && (int)$q['cuota'] === (int)$px['cuota']; ?>
+    <tr<?= $esProx ? ' style="background:var(--acc-l)"' : '' ?>><td><?= (int)$q['cuota'] ?></td><td class="num"><?= $fmt($q['capital']) ?></td><td class="num"><?= $fmt($q['interes']) ?></td>
+      <td class="num"><b><?= $fmt($q['total']) ?></b></td><td><?= $q['vencimiento'] ? h(date('d/m/Y', strtotime($q['vencimiento']))) : '—' ?></td>
+      <td class="num"><?= $fmt($q['total_2']) ?></td><td><?= $q['vencimiento_2'] ? h(date('d/m/Y', strtotime($q['vencimiento_2']))) : '—' ?></td>
+      <td><?= $deb ? '<span class="tag t-ok">Debitada</span>' : ($esProx ? '<span class="tag t-blue">Próxima</span>' : '<span class="tag t-mut">Pendiente</span>') ?></td></tr>
+  <?php endforeach ?>
+  </tbody>
+</table>
+</div>
+</details>
+<?php endforeach ?>
+<p style="color:var(--mut);font-size:13px">Según el cronograma de Mis Facilidades de ARCA. Las cuotas se debitan el día 16; si el débito falla, se puede pagar hasta el 26 con interés resarcitorio. Las cuotas vencidas se toman como debitadas.<?php if (!$esCli): ?> El PDF del plan va en la subcarpeta <code>PARCA</code> de la carpeta de comprobantes.<?php endif ?></p>
 <?php endif ?>
 
 <?php

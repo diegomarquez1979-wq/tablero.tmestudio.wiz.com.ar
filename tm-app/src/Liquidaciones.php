@@ -120,6 +120,13 @@ final class Liquidaciones
         return ['form' => strtolower($m[1]), 'cuit' => $m[2], 'tipo' => $tipo === 'ACUSE' ? 'DDJJ' : ($tipo === 'PAGO' ? 'VEP' : $tipo), 'periodo' => $per];
     }
 
+    /** Subcarpeta de planes de facilidades de ARCA ("PARCA", "Planes", "Mis Facilidades"...): se revisa siempre. */
+    public static function esSubcarpetaPlanes(string $nombre): bool
+    {
+        $k = preg_replace('/[^A-Z0-9]/', '', strtoupper((string)iconv('UTF-8', 'ASCII//TRANSLIT', $nombre)));
+        return in_array($k, ['PARCA', 'PLANESARCA', 'PLANES', 'PLANESDEPAGO', 'PLANESDEFACILIDADES', 'MISFACILIDADES', 'FACILIDADES', 'PLANARCA'], true);
+    }
+
     /**
      * Archivos de liquidación ya leídos de las carpetas de Drive del cliente:
      * [codigo][periodo]['DDJJ'|'ACUSE'|'VEP'] => ['id' => file_id de Drive, 'nombre' => ...]

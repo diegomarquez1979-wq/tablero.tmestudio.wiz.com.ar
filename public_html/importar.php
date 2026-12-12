@@ -32,7 +32,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $user['rol'] !== 'lectura') {
     $ups = array_values(array_filter($ups, fn($u) => $u['name'] !== ''));
     $errores = [];
     // La consulta de VEPs no necesita cliente: cada fila trae su CUIT
-    $soloVeps = $ups && !array_filter($ups, fn($u) => !(preg_match('/\.csv$/i', $u['name']) && is_uploaded_file($u['tmp_name']) && TM\Veps::detectar($u['tmp_name'])));
+    $soloVeps = $ups && !array_filter($ups, fn($u) => !(is_uploaded_file($u['tmp_name']) && (
+        (preg_match('/\.csv$/i', $u['name']) && TM\Veps::detectar($u['tmp_name']))
+        || (preg_match('/\.pdf$/i', $u['name']) && TM\Planes::es((string)file_get_contents($u['tmp_name']))))));
     if (!$c && !$soloVeps) {
         $err = 'Elegí el cliente.';
     } elseif (!$ups) {
@@ -63,6 +65,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $user['rol'] !== 'lectura') {
                     if ($d === null) throw new RuntimeException('Excel no reconocido: por ahora se importan los "Comprobantes de ventas / compras" de Aconpy.');
                     if ($d['cuit'] && $d['cuit'] !== $c['cuit']) throw new RuntimeException("es de la CUIT {$d['cuit']} ({$d['empresa']}) y elegiste a {$c['razon_social']} ({$c['cuit']}). No se importó.");
                     $resultados[] = Comprobantes::importarAconpy($c, $d);
+                    continue;
+                }
+                if (preg_match('/\.pdf$/i', $up['name']) && TM\Planes::es($bytesPl = (string)file_get_contents($up['tmp_name']))) {
+                    $pl = TM\Planes::leer($bytesPl);
+                    $cPl = Db::one('SELECT id, razon_social FROM clientes WHERE cuit=?', [$pl['cuit']]);
+                    if (!$cPl) throw new RuntimeException("el plan {$pl['nro_plan']} es de la CUIT {$pl['cuit']} ({$pl['nombre']}), que no es cliente del dashboard. Dalo de alta y volvé a subirlo.");
+                    TM\Planes::importar((int)$cPl['id'], $pl, $up['name']);
+                    $resultados[] = ['origen' => 'plan', 'archivo' => $up['name'], 'plan' => $pl['nro_plan'], 'cuotas' => count($pl['cuotas']), 'total' => $pl['total'], 'cid' => (int)$cPl['id'], 'cliente' => $cPl['razon_social']];
                     continue;
                 }
                 if (preg_match('/\.(pdf|do)$/i', $up['name']) && TM\Arba::esAviso($bytesUp = (string)file_get_contents($up['tmp_name']))) {
@@ -100,10 +110,15 @@ layout_top('Importar', $user); ?>
 <b>Cuentas Tributarias:</b> consulta de deudas › Exportar (CSV). Cada archivo es una foto al día de emisión y reemplaza la anterior de esa fecha.<br>
 <b>Portal IVA:</b> el PDF de la DDJJ presentada (F.2051). Podés subir varios meses juntos; una rectificativa reemplaza a la original.<br>
 <b>Consulta de VEPs</b> (pagos): el CSV de ARCA; no hace falta elegir cliente, cada pago se asigna por su CUIT aunque lo haya bajado el administrador.<br>
+<b>Plan de facilidades</b>: el PDF del plan de Mis Facilidades (cronograma de cuotas); no hace falta elegir cliente, va a la CUIT del plan.<br>
 <b>ARBA:</b> el Aviso de Deudas de Ingresos Brutos (se descarga como <code>generarAvisoPDFSSO.do</code>; se puede subir así o renombrado a .pdf).</p>
 
 <?php if ($err): ?><div class="aviso" style="background:#fef3f2;border-color:#fecdca;white-space:pre-line"><?= h($err) ?></div><?php endif ?>
 <?php foreach ($resultados as $r): ?>
+  <?php if ($r['origen'] === 'plan'): ?>
+  <div class="aviso" style="background:#ecfdf3;border-color:#abefc6"><b>Plan de facilidades <?= h($r['plan']) ?>:</b> <?= (int)$r['cuotas'] ?> cuotas por $ <?= number_format((float)$r['total'], 2, ',', '.') ?> · <?= h($r['cliente']) ?>
+    · <a href="cliente.php?id=<?= (int)$r['cid'] ?>#planes">Ver en la ficha</a></div>
+  <?php continue; endif ?>
   <?php if ($r['origen'] === 'veps'): ?>
   <div class="aviso" style="background:#ecfdf3;border-color:#abefc6"><b>Consulta de VEPs:</b> <?= (int)$r['filas'] ?> VEP (<?= (int)$r['pagados'] ?> pagados)
     <?= $r['clientes'] ? ' de ' . h(implode(', ', $r['clientes'])) : '' ?><?= $r['sin_cliente'] ? ' · CUIT que no son clientes: ' . h(implode(', ', $r['sin_cliente'])) : '' ?>
