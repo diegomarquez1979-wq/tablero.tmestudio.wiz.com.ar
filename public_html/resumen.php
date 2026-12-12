@@ -18,6 +18,12 @@ $periodos = TM\Resumen::periodos($id);
 $per = in_array($_GET['p'] ?? '', $periodos, true) ? $_GET['p'] : null;
 $r = TM\Resumen::obtener($id, $per);
 $visibles = $esCli ? TM\Acceso::visibles($user) : [];
+// Monotributistas: recuadros de deuda, tope de la categoría y facturación (los mismos de la vista detallada)
+$monoR = TM\Comprobantes::controlMonotributo($c);
+if ($monoR) {
+    $sctR = TM\Sct::ultima($id);
+    $fact12 = (float)(Db::one("SELECT COALESCE(SUM(signo*total),0) AS t FROM mc_comprobantes WHERE cliente_id=? AND origen='emitido' AND fecha > DATE_SUB(CURDATE(), INTERVAL 12 MONTH)", [$id])['t'] ?? 0);
+}
 
 /** Clase del estado de pago ("Pendiente de pago", "No hay que pagar", "Pagado"…). */
 function estado_cls(string $e): string
@@ -43,6 +49,7 @@ layout_top('Resumen impositivo', $user); ?>
   :root { --tm-navy:#13283f; --tm-blue:#3a78b5; --tm-light:#e9f0f8; --tm-head:#edf2f8; --tm-gris:#4f5e6e }
   .barra-res { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; max-width:880px; margin:0 auto 14px }
   .barra-res select { padding:8px 10px; border:1px solid #c9d2dc; border-radius:8px; background:#fff; font:inherit }
+  .kpis-mono { max-width:880px; margin:0 auto 16px }
   .hoja { max-width:880px; margin:0 auto; background:#fff; border:1px solid var(--line); border-radius:6px; padding:38px 44px 28px; box-shadow:0 2px 10px rgba(16,24,40,.05); color:#1d2733 }
   .hoja .enc { display:flex; justify-content:space-between; align-items:center; gap:16px; padding-bottom:16px; border-bottom:3px solid var(--tm-blue) }
   .hoja .enc img { height:46px; width:auto }
@@ -83,6 +90,7 @@ layout_top('Resumen impositivo', $user); ?>
     .hoja th, .hoja td { padding:7px 4px }
   }
   @media print {
+    .kpis-mono { display:none }
     @page { size:A4; margin:9mm 11mm }
     body { background:#fff !important }
     .top, .barra-res, .extras, footer, .pie-sitio, .no-print { display:none !important }
@@ -120,6 +128,17 @@ layout_top('Resumen impositivo', $user); ?>
   </div>
 </div>
 
+<?php if ($monoR): $pct = $monoR['porcentaje']; ?>
+<div class="kpis kpis-mono">
+  <div class="kpi"><div class="l">Deuda Cuentas Tributarias</div>
+    <div class="n"<?= $sctR['totales']['total'] > 0 ? ' style="color:var(--red)"' : '' ?>><?= $sctR['filas'] ? h(fmt_money($sctR['totales']['total'])) : '—' ?></div>
+    <div class="d"><?= $sctR['fecha'] ? 'al ' . h(date('d/m/Y', strtotime($sctR['fecha']))) : 'sin datos' ?></div></div>
+  <div class="kpi"><div class="l">Monotributo · categoría <?= h($monoR['categoria'] ?? '?') ?></div>
+    <div class="n"<?= $pct !== null && $pct >= 80 ? ' style="color:' . ($pct >= 100 ? 'var(--red)' : 'var(--amb)') . '"' : '' ?>><?= $pct === null ? '—' : number_format($pct, 1, ',', '.') . ' %' ?></div>
+    <div class="d">del tope · facturado <?= h(fmt_money($monoR['facturado'])) ?></div></div>
+  <div class="kpi"><div class="l">Facturado últimos 12 meses</div><div class="n"><?= $fact12 ? h(fmt_money($fact12)) : '—' ?></div><div class="d">según Mis Comprobantes</div></div>
+</div>
+<?php endif ?>
 <div class="hoja">
   <div class="enc">
     <img src="img/tm-logo.png" alt="Tablado Marquez · Estudio Contable">
