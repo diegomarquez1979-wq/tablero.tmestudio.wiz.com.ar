@@ -1,0 +1,12 @@
+---
+# Publicación desde cPanel › Git Version Control (repo clonado en /home/tmestudi/repositories/tablero.tmestudio.wiz.com.ar).
+# Copia el código; NO toca tm-app/config/config.php ni tm-app/private/ (no están en el repo).
+deployment:
+  tasks:
+    - export APP=/home/tmestudi/tm-app
+    - export WEB=/home/tmestudi/public_html
+    - /bin/mkdir -p $APP
+    - /bin/cp -R tm-app/src tm-app/assets tm-app/bin tm-app/sql tm-app/.htaccess $APP/
+    - /bin/cp -R public_html/. $WEB/
+    # El instalador sólo se usa la primera vez: nunca queda publicado
+    - /bin/rm -f $WEB/instalar.php

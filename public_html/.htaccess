@@ -1,0 +1,11 @@
+Options -Indexes
+DirectoryIndex index.php
+
+# Forzar HTTPS
+RewriteEngine On
+RewriteCond %{HTTPS} !=on
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+# No servir archivos ocultos ni el helper interno
+RewriteRule (^|/)\. - [F,L]
+RewriteRule ^_(boot|layout)\.php$ - [F,L]

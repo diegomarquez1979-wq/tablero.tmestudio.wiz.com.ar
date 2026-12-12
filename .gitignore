@@ -1,0 +1,25 @@
+# Configuración y secretos: viven sólo en el servidor, nunca en el repo
+tm-app/config/config.php
+tm-app/private/*
+!tm-app/private/.gitkeep
+*.key
+*.pem
+*.p12
+*.crt
+.env*
+
+# Archivos que genera el servidor
+instalado.lock
+tm-app/vendor/
+tm-app/tmp/
+*.log
+error_log
+
+# Paquetes zip de actualización
+*.zip
+
+# Sistema / editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

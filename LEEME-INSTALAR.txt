@@ -1,0 +1,58 @@
+PILOTO DASHBOARD TM ESTUDIO · INSTALACIÓN EN WIZHOSTING (cPanel)
+================================================================
+
+El zip trae dos carpetas:
+  tm-app/        → código, configuración y clave maestra. Va FUERA de public_html.
+  public_html/   → la parte web. Su CONTENIDO va dentro de public_html.
+
+Resultado en el servidor:
+  /home/USUARIO/tm-app/...
+  /home/USUARIO/public_html/index.php, instalar.php, .htaccess, ...
+
+PASO 1 · PHP (cPanel › Select PHP Version / MultiPHP Manager)
+  - Versión 8.1 o superior (ideal 8.3).
+  - Extensiones necesarias: curl, openssl, pdo_mysql, dom, mbstring (sodium NO hace falta).
+
+PASO 2 · Subir archivos (cPanel › Administrador de archivos)
+  - Subí el zip a /home/USUARIO (la carpeta de inicio, NO public_html) y extraelo.
+  - Mové el CONTENIDO de la carpeta public_html extraída dentro de tu public_html.
+    Activá "Mostrar archivos ocultos" para ver y mover el .htaccess.
+  - Si public_html ya tenía un index.html de bienvenida, borralo.
+
+PASO 3 · SSL (cPanel › SSL/TLS Status o AutoSSL)
+  - Verificá que el dominio tenga certificado y entrá siempre por https://
+
+PASO 4 · Base de datos (cPanel › Bases de datos MySQL)
+  - Crear base, por ejemplo: USUARIO_tm
+  - Crear usuario con contraseña fuerte y asignarlo a la base con TODOS LOS PRIVILEGIOS.
+  - Servidor: localhost
+
+PASO 5 · Instalador
+  - Abrí https://TU-DOMINIO/instalar.php y completá: base de datos, CUIT del estudio,
+    ambiente HOMOLOGACIÓN, tu usuario administrador.
+  - El certificado ARCA (.crt + .key) se puede subir ahí o después desde el menú Certificado.
+  - Al terminar: BORRÁ public_html/instalar.php.
+
+PASO 6 · Clientes
+  - Entrá al dashboard › Clientes › Agregar cliente (CUIT + razón social).
+
+PASO 7 · Tarea programada (cPanel › Trabajos Cron)
+  - Configuración: días hábiles a las 8:15, 13:15 y 18:15:
+      Minuto 15 · Hora 8,13,18 · Día * · Mes * · Día de semana 1-5
+  - Comando:
+      /usr/local/bin/php /home/USUARIO/tm-app/bin/sync_dfe.php >> /home/USUARIO/tm-dfe.log 2>&1
+  - Si el hosting usa otra ruta de PHP, el soporte la confirma (suele ser /usr/local/bin/php
+    o /opt/cpanel/ea-php83/root/usr/bin/php).
+  - Mientras tanto se puede forzar desde el menú "Sincronizar".
+
+PARA PROBAR CONTRA ARCA (HOMOLOGACIÓN)
+  1. Generar clave y CSR (en tu PC o por la Terminal de cPanel si está habilitada):
+       openssl genrsa -out estudio.key 2048
+       openssl req -new -key estudio.key -subj "/C=AR/O=TM Estudio/CN=tmdashboard/serialNumber=CUIT 20XXXXXXXXX" -out estudio.csr
+  2. ARCA con clave fiscal › WSASS › crear certificado con el CSR › descargar el .crt
+  3. WSASS › autorizar para ese certificado los servicios "veconsumerws" (Domicilio Electrónico)
+     y "ws_sr_constancia_inscripcion" (datos fiscales automáticos en el alta de clientes).
+  4. Cargar .crt y .key desde el menú Certificado del dashboard.
+  5. Para clientes de prueba en homologación, usar las CUIT que ARCA habilita en ese ambiente.
+
+Más detalle técnico: tm-app/README.md

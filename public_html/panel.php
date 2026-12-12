@@ -1,0 +1,72 @@
+<?php
+declare(strict_types=1);
+require __DIR__ . '/_boot.php';
+require TM_APP . '/src/bootstrap.php';
+require __DIR__ . '/_layout.php';
+
+use TM\Acceso;
+use TM\Auth;
+use TM\Db;
+
+$user = Auth::require();
+if (!Auth::esCliente($user)) { header('Location: index.php'); exit; }
+Acceso::asegurarTablas();
+TM\Sct::asegurarColumnas();
+TM\PortalIva::asegurarColumnas();
+TM\Padron::asegurarColumnas();
+
+$ids = Acceso::visibles($user);
+if (count($ids) <= 1) { header('Location: resumen.php?id=' . (int)($ids[0] ?? 0)); exit; }
+
+$in = implode(',', array_fill(0, count($ids), '?'));
+$rows = Db::all("
+  SELECT c.id, c.cuit, c.razon_social, c.condicion_iva,
+         (SELECT GROUP_CONCAT(DISTINCT v.rol ORDER BY v.rol SEPARATOR ', ') FROM cliente_vinculos v WHERE v.sociedad_id=c.id AND v.persona_id=?) AS roles,
+         (SELECT COUNT(*) FROM dfe_comunicaciones d WHERE d.cliente_id=c.id AND d.fecha_publicacion >= DATE_SUB(NOW(), INTERVAL 30 DAY)) AS dfe_30,
+         (SELECT MIN(d.fecha_vencimiento) FROM dfe_comunicaciones d WHERE d.cliente_id=c.id AND d.fecha_vencimiento >= NOW()) AS dfe_venc,
+         (SELECT SUM(s.deuda + s.int_resarcitorio + s.int_punitorio) FROM sct_snapshots s WHERE s.cliente_id=c.id
+            AND s.fecha=(SELECT MAX(fecha) FROM sct_snapshots WHERE cliente_id=c.id)) AS deuda,
+         (SELECT CONCAT(p.periodo, '|', p.estado, '|', COALESCE(p.saldo_a_pagar,0)) FROM portal_iva_periodos p WHERE p.cliente_id=c.id ORDER BY p.periodo DESC LIMIT 1) AS iva
+  FROM clientes c WHERE c.id IN ($in) AND c.activo=1", array_merge([(int)$user['cliente_id']], $ids));
+// El propio primero, después las sociedades por nombre
+usort($rows, fn($a, $b) => [(int)$a['id'] !== (int)$user['cliente_id'], $a['razon_social']] <=> [(int)$b['id'] !== (int)$user['cliente_id'], $b['razon_social']]);
+
+$deudaTot = array_sum(array_map(fn($r) => (float)$r['deuda'], $rows));
+$conVenc = count(array_filter($rows, fn($r) => $r['dfe_venc']));
+
+layout_top('Mi panel', $user); ?>
+<div class="cab"><div>
+  <h1>Hola, <?= h(explode(' ', trim((string)$user['nombre']))[0] ?? '') ?></h1>
+  <p class="sub">Tu situación fiscal y la de las <?= count($rows) - 1 ?> sociedades que administrás.</p>
+</div></div>
+
+<div class="kpis">
+  <div class="kpi"><div class="l">Cuentas</div><div class="n"><?= count($rows) ?></div><div class="d">vos + <?= count($rows) - 1 ?> sociedades</div></div>
+  <div class="kpi"><div class="l">Deuda total en ARCA</div><div class="n"<?= $deudaTot > 0 ? ' style="color:var(--red)"' : '' ?>><?= h(fmt_money($deudaTot)) ?></div><div class="d">según Cuentas Tributarias</div></div>
+  <?php if (modulo_dfe()): ?><div class="kpi"><div class="l">Notificaciones con vencimiento</div><div class="n"><?= $conVenc ?></div><div class="d<?= $conVenc ? ' ambar' : '' ?>"><?= $conVenc ? 'revisalas con el estudio' : 'sin vencimientos próximos' ?></div></div>
+  <?php else: $pagarTot = 0.0; foreach ($rows as $rr) { $pagarTot += TM\Resumen::aPagar((int)$rr['id']); } ?>
+  <div class="kpi"><div class="l">A pagar este mes</div><div class="n"<?= $pagarTot > 0 ? ' style="color:var(--red)"' : '' ?>><?= h(fmt_money($pagarTot)) ?></div><div class="d">entre todas tus cuentas</div></div><?php endif ?>
+</div>
+
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px">
+<?php foreach ($rows as $r): $posR = ['total_pagar' => TM\Resumen::aPagar((int)$r['id']), 'periodo' => date('Ym')]; [$per, $est, $pagar] = array_pad(explode('|', (string)$r['iva']), 3, null); $mono = str_starts_with((string)$r['condicion_iva'], 'Monotributo'); $propio = (int)$r['id'] === (int)$user['cliente_id']; ?>
+  <a href="resumen.php?id=<?= (int)$r['id'] ?>" class="card" style="display:block;text-decoration:none;color:inherit">
+    <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
+      <div style="min-width:0"><div style="font-weight:700;font-size:16px"><?= h($r['razon_social']) ?></div>
+        <div class="cuit"><?= h(fmt_cuit($r['cuit'])) ?></div></div>
+      <span class="tag <?= $propio ? 't-blue' : 't-mut' ?>"><?= $propio ? 'Vos' : h($r['roles'] ?: 'Sociedad') ?></span>
+    </div>
+    <?php if ($posR): ?><div style="margin-top:12px;padding:10px 12px;border-radius:8px;background:<?= ($posR['total_pagar'] ?? 0) > 0 ? 'var(--red-l)' : 'var(--ok-l)' ?>">
+      <div style="font-size:12px;color:var(--mut)">A pagar · <?= h(TM\Planilla::etiquetaPeriodo($posR['periodo'])) ?></div>
+      <div style="font-weight:700;font-size:18px;color:<?= ($posR['total_pagar'] ?? 0) > 0 ? 'var(--red)' : 'var(--ok)' ?>"><?= ($posR['total_pagar'] ?? 0) > 0 ? h(fmt_money($posR['total_pagar'])) : 'Nada a pagar' ?></div></div><?php endif ?>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;font-size:13px">
+      <div><div style="color:var(--mut)">Deuda ARCA</div><div style="font-weight:600;<?= (float)$r['deuda'] > 0 ? 'color:var(--red)' : '' ?>"><?= $r['deuda'] === null ? 'sin datos' : h(fmt_money($r['deuda'])) ?></div></div>
+      <div><div style="color:var(--mut)"><?= $mono ? 'Régimen' : 'Última DDJJ IVA' ?></div><div style="font-weight:600"><?= $mono ? 'Monotributo' : ($per ? h(substr($per, 4, 2) . '/' . substr($per, 0, 4)) . ((float)$pagar > 0 ? ' · a pagar' : '') : 'sin datos') ?></div></div>
+      <?php if (modulo_dfe()): ?><div><div style="color:var(--mut)">Domicilio electrónico</div><div style="font-weight:600"><?= (int)$r['dfe_30'] ?> en 30 días</div></div>
+      <div><div style="color:var(--mut)">Próximo vencimiento</div><div style="font-weight:600;<?= $r['dfe_venc'] ? 'color:var(--amb)' : '' ?>"><?= $r['dfe_venc'] ? h(date('d/m/Y', strtotime($r['dfe_venc']))) : '—' ?></div></div><?php endif ?>
+    </div>
+    <div style="margin-top:14px;color:var(--acc);font-weight:600;font-size:13px">Ver resumen impositivo →</div>
+  </a>
+<?php endforeach ?>
+</div>
+<?php layout_bottom();

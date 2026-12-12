@@ -1,0 +1,248 @@
+<?php
+declare(strict_types=1);
+
+namespace TM;
+
+/**
+ * Resumen impositivo del cliente (lo que ve en su portal y recibe por mail), armado con los datos del dashboard:
+ * vencimientos e importes del mes, DDJJ de IVA, Mis Comprobantes y Cuentas Tributarias.
+ * Formato: titulo, nombre, cuit, secciones[titulo, textos, monto, head, filas, total], pie, periodo.
+ */
+final class Resumen
+{
+    private const MESES = ['', 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+    /** Meses disponibles (AAAAMM): el mes anterior (el que vence en el mes en curso) y los 11 anteriores. */
+    public static function periodos(int $clienteId = 0): array
+    {
+        $p = [];
+        $d = new \DateTimeImmutable('first day of last month');
+        for ($k = 0; $k < 12; $k++) $p[] = $d->modify("-$k month")->format('Ym');
+        return $p;
+    }
+
+    public static function periodoPorDefecto(int $clienteId = 0): string
+    {
+        return (new \DateTimeImmutable('first day of last month'))->format('Ym');
+    }
+
+    public static function obtener(int $clienteId, ?string $periodo = null): ?array
+    {
+        return self::desdeDashboard($clienteId, $periodo ?? self::periodoPorDefecto());
+    }
+
+    /**
+     * Última importación de cada fuente para un cliente (manual o desde Drive).
+     * @return array{comprobantes:?string, iva:?string, sct:?string} fecha y hora 'AAAA-MM-DD HH:MM:SS'
+     */
+    public static function sincronizaciones(int $clienteId): array
+    {
+        $out = ['comprobantes' => null, 'iva' => null, 'sct' => null];
+        foreach (Db::all("SELECT proceso, MAX(creado) AS f FROM sync_log WHERE cliente_id=? AND ok=1 AND proceso IN ('mis_comprobantes','portal_iva','sct') GROUP BY proceso", [$clienteId]) as $r) {
+            $out[['mis_comprobantes' => 'comprobantes', 'portal_iva' => 'iva', 'sct' => 'sct'][$r['proceso']]] = $r['f'];
+        }
+        // Datos importados antes de que existiera el registro
+        $out['comprobantes'] ??= Db::one('SELECT MAX(importado) AS f FROM mc_comprobantes WHERE cliente_id=?', [$clienteId])['f'] ?? null;
+        if (Db::one("SHOW TABLES LIKE 'portal_iva_periodos'")) $out['iva'] ??= Db::one('SELECT MAX(actualizado) AS f FROM portal_iva_periodos WHERE cliente_id=?', [$clienteId])['f'] ?? null;
+        return $out;
+    }
+
+    /** "actualizado el 10/12/2026 13:34" (o "sin importar"). */
+    public static function etiquetaSync(?string $f): string
+    {
+        return $f ? 'actualizado el ' . date('d/m/Y H:i', strtotime($f)) : 'sin importar';
+    }
+
+    /** Total a pagar del mes en curso (importes cargados de lo que todavía no se pagó). */
+    public static function aPagar(int $clienteId): float
+    {
+        Obligaciones::asegurarTablas();
+        $t = 0.0;
+        foreach (Obligaciones::delMes((int)date('Y'), (int)date('n'), $clienteId) as $o) {
+            if (Obligaciones::pendientePago($o)) $t += (float)$o['importe'];
+        }
+        return $t;
+    }
+
+    /** Nombre para el cliente (corto y claro). */
+    private const NOMBRE_CLIENTE = [
+        'IVA' => 'IVA', 'MONOTRIBUTO' => 'Monotributo', 'AUTONOMOS' => 'Autónomos', 'F931' => 'EMPLEADOR-APORTES SEG. SOCIAL',
+        'SICORE' => 'Retenciones (SICORE)', 'SICORE_Q1' => 'Retenciones 1ª quincena', 'IIBB_ARBA' => 'Ingresos Brutos (ARBA)',
+        'IIBB_CM' => 'Ingresos Brutos (Convenio)', 'IIBB_CABA' => 'Ingresos Brutos (CABA)', 'ARBA_ANUAL' => 'Ingresos Brutos ARBA anual',
+        'CM05' => 'Convenio Multilateral anual', 'ARBA_PERC' => 'Percepciones ARBA (agente)', 'ARBA_RET' => 'Retenciones ARBA (agente)', 'ARBA_RET_Q1' => 'Retenciones ARBA 1ª quincena', 'GAN_PH' => 'Ganancias', 'GAN_SOC' => 'Ganancias', 'BP' => 'Bienes Personales',
+        'BP_ACC' => 'Bienes Pers. acciones', 'ANT_GAN' => 'Anticipo de Ganancias', 'ANT_BP' => 'Anticipo de Bienes Pers.',
+        'RECATEG' => 'Recategorización',
+    ];
+
+    private static function m(float $v): string { return '$ ' . number_format($v, 2, ',', '.'); }
+
+    private static function etqPeriodo(string $p): string
+    {
+        return strlen($p) === 6 && ctype_digit($p) ? substr($p, 4, 2) . '/' . substr($p, 0, 4) : $p;
+    }
+
+    public static function desdeDashboard(int $clienteId, string $periodo): ?array
+    {
+        $c = Db::one('SELECT * FROM clientes WHERE id=?', [$clienteId]);
+        if (!$c) return null;
+        Obligaciones::asegurarTablas();
+        Comprobantes::asegurarTablas();
+        $y = (int)substr($periodo, 0, 4); $mm = (int)substr($periodo, 4, 2);
+        $venc = (new \DateTimeImmutable(sprintf('%04d-%02d-01', $y, $mm)))->modify('+1 month');
+        $mono = sin_ddjj_iva($c);   // monotributo o consumidor final: sin IVA discriminado ni DDJJ
+        $sec = [];
+        $sync = self::sincronizaciones($clienteId);
+
+        // DDJJ de IVA del período (si se importó)
+        $iva = Db::one('SELECT * FROM portal_iva_periodos WHERE cliente_id=? AND periodo=?', [$clienteId, $periodo]);
+        $ivaUlt = Db::one('SELECT * FROM portal_iva_periodos WHERE cliente_id=? AND periodo<=? ORDER BY periodo DESC LIMIT 1', [$clienteId, $periodo]);
+
+        // 1) Este mes tenés que pagar: obligaciones que vencen en el mes siguiente al período
+        $filas = []; $total = 0.0; $hayMontos = false;
+        foreach (Obligaciones::delMes((int)$venc->format('Y'), (int)$venc->format('n'), $clienteId) as $o) {
+            $cod = $o['codigo'];
+            $importe = '';
+            if ($o['importe'] !== null) {
+                $a = (float)$o['importe'];
+                $importe = $a > 0 ? self::m($a) : '-';
+                if (Obligaciones::pendientePago($o)) $total += $a;
+                $hayMontos = true;
+            }
+            if (($o['verif'] ?? null) === 'pagado') $estado = 'Pagado';
+            elseif (($o['verif'] ?? null) === 'impago') $estado = 'Impago';
+            elseif (!empty($o['pago'])) $estado = 'VEP emitido';
+            elseif ($o['estado'] === 'cumplida') $estado = Obligaciones::esPago($cod) ? 'Pagado' : 'Presentado';
+            elseif ($o['estado'] === 'programado') $estado = 'Débito automático';
+            elseif ($importe === '-') $estado = 'No hay que pagar';
+            elseif ($o['estado'] === 'vencida') $estado = 'Vencido';
+            else $estado = 'Pendiente';
+            $filas[] = [(self::NOMBRE_CLIENTE[$cod] ?? Obligaciones::nombre($cod)) . ($o['periodo'] !== $periodo ? "\n" . Obligaciones::etiquetaPeriodo($o['periodo']) : ''),
+                $importe === '' ? 'A confirmar' : $importe, $o['fecha'] ? date('d/m/Y', strtotime($o['fecha'])) : '-', $estado];
+        }
+        usort($filas, fn($a, $b) => strcmp(implode('/', array_reverse(explode('/', $a[2]))), implode('/', array_reverse(explode('/', $b[2])))));
+        $sec[] = ['titulo' => 'ESTE MES TENÉS QUE PAGAR', 'textos' => $hayMontos || !$filas ? [] : ['Los importes se confirman cuando el estudio prepara las declaraciones del mes.'],
+            'monto' => $hayMontos || !$filas ? self::m($total) : null,
+            'head' => $filas ? ['Impuesto', 'Importe', 'Vencimiento', 'Estado'] : null, 'filas' => $filas, 'total' => null,
+            'nota' => $iva ? 'IVA según DDJJ · ' . self::etiquetaSync($sync['iva']) : null];
+        if (!$filas) $sec[0]['textos'][] = 'No hay vencimientos cargados para ' . self::MESES[(int)$venc->format('n')] . ' ' . $venc->format('Y') . '.';
+
+        // 2) Saldos a favor
+        $favor = [];
+        if (!$mono && $ivaUlt) {
+            if ((float)$ivaUlt['saldo'] < 0) $favor[] = ['IVA · saldo técnico', self::m(-(float)$ivaUlt['saldo'])];
+            if ((float)($ivaUlt['saldo_libre'] ?? 0) > 0) $favor[] = ['IVA · libre disponibilidad', self::m((float)$ivaUlt['saldo_libre'])];
+            if (!$favor) $favor[] = ['IVA', '-'];
+        }
+        // IIBB ARBA: saldo al cierre de la última DDJJ hasta el período del resumen (negativo = a favor del contribuyente)
+        Arba::asegurarTablas();
+        $arba = Db::one('SELECT periodo, saldo_cierre, registrado FROM iibb_ddjj WHERE cliente_id=? AND periodo<=? AND saldo_cierre IS NOT NULL ORDER BY periodo DESC LIMIT 1', [$clienteId, $periodo]);
+        // Sólo si hay saldo a favor; si la DDJJ cerró a pagar o en 0, no se muestra
+        if ($arba && (float)$arba['saldo_cierre'] >= 0) $arba = null;
+        if ($arba) $favor[] = ['IIBB ARBA · saldo a favor' . "\n" . 'según DDJJ ' . Obligaciones::etiquetaPeriodo($arba['periodo']), self::m(-(float)$arba['saldo_cierre'])];
+        $sct = Sct::ultima($clienteId);
+        if ($sct['totales']['favor'] > 0) $favor[] = ['Saldos a favor en ARCA', self::m($sct['totales']['favor'])];
+        $notas = array_filter([$ivaUlt ? 'DDJJ de IVA · ' . self::etiquetaSync($sync['iva']) : null,
+            $arba ? 'DDJJ de ARBA · cargada el ' . date('d/m/Y', strtotime($arba['registrado'])) : null,
+            $sct['totales']['favor'] > 0 ? 'Cuentas Tributarias · ' . self::etiquetaSync($sync['sct']) : null]);
+        if ($favor) $sec[] = ['titulo' => 'SALDOS A FAVOR', 'textos' => ['Se descuentan de lo que haya que pagar en los próximos meses.'], 'monto' => null, 'head' => null, 'filas' => $favor, 'total' => null,
+            'nota' => implode(' · ', $notas)];
+
+        // 3) Tu actividad del mes (Mis Comprobantes)
+        $ant = sprintf('%04d%02d', $mm === 1 ? $y - 1 : $y, $mm === 1 ? 12 : $mm - 1);
+        $col = $mono ? 'signo*total' : 'signo*neto_gravado';
+        $act = [];
+        foreach (Db::all("SELECT DATE_FORMAT(fecha,'%Y%m') AS p, origen, SUM($col) AS v FROM mc_comprobantes
+                          WHERE cliente_id=? AND DATE_FORMAT(fecha,'%Y%m') IN (?,?) GROUP BY p, origen", [$clienteId, $periodo, $ant]) as $r) {
+            $act[$r['origen']][$r['p']] = (float)$r['v'];
+        }
+        if ($act) {
+            $fila = function (string $etq, string $o) use ($act, $periodo, $ant) {
+                $a = $act[$o][$periodo] ?? null; $b = $act[$o][$ant] ?? null;
+                return [$etq, $a === null ? '-' : self::m($a), $b === null ? '-' : self::m($b),
+                    $a !== null && $b !== null && $b != 0.0 ? sprintf('%+.1f%%', ($a - $b) / abs($b) * 100) : '-'];
+            };
+            $sufijo = $mono ? '' : ' (sin IVA)';
+            $sec[] = ['titulo' => 'TU ACTIVIDAD DEL MES', 'textos' => [], 'monto' => null, 'head' => ['', 'Este mes', 'Mes anterior', 'Variación'],
+                'filas' => [$fila('Ventas' . $sufijo, 'emitido'), $fila('Compras' . $sufijo, 'recibido')], 'total' => null,
+                'nota' => 'Comprobantes · ' . self::etiquetaSync($sync['comprobantes'])];
+        }
+
+        // 4) Deudas (Cuentas Tributarias)
+        if ($sct['fecha']) {
+            $fsct = date('d/m/Y', strtotime($sct['fecha']));
+            // Comparación con el mes anterior (último SCT de cada mes)
+            $compara = null;
+            $evo = Sct::evolucion($clienteId, 2);
+            if (count($evo) === 2 && $evo[1]['var'] !== null) {
+                $a = $evo[0]; $v = $evo[1]['var'];
+                $compara = 'Comparando el ' . date('d/m/Y', strtotime($a['fecha'])) . ' vs. el ' . date('d/m/Y', strtotime($evo[1]['fecha'])) . ', '
+                    . (abs($v) < 0.01 ? 'la deuda no cambió.' : 'la deuda ' . ($v < 0 ? 'bajó ' : 'subió ') . self::m(abs($v))
+                    . ($evo[1]['var_pct'] !== null ? ' (' . number_format(abs($evo[1]['var_pct']), 1, ',', '.') . '%)' : '') . '.');
+            }
+            $grupos = [];
+            foreach ($sct['filas'] as $r) {
+                if ((float)$r['deuda'] + (float)$r['int_resarcitorio'] + (float)$r['int_punitorio'] <= 0) continue;
+                $k = trim(preg_replace('/^\d+\s*-\s*/', '', (string)$r['impuesto']));
+                $g = &$grupos[$k];
+                $g ??= ['per' => [], 'cap' => 0.0, 'res' => 0.0, 'pun' => 0.0];
+                if ($r['periodo']) $g['per'][] = (string)$r['periodo'];
+                $g['cap'] += (float)$r['deuda']; $g['res'] += (float)$r['int_resarcitorio']; $g['pun'] += (float)$r['int_punitorio'];
+                unset($g);
+            }
+            if ($grupos) {
+                $filasD = []; $tot = [0.0, 0.0, 0.0];
+                foreach ($grupos as $imp => $g) {
+                    $pers = array_values(array_unique($g['per'])); sort($pers);
+                    $n = count($pers);
+                    $rango = $n ? "\n" . $n . ($n === 1 ? ' período: ' . self::etqPeriodo($pers[0]) : ' períodos: ' . self::etqPeriodo($pers[0]) . ' a ' . self::etqPeriodo($pers[$n - 1])) : '';
+                    $nom = preg_replace_callback('/\b(Iva|Arba|Afip|Arca|Sicore|Suss)\b/u', fn($m) => mb_strtoupper($m[1]), mb_convert_case(mb_strtolower($imp), MB_CASE_TITLE));
+                    $filasD[] = [$nom . $rango,
+                        $g['cap'] ? self::m($g['cap']) : '-', $g['res'] ? self::m($g['res']) : '-', $g['pun'] ? self::m($g['pun']) : '-', self::m($g['cap'] + $g['res'] + $g['pun'])];
+                    $tot[0] += $g['cap']; $tot[1] += $g['res']; $tot[2] += $g['pun'];
+                }
+                usort($filasD, fn($a, $b) => Planilla::num($b[4]) <=> Planilla::num($a[4]));
+                $tt = array_sum($tot);
+                $sec[] = ['titulo' => 'DEUDAS CON ARCA', 'textos' => array_values(array_filter(["Según ARCA al $fsct, tenés deudas por " . self::m($tt) . ' (incluye intereses). Te recomendamos regularizarlas: consultanos cómo.', $compara])),
+                    'monto' => null, 'head' => ['Impuesto y períodos adeudados', 'Capital', 'Int. resarc. / actualiz.', 'Int. punitorios', 'Total'],
+                    'filas' => $filasD, 'total' => ['Total', self::m($tot[0]), self::m($tot[1]), self::m($tot[2]), self::m($tt)],
+                    'nota' => 'Cuentas Tributarias · ' . self::etiquetaSync($sync['sct'])];
+            } else {
+                $sec[] = ['titulo' => 'DEUDAS CON ARCA', 'textos' => array_values(array_filter(["Según ARCA al $fsct, no tenés deudas.", $compara])), 'monto' => null, 'head' => null, 'filas' => [], 'total' => null,
+                    'nota' => 'Cuentas Tributarias · ' . self::etiquetaSync($sync['sct'])];
+            }
+        }
+
+        // Deudas con ARBA (Ingresos Brutos), según el último Aviso de Deudas
+        $av = Arba::ultimoAviso($clienteId);
+        if ($av) {
+            $fav = date('d/m/Y', strtotime($av['fecha']));
+            $deben = array_values(array_filter($av['filas'], fn($f) => (float)$f['saldo'] > 0));
+            if ((float)$av['total'] > 0) {
+                $filasA = []; $cap = 0.0; $tot = 0.0;
+                foreach ($deben as $f) {
+                    $act = (float)($f['deuda_actualizada'] ?? $f['saldo']);
+                    $filasA[] = ["Ingresos Brutos\nperíodo " . self::etqPeriodo($f['periodo']), self::m((float)$f['saldo']), $act > (float)$f['saldo'] ? self::m($act - (float)$f['saldo']) : '-', self::m($act)];
+                    $cap += (float)$f['saldo']; $tot += $act;
+                }
+                $otros = (float)$av['total'] - $tot;
+                if ($otros > 0.01) { $filasA[] = ['Planes de pago y multas', '-', '-', self::m($otros)]; $tot += $otros; }
+                $sec[] = ['titulo' => 'DEUDAS CON ARBA', 'textos' => ["Según ARBA al $fav, tenés deudas de Ingresos Brutos por " . self::m((float)$av['total']) . ' (incluye recargos).'],
+                    'monto' => null, 'head' => ['Impuesto y período adeudado', 'Capital', 'Recargos', 'Total'],
+                    'filas' => $filasA, 'total' => ['Total', self::m($cap), $tot - $cap > 0.01 ? self::m($tot - $cap) : '-', self::m((float)$av['total'])],
+                    'nota' => 'Aviso de deudas de ARBA al ' . $fav];
+            } else {
+                $sec[] = ['titulo' => 'DEUDAS CON ARBA', 'textos' => ["Según ARBA al $fav, no tenés deudas de Ingresos Brutos."], 'monto' => null, 'head' => null, 'filas' => [], 'total' => null,
+                    'nota' => 'Aviso de deudas de ARBA al ' . $fav];
+            }
+        }
+
+        return [
+            'titulo' => "RESUMEN IMPOSITIVO\n" . mb_strtoupper(self::MESES[$mm]) . " $y",
+            'nombre' => (string)$c['razon_social'],
+            'cuit' => 'CUIT ' . substr($c['cuit'], 0, 2) . '-' . substr($c['cuit'], 2, 8) . '-' . substr($c['cuit'], 10),
+            'secciones' => $sec,
+            'pie' => 'Tablado Marquez · Estudio Contable · Montos en pesos. Ante cualquier duda, consultanos. · Preparado el ' . date('d/m/Y'),
+            'periodo' => $periodo, 'recibido' => date('Y-m-d H:i:s'), 'fuente' => 'dashboard',
+        ];
+    }
+}
