@@ -307,6 +307,12 @@ final class Resumen
             }
         }
 
+        // Secciones fijas: si no hay datos, van igual con la leyenda
+        $titulos = array_column($sec, 'titulo');
+        foreach (['DEUDAS CON ARCA', 'DEUDAS CON ARBA', 'PLANES DE PAGO ARCA', 'PLANES DE PAGO ARBA'] as $t) {
+            if (!in_array($t, $titulos, true)) $sec[] = ['titulo' => $t, 'textos' => ['Sin datos para mostrar.'], 'monto' => null, 'head' => null, 'filas' => [], 'total' => null, 'nota' => null];
+        }
+
         // Orden del reporte: pagar, saldos a favor, actividad e IVA, deudas ARCA, deudas ARBA, planes ARCA, planes ARBA
         $ORDEN = ['LO QUE SE LIQUID' => 0, 'ESTE MES' => 0, 'SALDOS' => 1, 'ACTIVIDAD' => 2, 'TU ACTIVIDAD' => 2, 'DEUDAS CON ARCA' => 3, 'DEUDAS CON ARBA' => 4, 'PLANES DE PAGO ARCA' => 5, 'PLANES DE PAGO ARBA' => 6];
         $pos = function (array $x) use ($ORDEN) { foreach ($ORDEN as $k => $v) if (str_starts_with($x['titulo'], $k)) return $v; return 9; };

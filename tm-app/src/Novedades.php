@@ -11,6 +11,10 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.16', '2026-12-13', 'Secciones fijas en el resumen', [
+            'Deudas con ARCA, deudas con ARBA, planes de pago ARCA y planes de pago ARBA salen siempre; si no hay datos, con la leyenda "Sin datos para mostrar".',
+            'Se quitó el detalle debajo del total de "Lo que se liquidó este mes".',
+        ]],
         ['1.15', '2026-12-13', 'Resumen de cierre del mes', [
             'El resumen pasa a ser la foto de cierre del mes: se llama por el mes de los vencimientos ("Cierre de diciembre 2026").',
             'Primera sección "Lo que se liquidó este mes": total liquidado, con VEP emitido o débito automático. El pago se confirma el mes siguiente, al cruzar las deudas.',
