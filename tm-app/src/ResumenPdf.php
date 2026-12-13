@@ -36,7 +36,7 @@ final class ResumenPdf
         $o = new self();
         $o->pdf = new Pdf();
         $o->dibujar($r, $c);
-        $etq = Planilla::etiquetaPeriodo($r['periodo']);
+        $etq = 'cierre ' . Resumen::mesCierre($r['periodo']);
         $base = 'Resumen impositivo - ' . $c['razon_social'] . ' - ' . $etq;
         $nombre = trim(preg_replace('/[^A-Za-z0-9 ,.\-]+/', '', (string)iconv('UTF-8', 'ASCII//TRANSLIT', $base))) . '.pdf';
         return ['nombre' => $nombre, 'pdf' => $o->pdf->output(), 'cliente' => $c, 'periodo' => $r['periodo'], 'etiqueta' => $etq];
@@ -303,6 +303,8 @@ final class ResumenPdf
     {
         $u = mb_strtolower($e);
         if (str_contains($u, 'impago') || str_contains($u, 'vencido')) return ['#fbeceb', self::ROJO];
+        if (str_contains($u, 'sin verificar')) return ['#fdf0e1', '#c2600d'];
+        if (str_contains($u, 'débit') || str_contains($u, 'sin saldo')) return ['#e7f5ec', self::VERDE];
         if (str_contains($u, 'no hay') || str_contains($u, 'no corresponde') || str_contains($u, 'sin ')) return ['#f0f2f4', '#7a8591'];
         if (str_contains($u, 'pagad') || str_contains($u, 'al día') || str_contains($u, 'presentad')) return ['#e7f5ec', self::VERDE];
         return ['#fdf0e1', '#c2600d'];

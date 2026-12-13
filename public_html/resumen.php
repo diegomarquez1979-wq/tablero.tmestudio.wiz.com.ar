@@ -67,6 +67,8 @@ function estado_cls(string $e): string
     $u = mb_strtolower($e);
     if ($u === '' || $u === '-') return '';
     if (str_contains($u, 'impago') || str_contains($u, 'vencido')) return 'e-red';
+    if (str_contains($u, 'sin verificar')) return 'e-pend';
+    if (str_contains($u, 'débit') || str_contains($u, 'sin saldo')) return 'e-ok';
     if (str_contains($u, 'no hay') || str_contains($u, 'no corresponde') || str_contains($u, 'sin ')) return 'e-mut';
     if (str_contains($u, 'pagad') || str_contains($u, 'al día') || str_contains($u, 'al dia') || str_contains($u, 'presentad')) return 'e-ok';
     return 'e-pend';
@@ -169,7 +171,7 @@ layout_top('Resumen impositivo', $user); ?>
     <?php if (count($periodos) > 1): ?>
       <form method="get"><input type="hidden" name="id" value="<?= $id ?>">
         <select name="p" onchange="this.form.submit()" aria-label="Mes del resumen">
-          <?php foreach ($periodos as $p): ?><option value="<?= h($p) ?>"<?= ($r['periodo'] ?? '') === $p ? ' selected' : '' ?>><?= h(Planilla::etiquetaPeriodo($p)) ?> · vence en <?= h(Planilla::etiquetaPeriodo((new DateTimeImmutable(substr($p, 0, 4) . '-' . substr($p, 4, 2) . '-01'))->modify('+1 month')->format('Ym'))) ?></option><?php endforeach ?>
+          <?php foreach ($periodos as $p): ?><option value="<?= h($p) ?>"<?= ($r['periodo'] ?? '') === $p ? ' selected' : '' ?>>Cierre de <?= h(TM\Resumen::mesCierre($p)) ?> · liquidación de <?= h(mb_strtolower(Planilla::etiquetaPeriodo($p))) ?></option><?php endforeach ?>
         </select></form>
     <?php endif ?>
   </div>

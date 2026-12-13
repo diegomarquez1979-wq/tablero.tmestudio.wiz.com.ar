@@ -11,6 +11,12 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.15', '2026-12-13', 'Resumen de cierre del mes', [
+            'El resumen pasa a ser la foto de cierre del mes: se llama por el mes de los vencimientos ("Cierre de diciembre 2026").',
+            'Primera sección "Lo que se liquidó este mes": total liquidado, cuánto figura pagado y cuánto pendiente, con el estado de pago verificado (Pagado, Impago, Sin verificar, Débito automático).',
+            'Nueva página "Cierre del mes" (botón en el Panel de control y en el menú): por cliente, si está todo liquidado, si se bajaron Cuentas Tributarias y el aviso de ARBA después del último vencimiento, y su email.',
+            'Envío del resumen de cierre a varios clientes a la vez; quedan marcados los listos que todavía no lo recibieron.',
+        ]],
         ['1.14', '2026-12-13', 'Nuevo orden del resumen', [
             'Orden: este mes tenés que pagar, saldos a favor, actividad del mes y evolución de IVA, deudas con ARCA, deudas con ARBA, planes de pago ARCA.',
             'La evolución de IVA pasa a estar dentro de la sección de actividad del mes (pantalla y PDF).',

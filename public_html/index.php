@@ -126,7 +126,8 @@ layout_top('Panel de control', $user); ?>
     <h1>Panel de control · <?= h($MESES_L[$mes] . ' ' . $anio) ?></h1>
     <p class="sub"><?= h(strftime_es()) ?> · <?= $nClientes ?> clientes activos · <?= $total ?> obligaciones en el mes</p>
   </div>
-  <span><a class="btn btn-sec" href="<?= $url(['m' => $d1->modify('-1 month')->format('Y-m')]) ?>">‹ <?= h(ucfirst($MESES_L[(int)$d1->modify('-1 month')->format('n')])) ?></a>
+  <span><a class="btn" href="cierre.php?m=<?= h($mSel) ?>" title="Control de cierre y envío del resumen impositivo a los clientes"><?= icono('mail', 16) ?>Cierre del mes</a>
+    <a class="btn btn-sec" href="<?= $url(['m' => $d1->modify('-1 month')->format('Y-m')]) ?>">‹ <?= h(ucfirst($MESES_L[(int)$d1->modify('-1 month')->format('n')])) ?></a>
     <?php if (!$esActual): ?><a class="btn btn-sec" href="<?= $url(['m' => date('Y-m')]) ?>">Este mes</a><?php endif ?>
     <a class="btn btn-sec" href="<?= $url(['m' => $d1->modify('+1 month')->format('Y-m')]) ?>"><?= h(ucfirst($MESES_L[(int)$d1->modify('+1 month')->format('n')])) ?> ›</a></span>
 </div>
