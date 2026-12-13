@@ -20,7 +20,6 @@ $r = TM\Resumen::obtener($id, $per);
 $visibles = $esCli ? TM\Acceso::visibles($user) : [];
 // Monotributistas: recuadros de deuda, tope de la categoría, facturación y evolución (los mismos datos que el PDF)
 $mr = TM\Resumen::monotributo($c);
-$iva = TM\Resumen::ivaAnual($c);
 if ($mr) { $monoR = $mr['mono']; $sctR = $mr['sct']; $plR = $mr['planes']; $fact12 = $mr['fact12']; $serie = $mr['serie']; $hayEvo = $mr['hay_evo']; } else { $monoR = null; }
 
 /** Mini gráfico de barras agrupadas (ventas vs compras), SVG sin dependencias. */
@@ -94,6 +93,7 @@ layout_top('Resumen impositivo', $user); ?>
   .evo-ley i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; vertical-align:-1px }
   .evo-ley b { color:var(--tx) }
   .evo-link { display:inline-block; margin-top:4px; font-size:13px }
+  .iva-anual { margin-top:14px; border:1px solid #e3e7ec; border-radius:6px; padding:12px 14px 10px }
   .iva-res { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:8px; padding-top:10px; border-top:1px solid var(--line) }
   .iva-res span { display:block; font-size:12px; color:var(--mut) } .iva-res b { font-size:16px; font-variant-numeric:tabular-nums }
   @media (max-width:640px) { .iva-res { grid-template-columns:1fr } }
@@ -140,7 +140,8 @@ layout_top('Resumen impositivo', $user); ?>
     .hoja th, .hoja td { padding:7px 4px }
   }
   @media print {
-    .kpis-mono, .evo-mini, .iva-anual { display:none }
+    .kpis-mono, .evo-mini { display:none }
+    .iva-anual { break-inside:avoid } .iva-anual .evo-sub { font-size:10px }
     @page { size:A4; margin:9mm 11mm }
     body { background:#fff !important }
     .top, .barra-res, .extras, footer, .pie-sitio, .no-print { display:none !important }
@@ -200,20 +201,6 @@ layout_top('Resumen impositivo', $user); ?>
 </div>
 <?php endif ?>
 <?php endif ?>
-<?php if ($iva && $iva['hay_evo']): ?>
-<div class="evo-mini iva-anual">
-  <div class="evo-cab">
-    <div><b>Evolución de IVA</b><span class="evo-sub">últimos 12 meses · <?= (int)$iva['presentadas'] ?> DDJJ cargadas, la última de <?= h(Planilla::etiquetaPeriodo($iva['ultimo'])) ?> · pasá el mouse o tocá cada mes</span></div>
-    <div class="evo-ley"><span><i style="background:#2a65a3"></i>Débito fiscal <b><?= h(fmt_money($iva['debito'])) ?></b></span><span><i style="background:#e08a2c"></i>Crédito fiscal <b><?= h(fmt_money($iva['credito'])) ?></b></span></div>
-  </div>
-  <div class="evo-svg"><?= mini_evolucion($iva['serie'], 'Débito fiscal', 'Crédito fiscal') ?></div>
-  <div class="iva-res">
-    <div><span>IVA pagado o a pagar en el año</span><b><?= h(fmt_money($iva['pagar'])) ?></b></div>
-    <div><span>Saldo técnico a favor (última DDJJ)</span><b<?= $iva['favor'] > 0 ? ' style="color:#1a7e44"' : '' ?>><?= $iva['favor'] > 0 ? h(fmt_money($iva['favor'])) : '—' ?></b></div>
-    <div><span>Saldo de libre disponibilidad</span><b<?= $iva['libre'] > 0 ? ' style="color:#1a7e44"' : '' ?>><?= $iva['libre'] > 0 ? h(fmt_money($iva['libre'])) : '—' ?></b></div>
-  </div>
-</div>
-<?php endif ?>
 <div class="hoja">
   <div class="enc">
     <img src="img/tm-logo.png" alt="Tablado Marquez · Estudio Contable">
@@ -253,6 +240,20 @@ layout_top('Resumen impositivo', $user); ?>
     </table>
     <?php endif ?>
     <?php if (!empty($s['nota'])): ?><p class="sync"><?= h($s['nota']) ?></p><?php endif ?>
+    <?php if (!empty($s['iva'])): $iv = $s['iva']; ?>
+<div class="iva-anual">
+  <div class="evo-cab">
+    <div><b>Evolución de IVA</b><span class="evo-sub">últimos 12 meses · <?= (int)$iv['presentadas'] ?> DDJJ cargadas, la última de <?= h(Planilla::etiquetaPeriodo($iv['ultimo'])) ?> · pasá el mouse o tocá cada mes</span></div>
+    <div class="evo-ley"><span><i style="background:#2a65a3"></i>Débito fiscal <b><?= h(fmt_money($iv['debito'])) ?></b></span><span><i style="background:#e08a2c"></i>Crédito fiscal <b><?= h(fmt_money($iv['credito'])) ?></b></span></div>
+  </div>
+  <div class="evo-svg"><?= mini_evolucion($iv['serie'], 'Débito fiscal', 'Crédito fiscal') ?></div>
+  <div class="iva-res">
+    <div><span>IVA pagado o a pagar en el año</span><b><?= h(fmt_money($iv['pagar'])) ?></b></div>
+    <div><span>Saldo técnico a favor (última DDJJ)</span><b<?= $iv['favor'] > 0 ? ' style="color:#1a7e44"' : '' ?>><?= $iv['favor'] > 0 ? h(fmt_money($iv['favor'])) : '—' ?></b></div>
+    <div><span>Saldo de libre disponibilidad</span><b<?= $iv['libre'] > 0 ? ' style="color:#1a7e44"' : '' ?>><?= $iv['libre'] > 0 ? h(fmt_money($iv['libre'])) : '—' ?></b></div>
+  </div>
+</div>
+    <?php endif ?>
   </div>
 <?php endforeach; endif ?>
 

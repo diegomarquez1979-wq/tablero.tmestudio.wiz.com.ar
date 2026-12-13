@@ -65,8 +65,6 @@ final class ResumenPdf
 
         // Monotributistas: recuadros y evolución de ventas y compras (igual que la página)
         if ($mr = Resumen::monotributo($c)) $this->monotributo($mr);
-        // Responsables inscriptos: evolución de IVA del año
-        if ($iv = Resumen::ivaAnual($c)) $this->iva($iv);
 
         foreach ($r['secciones'] as $s) $this->seccion($s);
 
@@ -206,7 +204,7 @@ final class ResumenPdf
             if ($it) { $this->y += 9; $p->text(self::L, $this->y, $t, 7.8, false, self::GRIS, 'L', true); $this->y += 3; }
             else { $this->y = $p->paragraph(self::L, $this->y + 10, self::R - self::L, $t, 9, '#1d2733', 1.35) - 6; }
         }
-        if (!$s['filas'] && !$s['head']) { $this->notaSync($s); $this->y += 12; return; }
+        if (!$s['filas'] && !$s['head']) { $this->notaSync($s); if (!empty($s['iva'])) { $this->y += 8; $this->iva($s['iva']); } $this->y += 12; return; }
 
         $head = $s['head'] ?? [];
         $n = max(array_merge([count($head), count($s['total'] ?? [])], array_map('count', $s['filas'])));
@@ -287,6 +285,7 @@ final class ResumenPdf
             $this->y += 22;
         }
         $this->notaSync($s);
+        if (!empty($s['iva'])) { $this->y += 10; $this->iva($s['iva']); $this->y -= 4; }
         $this->y += 9;
     }
 

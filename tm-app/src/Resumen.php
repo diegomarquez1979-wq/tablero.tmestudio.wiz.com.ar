@@ -166,16 +166,20 @@ final class Resumen
                           WHERE cliente_id=? AND DATE_FORMAT(fecha,'%Y%m') IN (?,?) GROUP BY p, origen", [$clienteId, $periodo, $ant]) as $r) {
             $act[$r['origen']][$r['p']] = (float)$r['v'];
         }
-        if ($act) {
+        $ivaA = self::ivaAnual($c);
+        if ($ivaA && !$ivaA['hay_evo']) $ivaA = null;
+        if ($act || $ivaA) {
             $fila = function (string $etq, string $o) use ($act, $periodo, $ant) {
                 $a = $act[$o][$periodo] ?? null; $b = $act[$o][$ant] ?? null;
                 return [$etq, $a === null ? '-' : self::m($a), $b === null ? '-' : self::m($b),
                     $a !== null && $b !== null && $b != 0.0 ? sprintf('%+.1f%%', ($a - $b) / abs($b) * 100) : '-'];
             };
             $sufijo = $mono ? '' : ' (sin IVA)';
-            $sec[] = ['titulo' => 'TU ACTIVIDAD DEL MES', 'textos' => [], 'monto' => null, 'head' => ['', 'Este mes', 'Mes anterior', 'Variación'],
-                'filas' => [$fila('Ventas' . $sufijo, 'emitido'), $fila('Compras' . $sufijo, 'recibido')], 'total' => null,
-                'nota' => 'Comprobantes · ' . self::etiquetaSync($sync['comprobantes'])];
+            // Responsables inscriptos: la actividad del mes va junto con la evolución de IVA de 12 meses
+            $sec[] = ['titulo' => $ivaA ? 'ACTIVIDAD DEL MES Y EVOLUCIÓN DE IVA' : 'TU ACTIVIDAD DEL MES', 'textos' => [], 'monto' => null,
+                'head' => $act ? ['', 'Este mes', 'Mes anterior', 'Variación'] : null,
+                'filas' => $act ? [$fila('Ventas' . $sufijo, 'emitido'), $fila('Compras' . $sufijo, 'recibido')] : [], 'total' => null,
+                'nota' => $act ? 'Comprobantes · ' . self::etiquetaSync($sync['comprobantes']) : null, 'iva' => $ivaA];
         }
 
         // 4) Deudas con ARCA: Cuentas Tributarias + saldo de los planes de facilidades (la deuda que pasa a un plan sale del SCT)
@@ -254,7 +258,7 @@ final class Resumen
                 $txPl[] = "Plan {$pl['nro_plan']}: " . (count($pl['impagas']) === 1 ? 'la cuota ' . $pl['impagas'][0]['cuota'] . ' figura impaga' : 'las cuotas ' . implode(', ', array_column($pl['impagas'], 'cuota')) . ' figuran impagas')
                     . '. Consultanos cómo regularizarla' . (count($pl['impagas']) > 1 ? 's' : '') . ' para no perder el plan.';
             }
-            $sec[] = ['titulo' => 'PLANES DE FACILIDADES', 'textos' => $txPl,
+            $sec[] = ['titulo' => 'PLANES DE PAGO ARCA', 'textos' => $txPl,
                 'monto' => null, 'head' => ['Plan', 'Cuotas pagas', 'Próxima cuota', 'Importe', 'Saldo pendiente'], 'filas' => $filasPl,
                 'total' => count($planes) > 1 ? ['Total', '', '', '', self::m($totPl)] : null,
                 'nota' => 'Mis Facilidades de ARCA' . (array_filter($planes, fn($pl) => $pl['con_pagos']) ? ' · pagos según el detalle de pagos del plan' : ' · las cuotas vencidas se toman como debitadas')];
@@ -283,6 +287,13 @@ final class Resumen
                     'nota' => 'Aviso de deudas de ARBA al ' . $fav];
             }
         }
+
+        // Orden del reporte: pagar, saldos a favor, actividad e IVA, deudas ARCA, deudas ARBA, planes ARCA, planes ARBA
+        $ORDEN = ['ESTE MES' => 0, 'SALDOS' => 1, 'ACTIVIDAD' => 2, 'TU ACTIVIDAD' => 2, 'DEUDAS CON ARCA' => 3, 'DEUDAS CON ARBA' => 4, 'PLANES DE PAGO ARCA' => 5, 'PLANES DE PAGO ARBA' => 6];
+        $pos = function (array $x) use ($ORDEN) { foreach ($ORDEN as $k => $v) if (str_starts_with($x['titulo'], $k)) return $v; return 9; };
+        $sec = array_map(fn($x, $i) => $x + ['_i' => $i], $sec, array_keys($sec));
+        usort($sec, fn($a, $b) => [$pos($a), $a['_i']] <=> [$pos($b), $b['_i']]);
+        $sec = array_map(function ($x) { unset($x['_i']); return $x; }, $sec);
 
         return [
             'titulo' => "RESUMEN IMPOSITIVO\n" . mb_strtoupper(self::MESES[$mm]) . " $y",

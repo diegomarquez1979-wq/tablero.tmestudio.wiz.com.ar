@@ -11,6 +11,11 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.14', '2026-12-13', 'Nuevo orden del resumen', [
+            'Orden: este mes tenés que pagar, saldos a favor, actividad del mes y evolución de IVA, deudas con ARCA, deudas con ARBA, planes de pago ARCA.',
+            'La evolución de IVA pasa a estar dentro de la sección de actividad del mes (pantalla y PDF).',
+            '"Planes de facilidades" se llama ahora "Planes de pago ARCA".',
+        ]],
         ['1.13', '2026-12-13', 'Evolución de IVA en "Mi situación fiscal"', [
             'Responsables inscriptos: gráfico de débito y crédito fiscal de los últimos 12 meses, con las DDJJ de Portal IVA.',
             'Debajo, el IVA pagado o a pagar en el año, el saldo técnico a favor de la última DDJJ y el saldo de libre disponibilidad.',
