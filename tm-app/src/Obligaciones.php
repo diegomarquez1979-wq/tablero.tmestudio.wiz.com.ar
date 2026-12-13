@@ -40,7 +40,79 @@ final class Obligaciones
         'BP_ACC'      => ['Bienes Personales acciones y participaciones', 'ARCA', 'anual', 0, 'ddjj'],
         'ANT_GAN'     => ['Anticipos de Ganancias', 'ARCA', 'evento', 0, 'pago'],
         'ANT_BP'      => ['Anticipos de Bienes Personales', 'ARCA', 'evento', 0, 'pago'],
+        'EECC_PUB'    => ['Estados contables (PUB)', 'ARCA', 'anual', 0, 'ddjj'],
     ];
+
+    /** Obligaciones cuyo vencimiento sale de un dato del cliente (no del calendario por terminación de CUIT). */
+    public const POR_CLIENTE = ['EECC_PUB'];
+    /** Meses de anticipación del aviso en el calendario. */
+    public const AVISO_EECC_MESES = 2;
+
+    /** SRL, SAS y SA (por la razón social o el tipo societario). */
+    public static function esSociedadComercial(?string $razon): bool
+    {
+        $r = mb_strtoupper(preg_replace('/[.\s]+/', '', (string)$razon));
+        return (bool)preg_match('/(SRL|SAS|SA|SOCIEDADANONIMA|SOCIEDADDERESPONSABILIDADLIMITADA|SOCIEDADPORACCIONESSIMPLIFICADA|SAU|SACIF|SACI|SAIC|SAICF)$/', $r);
+    }
+
+    /** Vencimiento de los EECC: 6 meses después del cierre (si cierra a fin de mes, vence a fin de mes). */
+    public static function vencimientoEecc(string $cierre): string
+    {
+        $d = new \DateTimeImmutable($cierre);
+        $finDeMes = $d->format('d') === $d->format('t');
+        $v = $d->modify('first day of this month')->modify('+6 month');
+        return $finDeMes ? $v->format('Y-m-t') : $v->format('Y-m-') . str_pad((string)min((int)$d->format('d'), (int)$v->format('t')), 2, '0', STR_PAD_LEFT);
+    }
+
+    /** Cierre de ejercicio (AAAA-MM-DD) de un año dado, a partir de la fecha de balance cargada (se usa día y mes). */
+    public static function cierreDelAnio(string $fechaBalance, int $anio): string
+    {
+        $m = (int)substr($fechaBalance, 5, 2); $dd = (int)substr($fechaBalance, 8, 2);
+        $ult = (int)date('t', mktime(0, 0, 0, $m, 1, $anio));
+        $finDeMes = $dd === (int)date('t', strtotime($fechaBalance));
+        return sprintf('%04d-%02d-%02d', $anio, $m, $finDeMes ? $ult : min($dd, $ult));
+    }
+
+    /** Fecha del aviso: 2 meses antes del vencimiento (fin de mes si vence a fin de mes). */
+    public static function avisoEecc(string $venc): string
+    {
+        $d = new \DateTimeImmutable($venc);
+        $a = $d->modify('first day of this month')->modify('-' . self::AVISO_EECC_MESES . ' month');
+        return $d->format('d') === $d->format('t') ? $a->format('Y-m-t') : $a->format('Y-m-') . str_pad((string)min((int)$d->format('d'), (int)$a->format('t')), 2, '0', STR_PAD_LEFT);
+    }
+
+    public static function guardarFechaBalance(int $clienteId, ?string $fecha): void
+    {
+        $fecha = trim((string)$fecha);
+        if ($fecha !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha)) throw new RuntimeException('La fecha de balance no es válida.');
+        Db::exec('UPDATE clientes SET fecha_balance=? WHERE id=?', [$fecha ?: null, $clienteId]);
+    }
+
+    /**
+     * Avisos de EECC (PUB) que caen en el mes: 2 meses antes de su vencimiento, si todavía no se presentaron.
+     * @return array<int, array> id, cuit, razon_social, periodo, fecha (vencimiento), aviso (fecha del aviso)
+     */
+    public static function avisosMes(int $anio, int $mes, ?int $clienteId = null): array
+    {
+        $ini = sprintf('%04d-%02d-01', $anio, $mes); $fin = date('Y-m-t', strtotime($ini));
+        $w = $clienteId ? ' AND c.id=' . (int)$clienteId : '';
+        $out = [];
+        foreach (Db::all("SELECT c.id, c.cuit, c.razon_social, c.fecha_balance FROM cliente_impuestos ci JOIN clientes c ON c.id=ci.cliente_id
+                          WHERE c.activo=1 AND ci.codigo='EECC_PUB' AND c.fecha_balance IS NOT NULL$w") as $c) {
+            foreach ([$anio - 1, $anio, $anio + 1] as $y) {
+                $cierre = self::cierreDelAnio($c['fecha_balance'], $y);
+                $venc = self::vencimientoEecc($cierre);
+                $aviso = self::avisoEecc($venc);
+                if ($aviso < $ini || $aviso > $fin) continue;
+                $per = substr(str_replace('-', '', $cierre), 0, 6);
+                $pres = Db::one('SELECT fecha FROM presentaciones WHERE cliente_id=? AND codigo=? AND periodo=?', [$c['id'], 'EECC_PUB', $per]);
+                $out[] = ['id' => (int)$c['id'], 'cuit' => $c['cuit'], 'razon_social' => $c['razon_social'], 'codigo' => 'EECC_PUB',
+                          'periodo' => $per, 'cierre' => $cierre, 'fecha' => $venc, 'aviso' => $aviso, 'presentada' => (bool)$pres];
+            }
+        }
+        usort($out, fn($a, $b) => [$a['aviso'], $a['razon_social']] <=> [$b['aviso'], $b['razon_social']]);
+        return $out;
+    }
 
     public const ORGANISMOS = ['ARCA' => 'ARCA', 'ARBA' => 'ARBA · Provincia de Buenos Aires', 'AGIP' => 'AGIP · Ciudad de Buenos Aires', 'COMARB' => 'Convenio Multilateral'];
     private static ?array $cat = null;
@@ -58,6 +130,7 @@ final class Obligaciones
         // Orden: por organismo y, dentro de cada uno, por tema
         $orgs = array_flip(array_keys(self::ORGANISMOS));
         $tema = array_flip(['IVA', 'GAN_PH', 'ANT_GAN', 'BP', 'ANT_BP', 'GAN_SOC', 'BP_ACC', 'MONOTRIBUTO', 'RECATEG', 'AUTONOMOS', 'F931', 'SICORE', 'SICORE_Q1',
+            'EECC_PUB',
             'IIBB_ARBA', 'ARBA_ANUAL', 'ARBA_PERC', 'ARBA_RET', 'ARBA_RET_Q1', 'IIBB_CABA', 'IIBB_CM', 'CM05']);
         uksort($c, fn($a, $b) => [($orgs[$c[$a][1]] ?? 9), ($tema[$a] ?? 999), $c[$a][0]] <=> [($orgs[$c[$b][1]] ?? 9), ($tema[$b] ?? 999), $c[$b][0]]);
         return self::$cat = $c;
@@ -99,7 +172,7 @@ final class Obligaciones
     {
         return ['F931' => 'EMPLEADOR-APORTES SEG. SOCIAL', 'SICORE' => 'SICORE', 'IIBB_ARBA' => 'IIBB ARBA', 'IIBB_CM' => 'IIBB CM', 'IIBB_CABA' => 'IIBB CABA',
                 'GAN_PH' => 'Ganancias', 'GAN_SOC' => 'Ganancias soc.', 'BP' => 'Bienes Pers.', 'BP_ACC' => 'BP acciones',
-                'RECATEG' => 'Recategorización', 'SICORE_Q1' => 'SICORE 1ª quinc.', 'ARBA_ANUAL' => 'IIBB ARBA anual', 'ARBA_PERC' => 'Percepciones ARBA', 'ARBA_RET' => 'Retenciones ARBA', 'ARBA_RET_Q1' => 'Ret. ARBA 1ª quinc.', 'CM05' => 'CM05 anual', 'ANT_GAN' => 'Anticipo Ganancias', 'ANT_BP' => 'Anticipo BP'][$cod] ?? self::nombre($cod);
+                'RECATEG' => 'Recategorización', 'SICORE_Q1' => 'SICORE 1ª quinc.', 'ARBA_ANUAL' => 'IIBB ARBA anual', 'ARBA_PERC' => 'Percepciones ARBA', 'ARBA_RET' => 'Retenciones ARBA', 'ARBA_RET_Q1' => 'Ret. ARBA 1ª quinc.', 'CM05' => 'CM05 anual', 'ANT_GAN' => 'Anticipo Ganancias', 'ANT_BP' => 'Anticipo BP', 'EECC_PUB' => 'EECC (PUB)'][$cod] ?? self::nombre($cod);
     }
     /** Todo lo que no es mensual (anual, anticipos, recategorización) se toma de las fechas cargadas en el calendario. */
     public static function esAnual(string $cod): bool { return (self::catalogo()[$cod][2] ?? 'mensual') !== 'mensual'; }
@@ -298,6 +371,10 @@ final class Obligaciones
             PRIMARY KEY (cliente_id, codigo, periodo)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         Padron::asegurarColumnas();
+        if (!Db::one("SHOW COLUMNS FROM clientes LIKE 'fecha_balance'")) {
+            Db::exec('ALTER TABLE clientes ADD COLUMN fecha_balance DATE NULL');
+            $sumarEecc = true;   // las SRL, SAS y SA que ya están cargadas pasan a tener EECC (PUB)
+        }
         GoogleAuth::asegurarTablas(); // tabla ajustes
         $nueva = !Db::one("SHOW TABLES LIKE 'cliente_impuestos'");
         Db::exec("CREATE TABLE IF NOT EXISTS cliente_impuestos (
@@ -354,6 +431,11 @@ final class Obligaciones
             Db::exec("ALTER TABLE cliente_impuestos ADD COLUMN forma_pago ENUM('vep','debito') NULL");
         }
         self::sembrar();
+        if (!empty($sumarEecc)) {
+            foreach (Db::all('SELECT id, razon_social FROM clientes') as $c) {
+                if (self::esSociedadComercial($c['razon_social'])) Db::exec("INSERT IGNORE INTO cliente_impuestos (cliente_id, codigo, origen) VALUES (?, 'EECC_PUB', 'manual')", [$c['id']]);
+            }
+        }
 
         if ($nueva) {
             // Primera vez: impuestos desde el padrón ya guardado, y DDJJ de IVA ya importadas
@@ -374,7 +456,7 @@ final class Obligaciones
      * Impuestos del catálogo que surgen del padrón de ARCA.
      * @param string[] $impuestos descripciones de ARCA ("IVA", "GANANCIAS PERSONAS FISICAS", ...)
      */
-    public static function desdePadron(array $impuestos, ?string $condicionIva = null): array
+    public static function desdePadron(array $impuestos, ?string $condicionIva = null, ?string $razon = null): array
     {
         $out = [];
         foreach ($impuestos as $i) {
@@ -392,6 +474,7 @@ final class Obligaciones
         }
         if (str_starts_with((string)$condicionIva, 'Monotributo')) $out[] = 'MONOTRIBUTO';
         if (in_array('MONOTRIBUTO', $out, true)) $out[] = 'RECATEG';
+        if (self::esSociedadComercial($razon)) $out[] = 'EECC_PUB';
         return array_values(array_intersect(array_keys(self::catalogo()), array_unique($out)));
     }
 
@@ -576,7 +659,7 @@ final class Obligaciones
         $ini = sprintf('%04d-%02d-01', $anio, $mes);
         $fin = date('Y-m-t', strtotime($ini));
         $w = $clienteId ? ' AND c.id=' . (int)$clienteId : '';
-        $ci = Db::all("SELECT c.id, c.cuit, c.razon_social, ci.codigo, ci.creado, ci.forma_pago FROM cliente_impuestos ci JOIN clientes c ON c.id=ci.cliente_id WHERE c.activo=1$w");
+        $ci = Db::all("SELECT c.id, c.cuit, c.razon_social, c.fecha_balance, ci.codigo, ci.creado, ci.forma_pago FROM cliente_impuestos ci JOIN clientes c ON c.id=ci.cliente_id WHERE c.activo=1$w");
         if (!$ci) return [];
 
         $cal = [];
@@ -589,7 +672,16 @@ final class Obligaciones
         foreach ($ci as $r) {
             $cod = $r['codigo'];
             $term = (int)substr($r['cuit'], -1);
-            if (self::esAnual($cod)) {
+            if ($cod === 'EECC_PUB') {
+                // Vence 6 meses después del cierre de ejercicio del cliente
+                // Sin fecha de balance: aparece en el mes actual como "sin fecha" para que se cargue
+                if (!$r['fecha_balance']) { if (sprintf('%04d-%02d', $anio, $mes) === date('Y-m')) $filas[] = $r + ['periodo' => (string)$anio, 'fecha' => null]; continue; }
+                foreach ([$anio - 1, $anio] as $y) {
+                    $cierre = self::cierreDelAnio($r['fecha_balance'], $y);
+                    $f = self::vencimientoEecc($cierre);
+                    if ($f >= $ini && $f <= $fin) $filas[] = $r + ['periodo' => substr(str_replace('-', '', $cierre), 0, 6), 'fecha' => $f];
+                }
+            } elseif (self::esAnual($cod)) {
                 foreach ($cal[$cod] ?? [] as $per => $ts) {
                     $f = $ts[$term] ?? null;
                     if ($f && $f >= $ini && $f <= $fin) $filas[] = $r + ['periodo' => (string)$per, 'fecha' => $f];

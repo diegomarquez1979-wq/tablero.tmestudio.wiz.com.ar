@@ -76,6 +76,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $puede) {
                 $arca = array_keys(array_filter(TM\Obligaciones::delCliente($id), fn($o) => $o === 'arca'));
                 TM\Obligaciones::guardarCliente($id, array_merge((array)($_POST['imp'] ?? []), TM\Obligaciones::nuevosDesdeForm((array)($_POST['nuevo'] ?? []))), $arca);
                 TM\Obligaciones::guardarFormas($id, (array)($_POST['forma'] ?? []));
+                if (isset($_POST['fecha_balance'])) TM\Obligaciones::guardarFechaBalance($id, (string)$_POST['fecha_balance']);
                 $_SESSION['flash_msg'] = 'Impuestos del cliente guardados.';
             }
         } catch (Throwable $e) { $_SESSION['flash_err'] = $e->getMessage(); }
@@ -316,18 +317,29 @@ $ESTADO = ['programado' => ['t-blue', 'Débito'], 'cumplida' => ['t-ok', ''], 'v
 </table>
 </div></div>
 <p class="nota" style="margin-top:0">Las DDJJ de IVA se marcan solas al importar el PDF de Portal IVA. Las fechas salen del calendario por terminación de CUIT (<?= h(substr($c['cuit'], -1)) ?>).</p>
+<?php if (isset($impCli['EECC_PUB'])): ?>
+  <?php if (empty($c['fecha_balance'])): ?>
+    <div class="aviso" style="background:#fff7e6;border-color:#f0c36d">Estados contables (PUB): falta la <b>fecha de balance</b> del cliente. Cargala en «Editar impuestos del cliente» para calcular el vencimiento.</div>
+  <?php else: $cierreSig = TM\Obligaciones::cierreDelAnio($c['fecha_balance'], (int)date('Y')); if (TM\Obligaciones::vencimientoEecc($cierreSig) < date('Y-m-d')) $cierreSig = TM\Obligaciones::cierreDelAnio($c['fecha_balance'], (int)date('Y') + 1);
+    $cierreAnt = TM\Obligaciones::cierreDelAnio($c['fecha_balance'], (int)substr($cierreSig, 0, 4) - 1); $vAnt = TM\Obligaciones::vencimientoEecc($cierreAnt);
+    $cierreVer = $vAnt >= date('Y-m-d') ? $cierreAnt : $cierreSig; $vVer = TM\Obligaciones::vencimientoEecc($cierreVer); ?>
+    <p class="nota" style="margin-top:0">Estados contables (PUB): cierre de ejercicio el <?= h(date('d/m', strtotime($c['fecha_balance']))) ?>. El balance al <?= h(date('d/m/Y', strtotime($cierreVer))) ?> vence el <b><?= h(date('d/m/Y', strtotime($vVer))) ?></b>; el aviso aparece en el calendario el <?= h(date('d/m/Y', strtotime(TM\Obligaciones::avisoEecc($vVer)))) ?>.</p>
+  <?php endif ?>
+<?php endif ?>
 <?php endif ?>
 <?php if (!$esCli && $puede): ?>
 <details class="card" style="margin:10px 0 18px"<?= $impCli ? '' : ' open' ?>>
   <summary style="font-weight:600;color:var(--acc)">Editar impuestos del cliente</summary>
   <form method="post" style="margin-top:10px"><input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><input type="hidden" name="cliente_id" value="<?= $id ?>">
-    <?php $detect = TM\Obligaciones::desdePadron(json_decode((string)$c['impuestos'], true) ?: [], $c['condicion_iva']); ?>
+    <?php $detect = TM\Obligaciones::desdePadron(json_decode((string)$c['impuestos'], true) ?: [], $c['condicion_iva'], $c['razon_social']); ?>
     <?= checklist_impuestos(array_keys($impCli), $detect) ?>
     <div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;padding-top:10px;border-top:1px solid var(--line2)">
       <?php foreach (TM\Obligaciones::CON_FORMA_PAGO as $k): $fp = $formas[$k] ?? 'vep'; ?>
         <label style="font-size:13px;color:var(--mut)">Forma de pago · <?= h(TM\Obligaciones::nombre($k)) ?><br>
           <select name="forma[<?= $k ?>]" style="padding:6px"><option value="vep"<?= $fp === 'vep' ? ' selected' : '' ?>>VEP (se marca a mano al enviarlo)</option><option value="debito"<?= $fp === 'debito' ? ' selected' : '' ?>>Débito automático (pagado al vencimiento)</option></select></label>
       <?php endforeach ?>
+      <label style="font-size:13px;color:var(--mut)" title="Se usa el día y mes del cierre. Los estados contables (PUB) vencen 6 meses después.">Fecha de balance (cierre de ejercicio)<br>
+        <input type="date" name="fecha_balance" value="<?= h((string)($c['fecha_balance'] ?? '')) ?>" style="padding:6px"></label>
     </div>
     <p style="margin:10px 0 0"><button name="accion" value="impuestos">Guardar impuestos</button></p>
   </form>

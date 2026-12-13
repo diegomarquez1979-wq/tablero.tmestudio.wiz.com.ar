@@ -11,6 +11,12 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.12', '2026-12-13', 'Estados contables (PUB) para SRL, SAS y SA', [
+            'Nuevo régimen de ARCA "Estados contables (PUB)": vence 6 meses después de la fecha de balance.',
+            'Fecha de balance (cierre de ejercicio) en el alta del cliente y en "Editar impuestos del cliente".',
+            'Se marca solo para SRL, SAS y SA (por la razón social), también en las sociedades que ya estaban cargadas.',
+            'Calendario del panel: aviso "⚑ Aviso EECC" 2 meses antes del vencimiento, con la lista de sociedades.',
+        ]],
         ['1.11', '2026-12-12', 'La deuda incluye los planes de facilidades', [
             'Deuda con ARCA = Cuentas Tributarias + saldo pendiente de los planes (la deuda que pasa a un plan deja de figurar en el SCT).',
             'Resumen del cliente (web, PDF y mail): "Deudas con ARCA" suma una fila por cada plan con sus cuotas pendientes.',

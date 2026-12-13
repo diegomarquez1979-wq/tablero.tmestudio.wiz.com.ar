@@ -13,7 +13,7 @@ O::asegurarTablas();
 $puede = $user['rol'] === 'admin';   // cargar el calendario es tarea del administrador
 $anio = max(2020, min(2100, (int)($_GET['anio'] ?? $_POST['anio'] ?? date('Y'))));
 $cod = (string)($_GET['imp'] ?? $_POST['imp'] ?? 'IVA');
-if (!isset(O::catalogo()[$cod])) $cod = 'IVA';
+if (!isset(O::catalogo()[$cod]) || in_array($cod, O::POR_CLIENTE, true)) $cod = 'IVA';
 $anual = O::esAnual($cod);
 $msg = ''; $err = '';
 $MESES_L = ['', 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -93,7 +93,7 @@ layout_top('Calendario de vencimientos', $user); ?>
 <?php if ($msg): ?><div class="aviso ok"><?= h($msg) ?></div><?php endif ?>
 <?php if ($err): ?><div class="aviso error"><?= h($err) ?></div><?php endif ?>
 
-<?php $porOrg = []; foreach (O::catalogo() as $k => $def) $porOrg[$def[1]][$k] = $def; ?>
+<?php $porOrg = []; foreach (O::catalogo() as $k => $def) if (!in_array($k, O::POR_CLIENTE, true)) $porOrg[$def[1]][$k] = $def; ?>
 <?php foreach (O::ORGANISMOS as $org => $tit): if (empty($porOrg[$org])) continue; ?>
 <div class="imps" style="align-items:center;margin-bottom:8px">
   <span style="font-size:11.5px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;min-width:86px"><?= h($org === 'COMARB' ? 'Convenio' : $org) ?></span>

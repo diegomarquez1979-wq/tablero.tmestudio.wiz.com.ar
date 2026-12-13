@@ -64,7 +64,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $esAdmin) {
             $id = (int)Db::one('SELECT id FROM clientes WHERE cuit=?', [$cuitForm])['id'];
             $pp = $_SESSION['padron'][$cuitForm] ?? null;
             $impSel = array_merge((array)($_POST['imp'] ?? []), TM\Obligaciones::nuevosDesdeForm((array)($_POST['nuevo'] ?? [])));
-            TM\Obligaciones::guardarCliente($id, $impSel, $pp ? TM\Obligaciones::desdePadron($pp['impuestos'], $pp['condicion_iva']) : []);
+            TM\Obligaciones::guardarCliente($id, $impSel, $pp ? TM\Obligaciones::desdePadron($pp['impuestos'], $pp['condicion_iva'], $razon) : []);
+            if (isset($_POST['fecha_balance'])) TM\Obligaciones::guardarFechaBalance($id, (string)$_POST['fecha_balance']);
             if ((int)($_POST['admin_id'] ?? 0) > 0) {
                 TM\Acceso::vincular($id, (int)$_POST['admin_id'], (string)($_POST['admin_rol'] ?? 'Administrador'), true);
             }
@@ -98,7 +99,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $esAdmin) {
                 $pp = Padron::consultar($c['cuit']);
                 Padron::guardar((int)$c['id'], $pp);
                 // suma los impuestos nuevos que aparezcan en ARCA (no saca los cargados a mano)
-                $nuevos = array_diff(TM\Obligaciones::desdePadron($pp['impuestos'], $pp['condicion_iva']), array_keys(TM\Obligaciones::delCliente((int)$c['id'])));
+                $nuevos = array_diff(TM\Obligaciones::desdePadron($pp['impuestos'], $pp['condicion_iva'], $c['razon_social']), array_keys(TM\Obligaciones::delCliente((int)$c['id'])));
                 foreach ($nuevos as $cod) Db::exec("INSERT IGNORE INTO cliente_impuestos (cliente_id, codigo, origen) VALUES (?,?,'arca')", [$c['id'], $cod]);
                 $msg = "Datos fiscales de {$c['razon_social']} actualizados desde ARCA." . ($nuevos ? ' Impuestos agregados: ' . implode(', ', array_map([TM\Obligaciones::class, 'corto'], $nuevos)) . '.' : '');
             } catch (Throwable $e) { $err = "{$c['razon_social']}: " . $e->getMessage(); }
@@ -266,9 +267,11 @@ layout_top('Clientes y usuarios', $user); ?>
       <label>Email (acceso y reportes; opcional en sociedades)<br><input name="email_cliente" type="email" value="<?= h($_POST['email_cliente'] ?? '') ?>" style="padding:7px;min-width:240px"></label>
       <label>Responsable<br><select name="responsable_id" style="padding:7px"><option value="">—</option>
         <?php foreach ($usuarios as $u): ?><option value="<?= (int)$u['id'] ?>"><?= h($u['nombre']) ?></option><?php endforeach ?></select></label>
+      <label title="Cierre de ejercicio. Para SRL, SAS y SA: los estados contables (PUB) vencen 6 meses después">Fecha de balance (cierre de ejercicio)<br><input name="fecha_balance" type="date" value="<?= h($_POST['fecha_balance'] ?? '') ?>" style="padding:7px"></label>
       <label style="align-self:center"><input type="checkbox" name="invitar" value="1"<?= $_SERVER['REQUEST_METHOD'] !== 'POST' || !empty($_POST['invitar']) ? ' checked' : '' ?>> Enviarle la invitación por mail (si tiene email)</label>
     </div>
-    <?php $detect = $previa ? TM\Obligaciones::desdePadron($previa['impuestos'], $previa['condicion_iva']) : []; $marc = isset($_POST['imp']) ? (array)$_POST['imp'] : $detect; ?>
+    <?php $razonPrev = $_POST['razon_social'] ?? $previa['razon_social'] ?? $nombreSugerido;
+      $detect = $previa ? TM\Obligaciones::desdePadron($previa['impuestos'], $previa['condicion_iva'], $razonPrev) : (TM\Obligaciones::esSociedadComercial($razonPrev) ? ['EECC_PUB'] : []); $marc = isset($_POST['imp']) ? (array)$_POST['imp'] : $detect; ?>
     <fieldset style="border:1px solid var(--line);border-radius:8px;margin:12px 0;padding:10px 14px">
       <legend style="font-weight:600;padding:0 6px">Impuestos que le controlamos</legend>
       <p class="nota" style="margin:0 0 8px"><?= $detect ? 'Marcados los que figuran en ARCA. Sumá los provinciales (ARBA, AGIP, Convenio) y, si falta alguno, agregalo en su grupo.' : 'Marcá los impuestos del cliente.' ?> Con esto el panel de control arma sus vencimientos.</p>

@@ -61,6 +61,10 @@ foreach ($todas as $f) {
     if (!$f['fecha'] || substr($f['fecha'], 0, 7) !== $mSel || ($imp !== '' && $f['codigo'] !== $imp)) continue;
     $porDia[$f['fecha']][$f['codigo']][] = $f;
 }
+// Avisos: estados contables (PUB) que vencen en 2 meses
+$avisos = O::avisosMes($anio, $mes);
+$avisosDia = [];
+foreach ($avisos as $a) if (!$a['presentada'] && ($imp === '' || $imp === 'EECC_PUB')) $avisosDia[$a['aviso']][] = $a;
 $peso = ['vencida' => 0, 'proxima' => 1, 'sin_fecha' => 2, 'pendiente' => 3, 'programado' => 4, 'cumplida' => 5];
 $peor = function (array $fs) use ($peso) { $e = 'cumplida'; foreach ($fs as $f) if ($peso[$f['estado']] < $peso[$e]) $e = $f['estado']; return $e; };
 $CLS = ['vencida' => 'c-red', 'proxima' => 'c-amb', 'pendiente' => 'c-blue', 'programado' => 'c-blue', 'cumplida' => 'c-ok', 'sin_fecha' => 'c-mut'];
@@ -101,6 +105,9 @@ layout_top('Panel de control', $user); ?>
   .chip { display:flex; justify-content:space-between; gap:6px; font-size:12px; font-weight:600; border-radius:5px; padding:3px 6px; margin-top:3px; white-space:nowrap; overflow:hidden }
   .chip span { overflow:hidden; text-overflow:ellipsis }
   .c-red { background:#fde8e6; color:#b42318 } .c-amb { background:#fff3dc; color:#b54708 } .c-blue { background:#e8f0fa; color:#1f5596 }
+  .c-aviso { background:#f1eafa; color:#5b3891 }
+  .avisos-eecc { margin:12px 0 4px; padding:12px 16px; border:1px solid #d9c9ef; background:#f8f4fd; border-radius:10px; font-size:14px }
+  .avisos-eecc .tit { font-weight:700; color:#5b3891; margin-bottom:6px } .avisos-eecc .it { padding:3px 0 } .avisos-eecc .cuit { display:inline; margin-left:4px }
   .c-ok { background:#e7f5ec; color:#1a7e44 } .c-mut { background:#f0f2f4; color:#6b7785 }
   .mas { font-size:11.5px; color:var(--mut); margin-top:3px }
   .leyenda { display:flex; flex-wrap:wrap; gap:12px; font-size:12.5px; color:var(--mut); margin:10px 0 22px; align-items:center }
@@ -156,14 +163,25 @@ layout_top('Panel de control', $user); ?>
         <div class="chip <?= $CLS[$e] ?>" title="<?= h(O::nombre($cod) . ': ' . count($fs) . ' cliente(s) · ' . $ETQ[$e]) ?>"><span><?= h(O::corto($cod)) ?></span><b><?= count($fs) ?></b></div>
       <?php endforeach ?>
       <?php if (count($grupos) > 4): ?><div class="mas">+<?= count($grupos) - 4 ?> más</div><?php endif ?>
+      <?php if (!empty($avisosDia[$ds])): ?><div class="chip c-aviso" title="<?= h('Aviso: estados contables (PUB) que vencen en ' . O::AVISO_EECC_MESES . ' meses · ' . implode(', ', array_column($avisosDia[$ds], 'razon_social'))) ?>"><span>⚑ Aviso EECC</span><b><?= count($avisosDia[$ds]) ?></b></div><?php endif ?>
     </a>
     <?php endif ?>
   <?php endfor ?>
 </div>
 <div class="leyenda">
   <span><i style="background:#b42318"></i>Vencido sin presentar</span><span><i style="background:#dc8a1e"></i>Por vencer</span><span><i style="background:#3a78b5"></i>En fecha</span><span><i style="background:#1a7e44"></i>Todo presentado</span>
+  <span><i style="background:#7a4fb5"></i>Aviso EECC (vence en <?= O::AVISO_EECC_MESES ?> meses)</span>
   <span>· Tocá un día para ver su detalle abajo. El número es la cantidad de clientes.</span>
 </div>
+<?php $avLista = array_merge(...array_values($dia !== '' ? array_intersect_key($avisosDia, [$dia => 1]) : $avisosDia)); if ($avLista): ?>
+<div class="avisos-eecc">
+  <div class="tit">⚑ Avisos · estados contables (PUB) que vencen en <?= O::AVISO_EECC_MESES ?> meses</div>
+  <?php foreach ($avLista as $a): ?>
+    <div class="it"><a href="cliente.php?id=<?= (int)$a['id'] ?>#impuestos"><b><?= h($a['razon_social']) ?></b></a> <span class="cuit"><?= h(fmt_cuit($a['cuit'])) ?></span>
+      — balance al <?= h(date('d/m/Y', strtotime($a['cierre']))) ?>, vence el <b><?= h(date('d/m/Y', strtotime($a['fecha']))) ?></b></div>
+  <?php endforeach ?>
+</div>
+<?php endif ?>
 
 <div class="seccion-t" id="detalle"><h2>Detalle<?= $dia !== '' ? ' del ' . h((int)substr($dia, 8, 2) . ' de ' . $MESES_L[(int)substr($dia, 5, 2)]) : ' del mes' ?></h2>
   <?php if ($dia !== ''): ?><a href="<?= $url(['d' => null]) ?>#detalle" style="font-size:13px">✕ Ver todo el mes</a><?php endif ?></div>
@@ -195,7 +213,7 @@ layout_top('Panel de control', $user); ?>
       <tr>
         <td><a class="fila-link" href="cliente.php?id=<?= (int)$f['id'] ?>#impuestos"><?= h($f['razon_social']) ?></a><div class="cuit"><?= h(fmt_cuit($f['cuit'])) ?></div></td>
         <td><?= h(O::corto($f['codigo'])) ?><div class="cuit"><?= h(O::catalogo()[$f['codigo']][1]) ?></div></td>
-        <td><?= h(O::etiquetaPeriodo($f['periodo'])) ?></td>
+        <td><?= $f['codigo'] === 'EECC_PUB' ? ($f['fecha'] ? 'Balance ' . h(O::etiquetaPeriodo($f['periodo'])) : '<span class="cuit">Falta la fecha de balance</span>') : h(O::etiquetaPeriodo($f['periodo'])) ?></td>
         <td class="t-vence"><?php if ($f['fecha']): ?><b<?= $f['estado'] === 'vencida' ? ' style="color:var(--red)"' : '' ?>><?= h(date('d/m/Y', strtotime($f['fecha']))) ?></b>
           <div class="cuit"><?php $dd = (int)round((strtotime($f['fecha']) - strtotime($hoy)) / 86400); echo $f['estado'] === 'cumplida' ? '' : ($dd === 0 ? 'hoy' : ($dd > 0 ? "en $dd días" : 'hace ' . -$dd . ' días')); ?></div>
           <?php else: ?><span class="tag t-mut">sin fecha</span><?php endif ?></td>
