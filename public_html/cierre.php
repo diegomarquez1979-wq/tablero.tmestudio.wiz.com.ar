@@ -42,7 +42,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $puede) {
 $filas = Cierre::estado($anio, $mes);
 $listos = array_filter($filas, fn($f) => $f['listo']);
 $enviados = array_filter($filas, fn($f) => $f['enviado']);
-$vepUlt = TM\Veps::ultimaImportacion();
 $msg = $_SESSION['flash_msg'] ?? ''; $err = $_SESSION['flash_err'] ?? '';
 unset($_SESSION['flash_msg'], $_SESSION['flash_err']);
 $csrf = h($_SESSION['csrf']);
@@ -60,7 +59,7 @@ layout_top('Cierre del mes', $user); ?>
 <div class="cab">
   <div>
     <h1>Cierre de <?= h($MESES_L[$mes] . ' ' . $anio) ?></h1>
-    <p class="sub">Resumen impositivo de cierre: lo liquidado en el mes, con el pago verificado. <?= count($filas) ?> clientes con vencimientos · <?= count($listos) ?> listos · <?= count($enviados) ?> enviados</p>
+    <p class="sub">Resumen impositivo de cierre: lo liquidado en el mes, deudas y saldos a favor. <?= count($filas) ?> clientes con vencimientos · <?= count($listos) ?> listos · <?= count($enviados) ?> enviados</p>
   </div>
   <span><a class="btn btn-sec" href="?m=<?= $d1->modify('-1 month')->format('Y-m') ?>">‹ <?= h(ucfirst($MESES_L[(int)$d1->modify('-1 month')->format('n')])) ?></a>
     <?php if ($mSel !== date('Y-m')): ?><a class="btn btn-sec" href="?m=<?= date('Y-m') ?>">Este mes</a><?php endif ?>
@@ -71,7 +70,7 @@ layout_top('Cierre del mes', $user); ?>
 
 <div class="pasos">
   <div><b>1 · Todo liquidado</b>Cada obligación del mes presentada o marcada (o con débito automático).</div>
-  <div><b>2 · Bajar los archivos de verificación</b>Después del último vencimiento: Cuentas Tributarias de cada cliente, aviso de deudas de ARBA y la consulta de VEPs<?= $vepUlt ? ' (última: ' . h(date('d/m/Y', strtotime($vepUlt))) . ')' : '' ?>. Sincronizá o importalos.</div>
+  <div><b>2 · Deudas al día</b>Conviene bajar Cuentas Tributarias y el aviso de deudas de ARBA antes de enviar, para que las deudas y saldos a favor salgan actualizados. No frena el envío: el pago de los VEP del mes se confirma el mes que viene.</div>
   <div><b>3 · Enviar</b>El último día hábil del mes. Se marcan solos los clientes listos que todavía no lo recibieron.</div>
 </div>
 
@@ -80,7 +79,7 @@ layout_top('Cierre del mes', $user); ?>
 <div class="tabla"><div class="scroll">
 <table class="cierre">
   <thead><tr><th style="width:30px"><input type="checkbox" aria-label="Todos" onclick="document.querySelectorAll('input[name=&quot;ids[]&quot;]:not(:disabled)').forEach(x=>x.checked=this.checked)"></th>
-    <th>Cliente</th><th>Liquidado</th><th>Pagos verificados</th><th>Cuentas Tributarias</th><th>Aviso ARBA</th><th>Email</th><th>Resumen</th></tr></thead>
+    <th>Cliente</th><th>Liquidado</th><th>Cuentas Tributarias</th><th>Aviso ARBA</th><th>Email</th><th>Resumen</th></tr></thead>
   <tbody>
   <?php foreach ($filas as $f): ?>
     <tr class="<?= $f['enviado'] ? 'enviado' : '' ?>">
@@ -89,21 +88,18 @@ layout_top('Cierre del mes', $user); ?>
         <?php if ($f['listo']): ?><span class="tag t-ok" style="margin-top:3px">Listo</span><?php endif ?></td>
       <td><span class="<?= $f['liquidadas'] === $f['total'] ? 'ok' : 'mal' ?>"><?= $f['liquidadas'] ?> de <?= $f['total'] ?></span>
         <?php if ($f['faltan']): ?><div class="sub">Falta: <?= h(implode(', ', array_slice($f['faltan'], 0, 4)) . (count($f['faltan']) > 4 ? '…' : '')) ?></div><?php endif ?></td>
-      <td><?php if (!$f['a_verificar']): ?><span class="sub">nada a pagar</span>
-        <?php else: ?><span class="<?= $f['verificados'] === $f['a_verificar'] ? 'ok' : 'mal' ?>"><?= $f['verificados'] ?> de <?= $f['a_verificar'] ?></span>
-          <?php if ($f['impagos']): ?><div class="sub rojo"><?= $f['impagos'] ?> impago<?= $f['impagos'] > 1 ? 's' : '' ?></div><?php endif ?><?php endif ?></td>
       <td><?php if (!$f['ult_arca']): ?><span class="sub">—</span>
         <?php else: ?><span class="<?= $f['sct_ok'] ? 'ok' : 'mal' ?>"><?= $f['sct_ok'] ? '✓ ' . $fecha($f['sct']) : ($f['sct'] ? 'Del ' . $fecha($f['sct']) : 'Sin bajar') ?></span>
-          <?php if (!$f['sct_ok']): ?><div class="sub">bajarlo después del <?= $fecha($f['ult_arca']) ?></div><?php endif ?><?php endif ?></td>
+          <?php if (!$f['sct_ok']): ?><div class="sub">conviene actualizarlo</div><?php endif ?><?php endif ?></td>
       <td><?php if (!$f['ult_arba']): ?><span class="sub">—</span>
         <?php else: ?><span class="<?= $f['arba_ok'] ? 'ok' : 'mal' ?>"><?= $f['arba_ok'] ? '✓ ' . $fecha($f['arba']) : ($f['arba'] ? 'Del ' . $fecha($f['arba']) : 'Sin bajar') ?></span>
-          <?php if (!$f['arba_ok']): ?><div class="sub">bajarlo después del <?= $fecha($f['ult_arba']) ?></div><?php endif ?><?php endif ?></td>
+          <?php if (!$f['arba_ok']): ?><div class="sub">conviene actualizarlo</div><?php endif ?><?php endif ?></td>
       <td style="font-size:13px"><?= $f['emails'] ? h(implode(', ', $f['emails'])) : '<span class="mal">sin email</span><div class="sub">cargalo en la ficha</div>' ?></td>
       <td style="white-space:nowrap"><a href="reporte.php?id=<?= (int)$f['id'] ?>&amp;p=<?= h($per) ?>&amp;ver=1" target="_blank" rel="noopener">Ver PDF</a>
         <?php if ($f['enviado']): ?><div class="sub ok">Enviado el <?= h(date('d/m H:i', strtotime($f['enviado']))) ?></div><?php endif ?></td>
     </tr>
   <?php endforeach ?>
-  <?php if (!$filas): ?><tr><td colspan="8" style="text-align:center;color:var(--mut);padding:30px">No hay vencimientos en este mes.</td></tr><?php endif ?>
+  <?php if (!$filas): ?><tr><td colspan="7" style="text-align:center;color:var(--mut);padding:30px">No hay vencimientos en este mes.</td></tr><?php endif ?>
   </tbody>
 </table>
 </div></div>
@@ -115,7 +111,7 @@ layout_top('Cierre del mes', $user); ?>
 </details>
 <p style="margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
   <button type="submit" onclick="const n=this.form.querySelectorAll('input[name=&quot;ids[]&quot;]:checked').length; if(!n){alert('Elegí al menos un cliente.');return false} return confirm('¿Enviar el resumen de cierre a ' + n + ' cliente(s)?')">Enviar resumen de cierre a los seleccionados</button>
-  <span class="nota" style="margin:0">Podés mandar también a los que no están listos: el resumen muestra «Sin verificar» o «A confirmar» en lo que falte.</span>
+  <span class="nota" style="margin:0">Podés mandar también a los que no están listos: el resumen muestra «Pendiente» o «A confirmar» en lo que falte liquidar.</span>
 </p>
 <?php endif ?>
 </form>

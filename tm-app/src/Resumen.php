@@ -109,7 +109,7 @@ final class Resumen
         $ivaUlt = Db::one('SELECT * FROM portal_iva_periodos WHERE cliente_id=? AND periodo<=? ORDER BY periodo DESC LIMIT 1', [$clienteId, $periodo]);
 
         // 1) Este mes tenés que pagar: obligaciones que vencen en el mes siguiente al período
-        $filas = []; $total = 0.0; $hayMontos = false; $liq = 0.0; $pag = 0.0;
+        $filas = []; $total = 0.0; $hayMontos = false; $liq = 0.0; $vep = 0.0; $deb = 0.0;
         foreach (Obligaciones::delMes((int)$venc->format('Y'), (int)$venc->format('n'), $clienteId) as $o) {
             $cod = $o['codigo'];
             $importe = '';
@@ -119,49 +119,46 @@ final class Resumen
                 if (Obligaciones::pendientePago($o)) $total += $a;
                 $hayMontos = true;
             }
-            // Foto de cierre: el estado del pago verificado con SCT, consulta de VEPs y aviso de ARBA
-            $vencio = $o['fecha'] && $o['fecha'] < date('Y-m-d');
-            $sinPagar = $importe === '' || $importe === '-';
-            if (($o['verif'] ?? null) === 'pagado') $estado = 'Pagado';
-            elseif (($o['verif'] ?? null) === 'impago') $estado = 'Impago';
-            elseif ($o['estado'] === 'programado') $estado = 'Débito automático';
-            elseif ($o['estado'] === 'cumplida' && Obligaciones::esPago($cod)) $estado = $o['presentacion']['origen'] === 'Débito automático' ? 'Débito automático' : 'Pagado';
+            // Foto de cierre: el pago no se verifica en el mes (se cruza con las deudas del período siguiente).
+            // Lo liquidado queda como "VEP emitido"; sólo un VEP que figura "Pagado" en la consulta de VEPs se muestra como pagado.
+            if (($o['verif_fuente'] ?? null) === 'vep') $estado = 'Pagado';
+            elseif ($o['estado'] === 'programado' || ($o['presentacion']['origen'] ?? '') === 'Débito automático') $estado = 'Débito automático';
+            elseif ($o['estado'] === 'cumplida' && Obligaciones::esPago($cod)) $estado = 'VEP emitido';
             elseif ($importe === '-') $estado = $o['estado'] === 'cumplida' ? 'Sin saldo a pagar' : 'No hay que pagar';
-            elseif ($o['estado'] === 'cumplida' || !empty($o['pago'])) $estado = $vencio ? 'Sin verificar' : 'A pagar';
+            elseif ($o['estado'] === 'cumplida' || !empty($o['pago'])) $estado = 'VEP emitido';
             elseif ($o['estado'] === 'vencida') $estado = 'Vencido sin presentar';
             else $estado = 'Pendiente';
             if ($importe !== '' && $importe !== '-') {
                 $liq += (float)$o['importe'];
-                if (in_array($estado, ['Pagado', 'Débito automático'], true)) $pag += (float)$o['importe'];
+                if ($estado === 'VEP emitido') $vep += (float)$o['importe'];
+                if (in_array($estado, ['Pagado', 'Débito automático'], true)) $deb += (float)$o['importe'];
             }
             $filas[] = [(self::NOMBRE_CLIENTE[$cod] ?? Obligaciones::nombre($cod)) . ($o['periodo'] !== $periodo ? "\n" . Obligaciones::etiquetaPeriodo($o['periodo']) : ''),
-                $importe === '' ? 'A confirmar' : $importe, $o['fecha'] ? date('d/m/Y', strtotime($o['fecha'])) : '-', $estado];
+                $importe === '' ? (in_array($estado, ['Pendiente', 'Vencido sin presentar'], true) ? 'A confirmar' : '-') : $importe, $o['fecha'] ? date('d/m/Y', strtotime($o['fecha'])) : '-', $estado];
         }
         // Cuotas de planes de facilidades de ARCA que vencen en el mes (se debitan el día 16)
         foreach (Planes::cuotasDelMes($clienteId, $venc->format('Ym')) as $q) {
-            $est = ['pagada' => 'Pagado', 'debitada' => 'Debitada', 'impaga' => 'Impago', 'sin_confirmar' => 'Sin verificar'][$q['estado']] ?? 'Débito automático';
+            $est = ['pagada' => 'Pagado', 'impaga' => 'Impago'][$q['estado']] ?? 'Débito automático';
             $filas[] = ["Plan de pago ARCA {$q['nro_plan']}\ncuota {$q['cuota']} de {$q['total_cuotas']}", self::m((float)$q['total']), date('d/m/Y', strtotime($q['vencimiento'])), $est];
             if (!in_array($q['estado'], ['pagada', 'debitada'], true)) $total += (float)$q['total'];
             $liq += (float)$q['total'];
-            if (in_array($est, ['Pagado', 'Debitada', 'Débito automático'], true)) $pag += (float)$q['total'];
+            if ($est !== 'Impago') $deb += (float)$q['total'];
             $hayMontos = true;
         }
         usort($filas, fn($a, $b) => strcmp(implode('/', array_reverse(explode('/', $a[2]))), implode('/', array_reverse(explode('/', $b[2])))));
         $mesV = self::MESES[(int)$venc->format('n')] . ' ' . $venc->format('Y');
-        $total = max(0.0, $liq - $pag);   // pendiente de pago = liquidado - pagado o debitado
         $txt1 = [];
         if ($filas && $hayMontos) {
-            $txt1[] = $total > 0.009
-                ? 'Pagado o debitado: ' . self::m($pag) . '. Figura pendiente de pago: ' . self::m($total) . '.'
-                : 'Todo lo liquidado figura pagado o con débito automático.';
+            $partes = array_filter([$vep > 0 ? 'con VEP emitido ' . self::m($vep) : null, $deb > 0 ? 'por débito automático o ya pagado ' . self::m($deb) : null]);
+            if ($partes) $txt1[] = 'De ese total: ' . implode('; ', $partes) . '.';
+            if ($vep > 0) $txt1[] = 'El pago de los VEP lo confirmamos el mes que viene, al revisar tus deudas con ARCA y ARBA.';
         }
-        if (array_filter($filas, fn($f) => $f[3] === 'Sin verificar')) $txt1[] = '"Sin verificar": se presentó, pero todavía no tenemos la confirmación del pago de ARCA o ARBA.';
         if (array_filter($filas, fn($f) => $f[1] === 'A confirmar')) $txt1[] = 'Los importes "A confirmar" todavía no fueron liquidados.';
-        $fuentes = array_filter([$iva ? 'IVA según DDJJ' : null, $sync['sct'] ? 'pagos verificados con Cuentas Tributarias' : null]);
+        $fuentes = array_filter([$iva ? 'IVA según DDJJ' : null]);
         $sec[] = ['titulo' => 'LO QUE SE LIQUIDÓ ESTE MES', 'textos' => $txt1,
             'monto' => $hayMontos ? self::m($liq) : null,
             'head' => $filas ? ['Impuesto', 'Importe', 'Vencimiento', 'Estado'] : null, 'filas' => $filas, 'total' => null,
-            'nota' => $fuentes ? ucfirst(implode(' · ', $fuentes)) . ' · ' . self::etiquetaSync($sync['sct'] ?: $sync['iva']) : null];
+            'nota' => $fuentes ? implode(' · ', $fuentes) . ' · ' . self::etiquetaSync($sync['iva']) : null];
         if (!$filas) $sec[0]['textos'][] = "No hay vencimientos cargados para $mesV.";
 
         // 2) Saldos a favor

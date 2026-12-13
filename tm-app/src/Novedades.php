@@ -13,8 +13,8 @@ final class Novedades
     public const LISTA = [
         ['1.15', '2026-12-13', 'Resumen de cierre del mes', [
             'El resumen pasa a ser la foto de cierre del mes: se llama por el mes de los vencimientos ("Cierre de diciembre 2026").',
-            'Primera sección "Lo que se liquidó este mes": total liquidado, cuánto figura pagado y cuánto pendiente, con el estado de pago verificado (Pagado, Impago, Sin verificar, Débito automático).',
-            'Nueva página "Cierre del mes" (botón en el Panel de control y en el menú): por cliente, si está todo liquidado, si se bajaron Cuentas Tributarias y el aviso de ARBA después del último vencimiento, y su email.',
+            'Primera sección "Lo que se liquidó este mes": total liquidado, con VEP emitido o débito automático. El pago se confirma el mes siguiente, al cruzar las deudas.',
+            'Nueva página "Cierre del mes" (botón en el Panel de control y en el menú): por cliente, si está todo liquidado, la fecha de Cuentas Tributarias y del aviso de ARBA, y su email.',
             'Envío del resumen de cierre a varios clientes a la vez; quedan marcados los listos que todavía no lo recibieron.',
         ]],
         ['1.14', '2026-12-13', 'Nuevo orden del resumen', [

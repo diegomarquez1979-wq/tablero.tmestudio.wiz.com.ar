@@ -58,7 +58,7 @@ final class Cierre
                 'ult_arba' => $ultArba, 'arba' => $arba, 'arba_ok' => $arbaOk,
                 'emails' => $mails,
                 'enviado' => $env['creado'] ?? null,
-                'listo' => $liq === $total && $sctOk && $arbaOk && $mails !== [],
+                'listo' => $liq === $total && $mails !== [],
                 'vencido_todo' => (!$ultArca || $ultArca < $hoy) && (!$ultArba || $ultArba < $hoy),
             ];
         }
