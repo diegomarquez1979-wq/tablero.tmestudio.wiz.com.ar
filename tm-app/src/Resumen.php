@@ -325,4 +325,41 @@ final class Resumen
         return ['mono' => $mono, 'sct' => Sct::ultima($id), 'planes' => self::saldoPlanes($id), 'fact12' => $fact12, 'serie' => $serie,
                 'hay_evo' => array_sum(array_column($serie, 'v')) + array_sum(array_column($serie, 'c')) > 0];
     }
+
+    /**
+     * Evolución de IVA de los últimos 12 períodos (DDJJ de Portal IVA): débito y crédito fiscal por mes,
+     * IVA a pagar del año y saldo técnico a favor de la última DDJJ. null si no es responsable inscripto o no hay DDJJ.
+     */
+    public static function ivaAnual(array $c): ?array
+    {
+        if (str_starts_with((string)$c['condicion_iva'], 'Monotributo')) return null;
+        if (!Db::one("SHOW TABLES LIKE 'portal_iva_periodos'")) return null;
+        $id = (int)$c['id'];
+        $mesC = [1 => 'ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+        $ini = new \DateTimeImmutable('first day of this month');
+        $desde = $ini->modify('-12 month')->format('Ym'); $hasta = $ini->modify('-1 month')->format('Ym');
+        $dj = [];
+        foreach (Db::all('SELECT periodo, debito, credito, saldo, saldo_a_pagar, saldo_libre FROM portal_iva_periodos WHERE cliente_id=? AND periodo BETWEEN ? AND ? ORDER BY periodo', [$id, $desde, $hasta]) as $x)
+            $dj[$x['periodo']] = $x;
+        if (!$dj) return null;
+        $serie = [];
+        for ($k = 12; $k >= 1; $k--) {
+            $d = $ini->modify("-$k month"); $per = $d->format('Ym'); $x = $dj[$per] ?? null;
+            $serie[] = ['etq' => $mesC[(int)$d->format('n')], 'anio' => $d->format('y'), 'tip' => $mesC[(int)$d->format('n')] . ' ' . $d->format('Y'),
+                        'v' => max(0, (float)($x['debito'] ?? 0)), 'c' => max(0, (float)($x['credito'] ?? 0)),
+                        'pagar' => max(0, (float)($x['saldo_a_pagar'] ?? 0)), 'dj' => $x !== null];
+        }
+        $ult = end($dj);
+        return [
+            'serie' => $serie,
+            'debito' => array_sum(array_column($serie, 'v')),
+            'credito' => array_sum(array_column($serie, 'c')),
+            'pagar' => array_sum(array_column($serie, 'pagar')),
+            'favor' => max(0, -(float)$ult['saldo']),              // saldo técnico a favor de la última DDJJ
+            'libre' => max(0, (float)($ult['saldo_libre'] ?? 0)),  // saldo de libre disponibilidad
+            'ultimo' => (string)array_key_last($dj),
+            'presentadas' => count($dj),
+            'hay_evo' => array_sum(array_column($serie, 'v')) + array_sum(array_column($serie, 'c')) > 0,
+        ];
+    }
 }

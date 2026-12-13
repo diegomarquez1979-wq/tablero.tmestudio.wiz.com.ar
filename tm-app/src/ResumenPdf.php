@@ -65,6 +65,8 @@ final class ResumenPdf
 
         // Monotributistas: recuadros y evolución de ventas y compras (igual que la página)
         if ($mr = Resumen::monotributo($c)) $this->monotributo($mr);
+        // Responsables inscriptos: evolución de IVA del año
+        if ($iv = Resumen::ivaAnual($c)) $this->iva($iv);
 
         foreach ($r['secciones'] as $s) $this->seccion($s);
 
@@ -105,15 +107,41 @@ final class ResumenPdf
         $this->y = $y + $h + 10;
         if (!$mr['hay_evo']) return;
 
-        // Mini gráfico de barras: ventas (azul) y compras (naranja)
-        $serie = $mr['serie']; $alto = 112; $y0 = $this->y;
-        $this->salto($alto + 30);
+        $this->grafico($mr['serie'], 'Cómo venís vendiendo y comprando', 'últimos 12 meses', 'Ventas', 'Compras');
+    }
+
+    /** Evolución de IVA: barras de débito y crédito fiscal y tres datos del año. */
+    private function iva(array $iv): void
+    {
+        if (!$iv['hay_evo']) return;
+        $p = $this->pdf;
+        $this->salto(112 + 30 + 40);
+        $this->grafico($iv['serie'], 'Evolución de IVA', 'últimos 12 meses · ' . $iv['presentadas'] . ' DDJJ, la última de ' . Planilla::etiquetaPeriodo($iv['ultimo']), 'Débito fiscal', 'Crédito fiscal', 34);
+        // Tres datos debajo del gráfico, dentro del mismo recuadro
+        $y = $this->y - 10 - 34; $w = (self::R - self::L - 18) / 3;
+        $p->line(self::L + 9, $y, self::R - 9, $y, '#edf1f5', 0.5);
+        $datos = [['IVA pagado o a pagar en el año', $iv['pagar'] > 0 ? self::plata($iv['pagar']) : '-', self::NAVY],
+                  ['Saldo técnico a favor (última DDJJ)', $iv['favor'] > 0 ? self::plata($iv['favor']) : '-', $iv['favor'] > 0 ? '#1a7e44' : self::NAVY],
+                  ['Saldo de libre disponibilidad', $iv['libre'] > 0 ? self::plata($iv['libre']) : '-', $iv['libre'] > 0 ? '#1a7e44' : self::NAVY]];
+        foreach ($datos as $i => [$l, $v, $col]) {
+            $x = self::L + 9 + $i * $w;
+            $p->text($x, $y + 12, $p->fit($l, $w - 8, 6.8, false), 6.8, false, '#6b7785');
+            $p->text($x, $y + 26, $v, 10.5, true, $col);
+        }
+    }
+
+    /** Recuadro con barras agrupadas de 12 meses (v azul, c naranja). $extra: alto adicional al pie del recuadro. */
+    private function grafico(array $serie, string $titulo, string $sub, string $la, string $lb, float $extra = 0): void
+    {
+        $p = $this->pdf;
+        $alto = 112;
+        $this->salto($alto + 30 + $extra);
         $y0 = $this->y;
-        $p->rect(self::L, $y0, self::R - self::L, $alto + 26, '#d9e0e8'); $p->rect(self::L + 0.6, $y0 + 0.6, self::R - self::L - 1.2, $alto + 24.8, '#ffffff');
-        $p->text(self::L + 9, $y0 + 14, 'Cómo venís vendiendo y comprando', 8.5, true, self::NAVY);
-        $p->text(self::L + 9, $y0 + 24, 'últimos 12 meses', 6.8, false, '#6b7785');
+        $p->rect(self::L, $y0, self::R - self::L, $alto + 26 + $extra, '#d9e0e8'); $p->rect(self::L + 0.6, $y0 + 0.6, self::R - self::L - 1.2, $alto + 24.8 + $extra, '#ffffff');
+        $p->text(self::L + 9, $y0 + 14, $titulo, 8.5, true, self::NAVY);
+        $p->text(self::L + 9, $y0 + 24, $p->fit($sub, 250, 6.8, false), 6.8, false, '#6b7785');
         $tv = array_sum(array_column($serie, 'v')); $tc = array_sum(array_column($serie, 'c'));
-        $lc = 'Compras ' . self::plata($tc); $lv = 'Ventas ' . self::plata($tv);
+        $lc = $lb . ' ' . self::plata($tc); $lv = $la . ' ' . self::plata($tv);
         $xc = self::R - 9 - $p->width($lc, 7.5); $xv = $xc - 18 - $p->width($lv, 7.5);
         $p->rect($xv - 10, $y0 + 9, 6, 6, '#2a65a3'); $p->text($xv, $y0 + 14.5, $lv, 7.5, false, self::GRIS);
         $p->rect($xc - 10, $y0 + 9, 6, 6, '#e08a2c'); $p->text($xc, $y0 + 14.5, $lc, 7.5, false, self::GRIS);
@@ -136,7 +164,7 @@ final class ResumenPdf
             if ($pt['c'] > 0) { $hc = max(0.8, $gB - $yv($pt['c'])); $p->rect($cx + 0.8, $gB - $hc, $bw, $hc, '#e08a2c'); }
             $p->text($cx, $gB + 9, $pt['etq'] . ($pt['etq'] === 'ene' || $i === 0 ? ' ' . $pt['anio'] : ''), 6.5, false, '#6b7785', 'C');
         }
-        $this->y = $y0 + $alto + 26 + 10;
+        $this->y = $y0 + $alto + 26 + $extra + 10;
     }
 
     private function barra(string $titulo): void

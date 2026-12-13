@@ -20,10 +20,11 @@ $r = TM\Resumen::obtener($id, $per);
 $visibles = $esCli ? TM\Acceso::visibles($user) : [];
 // Monotributistas: recuadros de deuda, tope de la categoría, facturación y evolución (los mismos datos que el PDF)
 $mr = TM\Resumen::monotributo($c);
+$iva = TM\Resumen::ivaAnual($c);
 if ($mr) { $monoR = $mr['mono']; $sctR = $mr['sct']; $plR = $mr['planes']; $fact12 = $mr['fact12']; $serie = $mr['serie']; $hayEvo = $mr['hay_evo']; } else { $monoR = null; }
 
 /** Mini gráfico de barras agrupadas (ventas vs compras), SVG sin dependencias. */
-function mini_evolucion(array $serie): string
+function mini_evolucion(array $serie, string $a = 'Ventas', string $b = 'Compras'): string
 {
     $W = 840; $H = 190; $L = 54; $R = 8; $T = 12; $B = 28;
     $max = max(1, max(array_merge(array_column($serie, 'v'), array_column($serie, 'c'))));
@@ -38,7 +39,7 @@ function mini_evolucion(array $serie): string
     $plata = fn(float $v) => '$ ' . number_format($v, 2, ',', '.');
     $n = count($serie); $grupo = ($W - $L - $R) / $n; $bw = min(16, ($grupo - 10) / 2);
     $y = fn(float $v) => $T + ($H - $T - $B) * (1 - $v / $tope);
-    $o = '<svg viewBox="0 0 ' . $W . ' ' . $H . '" width="100%" role="img" aria-label="Ventas y compras de los últimos 12 meses" style="display:block;font-family:inherit">';
+    $o = '<svg viewBox="0 0 ' . $W . ' ' . $H . '" width="100%" role="img" aria-label="' . $a . ' y ' . $b . ' de los últimos 12 meses" style="display:block;font-family:inherit">';
     for ($g = 0; $g <= $tope + 0.001; $g += $paso) {
         $yy = round($y($g), 1);
         $o .= '<line x1="' . $L . '" x2="' . ($W - $R) . '" y1="' . $yy . '" y2="' . $yy . '" stroke="' . ($g == 0 ? '#c9d2dc' : '#edf1f5') . '" stroke-width="1"/>'
@@ -53,7 +54,7 @@ function mini_evolucion(array $serie): string
     };
     foreach ($serie as $i => $p) {
         $cx = $L + $grupo * $i + $grupo / 2;
-        $o .= '<g><title>' . htmlspecialchars(ucfirst($p['tip'])) . "\nVentas: " . $plata($p['v']) . "\nCompras: " . $plata($p['c']) . '</title>'
+        $o .= '<g><title>' . htmlspecialchars(ucfirst($p['tip'])) . "\n$a: " . $plata($p['v']) . "\n$b: " . $plata($p['c']) . (isset($p['pagar']) ? "\nIVA a pagar: " . $plata($p['pagar']) : '') . (isset($p['dj']) && !$p['dj'] ? "\nSin DDJJ cargada" : '') . '</title>'
             . '<rect x="' . round($L + $grupo * $i, 1) . '" y="' . $T . '" width="' . round($grupo, 1) . '" height="' . ($H - $T - $B) . '" fill="transparent"/>'
             . $barra($cx - $bw - 1, $p['v'], '#2a65a3') . $barra($cx + 1, $p['c'], '#e08a2c')
             . '<text x="' . round($cx, 1) . '" y="' . ($H - 10) . '" text-anchor="middle" font-size="11" fill="#6b7785">' . $p['etq'] . ($p['etq'] === 'ene' || $i === 0 ? ' ' . $p['anio'] : '') . '</text></g>';
@@ -93,6 +94,9 @@ layout_top('Resumen impositivo', $user); ?>
   .evo-ley i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; vertical-align:-1px }
   .evo-ley b { color:var(--tx) }
   .evo-link { display:inline-block; margin-top:4px; font-size:13px }
+  .iva-res { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:8px; padding-top:10px; border-top:1px solid var(--line) }
+  .iva-res span { display:block; font-size:12px; color:var(--mut) } .iva-res b { font-size:16px; font-variant-numeric:tabular-nums }
+  @media (max-width:640px) { .iva-res { grid-template-columns:1fr } }
   .evo-svg { overflow-x:auto; -webkit-overflow-scrolling:touch }
   @media (max-width: 640px) { .evo-svg svg { min-width:580px } .evo-ley { gap:4px 14px } }
   .evo-mini svg g:hover rect { fill:rgba(42,101,163,.06) }
@@ -136,7 +140,7 @@ layout_top('Resumen impositivo', $user); ?>
     .hoja th, .hoja td { padding:7px 4px }
   }
   @media print {
-    .kpis-mono, .evo-mini { display:none }
+    .kpis-mono, .evo-mini, .iva-anual { display:none }
     @page { size:A4; margin:9mm 11mm }
     body { background:#fff !important }
     .top, .barra-res, .extras, footer, .pie-sitio, .no-print { display:none !important }
@@ -195,6 +199,20 @@ layout_top('Resumen impositivo', $user); ?>
   <a href="facturacion.php?id=<?= $id ?>&amp;vista=mensual" class="evo-link">Ver la evolución completa →</a>
 </div>
 <?php endif ?>
+<?php endif ?>
+<?php if ($iva && $iva['hay_evo']): ?>
+<div class="evo-mini iva-anual">
+  <div class="evo-cab">
+    <div><b>Evolución de IVA</b><span class="evo-sub">últimos 12 meses · <?= (int)$iva['presentadas'] ?> DDJJ cargadas, la última de <?= h(Planilla::etiquetaPeriodo($iva['ultimo'])) ?> · pasá el mouse o tocá cada mes</span></div>
+    <div class="evo-ley"><span><i style="background:#2a65a3"></i>Débito fiscal <b><?= h(fmt_money($iva['debito'])) ?></b></span><span><i style="background:#e08a2c"></i>Crédito fiscal <b><?= h(fmt_money($iva['credito'])) ?></b></span></div>
+  </div>
+  <div class="evo-svg"><?= mini_evolucion($iva['serie'], 'Débito fiscal', 'Crédito fiscal') ?></div>
+  <div class="iva-res">
+    <div><span>IVA pagado o a pagar en el año</span><b><?= h(fmt_money($iva['pagar'])) ?></b></div>
+    <div><span>Saldo técnico a favor (última DDJJ)</span><b<?= $iva['favor'] > 0 ? ' style="color:#1a7e44"' : '' ?>><?= $iva['favor'] > 0 ? h(fmt_money($iva['favor'])) : '—' ?></b></div>
+    <div><span>Saldo de libre disponibilidad</span><b<?= $iva['libre'] > 0 ? ' style="color:#1a7e44"' : '' ?>><?= $iva['libre'] > 0 ? h(fmt_money($iva['libre'])) : '—' ?></b></div>
+  </div>
+</div>
 <?php endif ?>
 <div class="hoja">
   <div class="enc">
