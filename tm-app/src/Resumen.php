@@ -148,11 +148,6 @@ final class Resumen
         usort($filas, fn($a, $b) => strcmp(implode('/', array_reverse(explode('/', $a[2]))), implode('/', array_reverse(explode('/', $b[2])))));
         $mesV = self::MESES[(int)$venc->format('n')] . ' ' . $venc->format('Y');
         $txt1 = [];
-        if ($filas && $hayMontos) {
-            $partes = array_filter([$vep > 0 ? 'con VEP emitido ' . self::m($vep) : null, $deb > 0 ? 'por débito automático o ya pagado ' . self::m($deb) : null]);
-            if ($partes) $txt1[] = 'De ese total: ' . implode('; ', $partes) . '.';
-            if ($vep > 0) $txt1[] = 'El pago de los VEP lo confirmamos el mes que viene, al revisar tus deudas con ARCA y ARBA.';
-        }
         if (array_filter($filas, fn($f) => $f[1] === 'A confirmar')) $txt1[] = 'Los importes "A confirmar" todavía no fueron liquidados.';
         $fuentes = array_filter([$iva ? 'IVA según DDJJ' : null]);
         $sec[] = ['titulo' => 'LO QUE SE LIQUIDÓ ESTE MES', 'textos' => $txt1,
