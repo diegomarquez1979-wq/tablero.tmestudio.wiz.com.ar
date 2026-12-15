@@ -11,6 +11,10 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.19', '2026-12-15', 'Facturación más compacta', [
+            'Mis Comprobantes: columnas Neto ventas, IVA débito, Total ventas, Neto compras, IVA crédito, Total compras y Débito − crédito.',
+            'Se sacaron las columnas de cantidad de comprobantes emitidos y recibidos para que la tabla entre sin scroll.',
+        ]],
         ['1.18', '2026-12-15', 'Copiar CUIT', [
             'Ícono al lado de la CUIT para copiarla sin guiones (para pegarla en ARCA, ARBA y otros portales).',
             'Está en la ficha del cliente, en el listado de clientes, en Vista cliente y en el panel del portal.',

@@ -433,15 +433,15 @@ $ESTADO = ['programado' => ['t-blue', 'Débito'], 'cumplida' => ['t-ok', ''], 'v
 <p style="color:var(--mut);font-size:13px">Montos totales de los comprobantes (las notas de crédito restan). Diferencia (%) = (ventas − compras) / ventas. Si las compras superan a las ventas se marca en rojo: ARCA puede usarlo como indicio de ingresos no declarados.</p>
 <?php else: ?>
 <table>
-  <thead><tr><th>Mes</th><th class="num">Emitidos</th><th class="num">Neto emitido</th><th class="num">IVA débito</th><th class="num">Total emitido</th><th class="num">Recibidos</th><th class="num">Neto recibido</th><th class="num">IVA crédito</th><th class="num">Débito − crédito</th></tr></thead>
+  <thead><tr><th>Mes</th><th class="num">Neto ventas</th><th class="num">IVA débito</th><th class="num">Total ventas</th><th class="num">Neto compras</th><th class="num">IVA crédito</th><th class="num">Total compras</th><th class="num">Débito − crédito</th></tr></thead>
   <tbody>
   <?php foreach ($res as $mes => $r): $e = $r['emitido']; $rc = $r['recibido']; ?>
     <tr><td><?= h(substr($mes, 5, 2) . '/' . substr($mes, 0, 4)) ?></td>
-      <td class="num"><?= (int)($e['cant'] ?? 0) ?></td><td class="num"><?= $fmt($e['neto'] ?? null) ?></td><td class="num"><?= $fmt($e['iva'] ?? null) ?></td><td class="num"><?= $fmt($e['total'] ?? null) ?></td>
-      <td class="num"><?= (int)($rc['cant'] ?? 0) ?></td><td class="num"><?= $fmt($rc['neto'] ?? null) ?></td><td class="num"><?= $fmt($rc['iva'] ?? null) ?></td>
+      <td class="num"><?= $fmt($e['neto'] ?? null) ?></td><td class="num"><?= $fmt($e['iva'] ?? null) ?></td><td class="num"><?= $fmt($e['total'] ?? null) ?></td>
+      <td class="num"><?= $fmt($rc['neto'] ?? null) ?></td><td class="num"><?= $fmt($rc['iva'] ?? null) ?></td><td class="num"><?= $fmt($rc['total'] ?? null) ?></td>
       <td class="num"><b><?= $fmt((float)($e['iva'] ?? 0) - (float)($rc['iva'] ?? 0)) ?></b></td></tr>
   <?php endforeach ?>
-  <?php if (!$res): ?><tr><td colspan="9" style="color:var(--mut)">Sin comprobantes importados. <?php if (!$esCli): ?><a href="importar.php?cliente=<?= (int)$c['id'] ?>">Importar Mis Comprobantes</a><?php endif ?></td></tr><?php endif ?>
+  <?php if (!$res): ?><tr><td colspan="8" style="color:var(--mut)">Sin comprobantes importados. <?php if (!$esCli): ?><a href="importar.php?cliente=<?= (int)$c['id'] ?>">Importar Mis Comprobantes</a><?php endif ?></td></tr><?php endif ?>
   </tbody>
 </table>
 <p style="color:var(--mut);font-size:13px">Débito − crédito es una estimación a partir de los comprobantes: no incluye retenciones, percepciones ni saldos de períodos anteriores.</p>
