@@ -11,6 +11,12 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.20', '2026-12-15', 'Enviar DDJJ y VEP por mail', [
+            'Nuevo botón "Enviar DDJJ y VEP" en la ficha del cliente (el de antes ahora dice "Enviar resumen por mail").',
+            'Lista las DDJJ, acuses y VEP de su carpeta de Drive por período, con el importe a pagar y el vencimiento de cada VEP.',
+            'A medida que tildás, suma el total a pagar de los VEP elegidos; si no hay VEP, indica "Nada a pagar".',
+            'Manda los PDF adjuntos con el detalle y el total en el mail; queda registro de los últimos envíos.',
+        ]],
         ['1.19', '2026-12-15', 'Facturación más compacta', [
             'Mis Comprobantes: columnas Neto ventas, IVA débito, Total ventas, Neto compras, IVA crédito, Total compras y Débito − crédito.',
             'Se sacaron las columnas de cantidad de comprobantes emitidos y recibidos para que la tabla entre sin scroll.',

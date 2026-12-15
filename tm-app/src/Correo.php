@@ -146,7 +146,8 @@ final class Correo
         foreach ($par as $p) $h .= '<p style="margin:0 0 14px">' . nl2br($e($p)) . '</p>';
         if (!empty($m['datos'])) {
             $h .= '<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:6px 0 18px;background:#f5f8fb;border:1px solid #e1e8ef;border-radius:8px">';
-            foreach ($m['datos'] as $k => $v) $h .= '<tr><td style="padding:9px 6px 9px 14px;color:' . $gris . ';font-size:13px;width:84px;vertical-align:top">' . $e($k) . '</td><td style="padding:9px 14px 9px 6px;font-size:15px;font-weight:600;color:' . $navy . ';overflow-wrap:anywhere;word-break:normal">' . $e($v) . '</td></tr>';
+            $anchoK = (int)($m['datos_ancho'] ?? 84);
+            foreach ($m['datos'] as $k => $v) $h .= '<tr><td style="padding:9px 6px 9px 14px;color:' . $gris . ';font-size:13px;width:' . $anchoK . 'px;vertical-align:top">' . $e($k) . '</td><td style="padding:9px 14px 9px 6px;font-size:15px;font-weight:600;color:' . $navy . ';overflow-wrap:anywhere;word-break:normal">' . $e($v) . '</td></tr>';
             $h .= '</table>';
         }
         if (!empty($m['boton'])) {

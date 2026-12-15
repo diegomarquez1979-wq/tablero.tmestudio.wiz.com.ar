@@ -164,7 +164,7 @@ layout_top($c['razon_social'], $user); ?>
     <?php endif ?>
     <?php if ($puede): ?>
     <details class="usuario" style="margin:0">
-      <summary class="btn btn-sec" style="padding:0 14px;color:var(--acc)"><?= icono('mail', 16) ?>Enviar por mail</summary>
+      <summary class="btn btn-sec" style="padding:0 14px;color:var(--acc)"><?= icono('mail', 16) ?>Enviar resumen por mail</summary>
       <form method="post" action="reporte.php" class="menu" style="width:min(420px,90vw);padding:16px">
         <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><input type="hidden" name="id" value="<?= (int)$c['id'] ?>">
         <label style="display:block">Para (hasta 5, separados por coma)<input name="para" type="text" required value="<?= h(implode(', ', TM\Acceso::emailsReporte((int)$c['id']))) ?>" style="width:100%"></label>
@@ -181,6 +181,7 @@ Tablado Marquez · Estudio Contable</textarea></label>
         <button type="submit" style="margin-top:12px;width:100%" onclick="return confirm('¿Enviar el resumen a ' + this.form.para.value + '?')">Enviar resumen</button>
       </form>
     </details>
+    <?php if (!$esCli): ?><a class="btn btn-sec" href="enviar-comprobantes.php?id=<?= (int)$c['id'] ?>" style="color:var(--acc)" title="Elegí DDJJ, acuses y VEP de su carpeta y mandalos por mail, con el total a pagar"><?= icono('mail', 16) ?>Enviar DDJJ y VEP</a><?php endif ?>
     <?php endif ?>
   </div>
 </div>
