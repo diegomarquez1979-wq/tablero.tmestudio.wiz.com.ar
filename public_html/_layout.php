@@ -23,6 +23,15 @@ function iniciales(string $n): string
 }
 
 /** Ícono SVG de trazo (decorativo). */
+/** Botón para copiar la CUIT sin guiones (para pegarla en los portales de ARCA, ARBA, etc.). */
+function copiar_cuit(?string $cuit): string
+{
+    $c = preg_replace('/\D/', '', (string)$cuit);
+    if ($c === '') return '';
+    return '<button type="button" class="copiar" data-copiar="' . h($c) . '" title="Copiar CUIT sin guiones (' . h($c) . ')" aria-label="Copiar CUIT sin guiones">'
+        . icono('copiar', 14) . '</button>';
+}
+
 function icono(string $n, int $s = 18): string
 {
     $p = [
@@ -32,6 +41,8 @@ function icono(string $n, int $s = 18): string
         'calendario' => '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/>',
         'tablero'  => '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
         'campana'  => '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+        'copiar'   => '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+        'ok'       => '<path d="M20 6 9 17l-5-5"/>',
         'ojo'      => '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
         'clientes' => '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
         'importar' => '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
@@ -139,6 +150,11 @@ function layout_top(string $titulo, ?array $user = null): void
   .cuit { font-size:12px; color:var(--mut); font-variant-numeric:tabular-nums; white-space:nowrap }
   .scroll table { min-width:820px }
   /* Etiquetas */
+  .copiar { display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; padding:0; margin-left:4px; vertical-align:middle;
+    border:0; border-radius:6px; background:transparent; color:var(--mut); cursor:pointer; position:relative }
+  .copiar:hover { background:rgba(0,0,0,.06); color:var(--acc) }
+  .copiar.hecho { color:var(--ok) } .copiar.hecho::after { content:'¡Copiada!'; position:absolute; left:50%; top:-26px; transform:translateX(-50%);
+    background:#1d2939; color:#fff; font-size:11px; font-weight:600; padding:3px 7px; border-radius:5px; white-space:nowrap; pointer-events:none }
   .tag { display:inline-flex; align-items:center; gap:4px; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:600; white-space:nowrap }
   .t-red { background:var(--red-l); color:var(--red) } .t-amb { background:var(--amb-l); color:var(--amb) }
   .t-ok { background:var(--ok-l); color:var(--ok) } .t-mut { background:#eef1f4; color:var(--mut) } .t-blue { background:var(--acc-l); color:var(--acc) }
@@ -274,6 +290,10 @@ function layout_top(string $titulo, ?array $user = null): void
 
 function layout_bottom(): void
 {
+    // Copiar CUIT sin guiones: un solo manejador para todos los botones .copiar
+    echo '<script>document.addEventListener("click",function(e){var b=e.target.closest("[data-copiar]");if(!b)return;e.preventDefault();e.stopPropagation();var t=b.getAttribute("data-copiar");'
+        . 'function ok(){b.classList.add("hecho");var o=b.getAttribute("title");b.setAttribute("title","¡Copiada! "+t);setTimeout(function(){b.classList.remove("hecho");b.setAttribute("title",o)},1500)}'
+        . 'if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(t).then(ok)}else{var a=document.createElement("textarea");a.value=t;a.style.position="fixed";a.style.opacity="0";document.body.appendChild(a);a.select();try{document.execCommand("copy");ok()}catch(x){}a.remove()}},true);</script>';
     echo '</main><div class="pie">© ' . date('Y') . ' Tablado Marquez · Estudio Contable · Todos los derechos reservados.' . (class_exists('TM\\Novedades') ? ' · v' . TM\Novedades::actual() : '') . '</div></body></html>';
 }
 

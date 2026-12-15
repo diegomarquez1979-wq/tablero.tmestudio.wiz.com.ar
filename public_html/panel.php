@@ -74,7 +74,7 @@ layout_top('Mi panel', $user); ?>
   <a href="resumen.php?id=<?= (int)$r['id'] ?>" class="card" style="display:block;text-decoration:none;color:inherit">
     <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
       <div style="min-width:0"><div title="<?= h($r['razon_social']) ?>" style="font-weight:700;font-size:16px;line-height:1.3;min-height:2.6em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden"><?= h($r['razon_social']) ?></div>
-        <div class="cuit"><?= h(fmt_cuit($r['cuit'])) ?></div></div>
+        <div class="cuit"><?= h(fmt_cuit($r['cuit'])) ?><?= copiar_cuit($r['cuit']) ?></div></div>
       <span class="tag <?= $propio ? 't-blue' : 't-mut' ?>"><?= $propio ? 'Vos' : h(in_array((int)$r['id'], $socIds, true) ? 'Sociedad' . ($r['roles'] ? ' · ' . $r['roles'] : '') : ($etiq[(int)$r['id']] ?: 'Administrador')) ?></span>
     </div>
     <?php if ($posR): ?><div style="margin-top:12px;padding:10px 12px;border-radius:8px;background:<?= ($posR['total_pagar'] ?? 0) > 0 ? 'var(--red-l)' : 'var(--ok-l)' ?>">

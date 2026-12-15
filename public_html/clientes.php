@@ -305,7 +305,7 @@ layout_top('Clientes y usuarios', $user); ?>
   <?php foreach ($clientes as $c): ?>
     <tr>
       <td><a class="fila-link" href="cliente.php?id=<?= (int)$c['id'] ?>"><?= h($c['razon_social']) ?></a></td>
-      <td style="white-space:nowrap;font-variant-numeric:tabular-nums"><?= h(fmt_cuit($c['cuit'])) ?></td>
+      <td style="white-space:nowrap;font-variant-numeric:tabular-nums"><?= h(fmt_cuit($c['cuit'])) ?><?= copiar_cuit($c['cuit']) ?></td>
       <td><?= h($c['condicion_iva'] ?? '—') ?></td>
       <td style="font-size:13px;white-space:nowrap"><?php if ($esAdmin): ?><form method="post" style="display:flex;gap:4px">
         <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="id" value="<?= (int)$c['id'] ?>">

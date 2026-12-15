@@ -57,7 +57,7 @@ layout_top('Vista cliente', $user); ?>
   <?php foreach ($clientes as $c): ?>
     <tr>
       <td><b><?= h($c['razon_social']) ?></b></td>
-      <td class="cuit"><?= h(fmt_cuit($c['cuit'])) ?></td>
+      <td class="cuit"><?= h(fmt_cuit($c['cuit'])) ?><?= copiar_cuit($c['cuit']) ?></td>
       <td><?= $c['email'] ? h($c['email']) : '<span style="color:var(--amb)">sin acceso</span>' ?></td>
       <td><?= $c['email'] ? ($c['ultimo_login'] ? h(date('d/m/Y H:i', strtotime($c['ultimo_login']))) : '<span style="color:var(--mut)">todavía no entró</span>') : '—' ?></td>
       <td style="text-align:right"><form method="post"><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="cliente_id" value="<?= (int)$c['id'] ?>">

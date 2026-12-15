@@ -140,7 +140,7 @@ layout_top($c['razon_social'], $user); ?>
   <div style="min-width:0">
     <h1><?= h($c['razon_social']) ?></h1>
     <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">
-      <span class="tag t-mut">CUIT <?= h(fmt_cuit($c['cuit'])) ?></span>
+      <span class="tag t-mut">CUIT <?= h(fmt_cuit($c['cuit'])) ?><?= copiar_cuit($c['cuit']) ?></span>
       <?php if (!empty($c['condicion_iva'])): ?><span class="tag t-blue"><?= h($c['condicion_iva']) ?></span><?php endif ?>
       <?php if (!empty($c['estado_clave']) && strtoupper($c['estado_clave']) !== 'ACTIVO'): ?><span class="tag t-red">Clave <?= h($c['estado_clave']) ?></span><?php endif ?>
       <?php foreach ($imps as $i): ?><span class="tag t-mut"><?= h(mb_strlen($i) <= 4 ? $i : mb_convert_case(mb_strtolower($i), MB_CASE_TITLE)) ?></span><?php endforeach ?>

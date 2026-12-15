@@ -11,6 +11,10 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.18', '2026-12-15', 'Copiar CUIT', [
+            'Ícono al lado de la CUIT para copiarla sin guiones (para pegarla en ARCA, ARBA y otros portales).',
+            'Está en la ficha del cliente, en el listado de clientes, en Vista cliente y en el panel del portal.',
+        ]],
         ['1.17', '2026-12-15', 'Pagos consolidados ARCA + ARBA', [
             'La sección Pagos del cliente junta los pagos de todos los organismos: ARCA (consulta de VEPs) y ARBA (estado de cuenta del aviso de deudas).',
             'En ARBA se descuentan las retenciones, percepciones y el saldo a favor de la DDJJ para mostrar sólo lo pagado; los períodos cubiertos sin pago y las boletas impagas quedan marcados.',
