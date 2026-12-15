@@ -11,6 +11,11 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.17', '2026-12-15', 'Pagos consolidados ARCA + ARBA', [
+            'La sección Pagos del cliente junta los pagos de todos los organismos: ARCA (consulta de VEPs) y ARBA (estado de cuenta del aviso de deudas).',
+            'En ARBA se descuentan las retenciones, percepciones y el saldo a favor de la DDJJ para mostrar sólo lo pagado; los períodos cubiertos sin pago y las boletas impagas quedan marcados.',
+            'El aviso de deudas de ARBA se importa sin elegir el cliente: se reconoce por la CUIT.',
+        ]],
         ['1.16', '2026-12-13', 'Secciones fijas en el resumen', [
             'Deudas con ARCA, deudas con ARBA, planes de pago ARCA y planes de pago ARBA salen siempre; si no hay datos, con la leyenda "Sin datos para mostrar".',
             'Se quitó el detalle debajo del total de "Lo que se liquidó este mes".',

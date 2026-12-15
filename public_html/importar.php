@@ -34,7 +34,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $user['rol'] !== 'lectura') {
     // La consulta de VEPs no necesita cliente: cada fila trae su CUIT
     $soloVeps = $ups && !array_filter($ups, fn($u) => !(is_uploaded_file($u['tmp_name']) && (
         (preg_match('/\.csv$/i', $u['name']) && TM\Veps::detectar($u['tmp_name']))
-        || (preg_match('/\.pdf$/i', $u['name']) && (TM\Planes::es($bp = (string)file_get_contents($u['tmp_name'])) || TM\Planes::esPagos($bp))))));
+        || (preg_match('/\.pdf$/i', $u['name']) && (TM\Planes::es($bp = (string)file_get_contents($u['tmp_name'])) || TM\Planes::esPagos($bp)))
+        || (preg_match('/\.(pdf|do)$/i', $u['name']) && TM\Arba::esAviso((string)file_get_contents($u['tmp_name']))))));
     if (!$c && !$soloVeps) {
         $err = 'Elegí el cliente.';
     } elseif (!$ups) {
@@ -84,10 +85,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $user['rol'] !== 'lectura') {
                     continue;
                 }
                 if (preg_match('/\.(pdf|do)$/i', $up['name']) && TM\Arba::esAviso($bytesUp = (string)file_get_contents($up['tmp_name']))) {
+                    // El aviso trae la CUIT: se carga al cliente que corresponda, sin tener que elegirlo
                     $a = TM\Arba::leerAviso($bytesUp);
-                    if ($a['cuit'] !== $c['cuit']) throw new RuntimeException("el aviso de deudas es de la CUIT {$a['cuit']} y elegiste a {$c['razon_social']} ({$c['cuit']}). No se importó.");
-                    TM\Arba::importarAviso((int)$c['id'], $a, $up['name']);
-                    $resultados[] = ['origen' => 'arba_aviso', 'archivo' => $up['name'], 'fecha' => $a['fecha'], 'total' => $a['total']];
+                    $cAv = Db::one('SELECT id, cuit, razon_social FROM clientes WHERE cuit=?', [$a['cuit']]);
+                    if (!$cAv) throw new RuntimeException("el aviso de deudas es de la CUIT {$a['cuit']}, que no es cliente del dashboard. No se importó.");
+                    if ($c && $a['cuit'] !== $c['cuit']) throw new RuntimeException("el aviso de deudas es de la CUIT {$a['cuit']} ({$cAv['razon_social']}) y elegiste a {$c['razon_social']} ({$c['cuit']}). No se importó.");
+                    TM\Arba::importarAviso((int)$cAv['id'], $a, $up['name']);
+                    $resultados[] = ['origen' => 'arba_aviso', 'archivo' => $up['name'], 'fecha' => $a['fecha'], 'total' => $a['total'], 'cid' => (int)$cAv['id'], 'cliente' => $cAv['razon_social']];
                     continue;
                 }
                 if (str_ends_with(strtolower($up['name']), '.pdf')) {
@@ -133,8 +137,8 @@ layout_top('Importar', $user); ?>
 </div>
   <?php continue; endif ?>
   <?php if ($r['origen'] === 'arba_aviso'): ?>
-  <div class="aviso" style="background:#ecfdf3;border-color:#abefc6"><b>Aviso de deudas ARBA al <?= h(date('d/m/Y', strtotime($r['fecha']))) ?>:</b> deuda $ <?= number_format((float)$r['total'], 2, ',', '.') ?>
-    · <a href="cliente.php?id=<?= $clienteSel ?>#pagos">Ver la ficha</a></div>
+  <div class="aviso" style="background:#ecfdf3;border-color:#abefc6"><b>Aviso de deudas ARBA al <?= h(date('d/m/Y', strtotime($r['fecha']))) ?> · <?= h($r['cliente'] ?? '') ?>:</b> deuda $ <?= number_format((float)$r['total'], 2, ',', '.') ?>
+    · <a href="cliente.php?id=<?= (int)($r['cid'] ?? $clienteSel) ?>#pagos">Ver los pagos</a></div>
   <?php continue; endif ?>
   <?php if ($r['origen'] === 'portal_iva'): ?>
   <div class="aviso" style="background:<?= $r['omitida'] ? '#fffaeb;border-color:#fedf89' : '#ecfdf3;border-color:#abefc6' ?>">

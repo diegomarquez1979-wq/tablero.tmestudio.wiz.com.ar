@@ -638,23 +638,32 @@ $ESTADO = ['programado' => ['t-blue', 'Débito'], 'cumplida' => ['t-ok', ''], 'v
 
 <?php endif ?>
 
-<?php $pagCli = TM\Veps::pagos(365, $id); $pendCli = TM\Veps::sinPago(365, $id); $etqImpP = fn($cod, $per) => $cod ? TM\Obligaciones::corto($cod) . ($per ? ' ' . TM\Obligaciones::etiquetaPeriodo($per) : '') : ''; ?>
-<h2 id="pagos">Pagos<?php if ($u = TM\Veps::ultimaImportacion()): ?> <span class="stamp">consulta de VEPs importada el <?= h(date('d/m/Y H:i', strtotime($u))) ?></span><?php endif ?>
+<?php $pagCli = TM\Pagos::delCliente($id); $pendCli = TM\Veps::sinPago(365, $id); $etqImpP = fn($cod, $per) => $cod ? TM\Obligaciones::corto($cod) . ($per ? ' ' . TM\Obligaciones::etiquetaPeriodo($per) : '') : '';
+      $avP = TM\Arba::ultimoAviso($id); ?>
+<h2 id="pagos">Pagos
+  <?php if ($u = TM\Veps::ultimaImportacion()): ?> <span class="stamp">ARCA: consulta de VEPs del <?= h(date('d/m/Y', strtotime($u))) ?></span><?php endif ?>
+  <?php if ($avP): ?> <span class="stamp">ARBA: aviso de deudas al <?= h(date('d/m/Y', strtotime($avP['fecha']))) ?></span><?php endif ?>
 </h2>
 <div style="overflow-x:auto">
 <table style="font-size:13.5px">
-  <thead><tr><th>Fecha de pago</th><th>Impuesto</th><th>VEP</th><th class="num">Importe</th><th>Medio</th><?php if (!$esCli): ?><th>Cruce con VEP emitido</th><?php endif ?></tr></thead>
+  <thead><tr><th>Organismo</th><th>Impuesto</th><th>Fecha de pago</th><th>Comprobante</th><th class="num">Importe</th><th>Medio</th><?php if (!$esCli): ?><th>Cruce con lo emitido</th><?php endif ?></tr></thead>
   <tbody>
   <?php foreach ($pagCli as $pg): ?>
-    <tr><td><?= $pg['fecha_pago'] ? h(date('d/m/Y H:i', strtotime($pg['fecha_pago']))) : '—' ?></td>
+    <tr><td><span class="tag <?= $pg['organismo'] === 'ARBA' ? 't-amb' : 't-blue' ?>"><?= h($pg['organismo']) ?></span></td>
       <td><?= h($etqImpP($pg['codigo'], $pg['periodo'])) ?: '<span style="color:var(--mut)">' . h($pg['descripcion'] ?? '') . '</span>' ?></td>
-      <td><?= h($pg['nro_vep']) ?><?= TM\Veps::esPagado($pg['estado']) ? '' : ' <span class="tag t-mut">' . h($pg['estado']) . '</span>' ?></td>
-      <td class="num"><?= $fmt($pg['importe']) ?></td>
-      <td><?= h($pg['enviado_a'] ?? '—') ?></td>
+      <td><?php if ($pg['fecha']): ?><?= h(date('d/m/Y H:i', strtotime($pg['fecha']))) ?>
+        <?php else: ?><span style="color:var(--mut)" title="ARBA no informa la fecha del pago en el aviso de deudas">Imputado al <?= h(date('d/m/Y', strtotime($pg['fecha_estado']))) ?></span><?php endif ?></td>
+      <td><?= h($pg['comprobante']) ?><?= $pg['estado'] && $pg['estado'] !== 'parcial' ? ' <span class="tag t-mut">' . h($pg['estado']) . '</span>' : '' ?></td>
+      <td class="num"><?php if (($pg['tipo'] ?? '') === 'cubierto'): ?><span style="color:var(--mut)" title="Cancelado con retenciones, percepciones y saldo a favor por <?= h($fmt($pg['cubierto'])) ?>">Sin pago</span>
+        <?php else: ?><?= $fmt($pg['importe']) ?><?php if (($pg['tipo'] ?? '') === 'creditos'): ?><div style="font-size:11px;color:var(--mut)">incluye retenciones y percepciones</div><?php endif ?><?php endif ?>
+        <?php if ($pg['saldo']): ?><div><span class="tag t-red">Debe <?= $fmt($pg['saldo']) ?></span></div><?php endif ?></td>
+      <td><?= h($pg['medio'] ?? ($pg['organismo'] === 'ARBA' ? 'Cta. cte. ARBA' : '—')) ?></td>
       <?php if (!$esCli): ?><td><?= ['coincide' => '<span class="tag t-ok">Coincide</span>', 'difiere' => '<span class="tag t-amb">Importe distinto</span> <small style="color:var(--mut)">emitido ' . $fmt($pg['emitido']['importe'] ?? null) . '</small>',
-          'otro_vep' => '<span class="tag t-amb">Otro VEP</span> <small style="color:var(--mut)">emitido ' . h($pg['emitido']['nro_vep'] ?? '') . '</small>', 'sin_vep' => '<span class="tag t-mut">Sin VEP en la carpeta</span>'][$pg['cruce']] ?></td><?php endif ?></tr>
+          'otro_vep' => '<span class="tag t-amb">Otro VEP</span> <small style="color:var(--mut)">emitido ' . h($pg['emitido']['nro_vep'] ?? '') . '</small>', 'sin_vep' => '<span class="tag t-mut">' . ($pg['organismo'] === 'ARBA' ? 'Sin boleta en la carpeta' : 'Sin VEP en la carpeta') . '</span>',
+          'impago' => '<span class="tag t-red">Boleta impaga</span>' . (!empty($pg['emitido']['importe']) ? ' <small style="color:var(--mut)">emitida ' . $fmt($pg['emitido']['importe']) . '</small>' : ''),
+          'sin_pago' => '<span class="tag t-mut">Cubierto con retenciones y saldo a favor</span>'][$pg['cruce']] ?></td><?php endif ?></tr>
   <?php endforeach ?>
-  <?php if (!$pagCli): ?><tr><td colspan="6" style="color:var(--mut)">Sin pagos registrados en el último año.<?php if (!$esCli): ?> Importá la consulta de VEPs de ARCA desde <a href="importar.php">Importar archivos</a> o dejala en su carpeta de Drive (sirve aunque la haya bajado el administrador de la relación).<?php endif ?></td></tr><?php endif ?>
+  <?php if (!$pagCli): ?><tr><td colspan="7" style="color:var(--mut)">Sin pagos registrados en el último año.<?php if (!$esCli): ?> Importá la consulta de VEPs de ARCA y el aviso de deudas de ARBA desde <a href="importar.php">Importar archivos</a>, o dejalos en la carpeta de Drive del cliente.<?php endif ?></td></tr><?php endif ?>
   </tbody>
 </table>
 </div>
@@ -675,7 +684,7 @@ $ESTADO = ['programado' => ['t-blue', 'Débito'], 'cumplida' => ['t-ok', ''], 'v
 </table>
 </div>
 <?php endif ?>
-<p style="color:var(--mut);font-size:13px">Pagos de VEP del último año según la consulta de VEPs de ARCA. Los pagos de IIBB a ARBA se verifican con el aviso de deudas de ARBA.</p>
+<p style="color:var(--mut);font-size:13px">Pagos del último año de todos los organismos. ARCA: VEP pagados según la consulta de VEPs. ARBA: lo imputado a cada período de Ingresos Brutos según el estado de cuenta del último aviso de deudas, menos las retenciones, percepciones y saldo a favor de la DDJJ (ARBA no informa la fecha del pago). Si la DDJJ no está cargada, el importe incluye las retenciones y percepciones.</p>
 
 <?php if (!$esCli && $puede): TM\Drive::asegurarTablas(); $cc = Db::one('SELECT drive_comprobantes FROM clientes WHERE id=?', [$id])['drive_comprobantes'] ?? null; ?>
 <h2 id="configuracion">Configuración</h2>
