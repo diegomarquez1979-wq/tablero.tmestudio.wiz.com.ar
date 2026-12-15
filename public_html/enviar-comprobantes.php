@@ -26,7 +26,7 @@ $TIPOS = ['DDJJ' => 'DDJJ', 'ACUSE' => 'Acuse', 'VEP' => 'VEP'];
 // Lo que hay en las carpetas, con el importe a pagar de cada VEP
 $arch = TM\Liquidaciones::archivos($id);
 $veps = [];
-foreach (Db::all('SELECT codigo, periodo, fecha, importe, nro_vep FROM obligacion_pagos WHERE cliente_id=?', [$id]) as $v) $veps[$v['codigo'] . '|' . $v['periodo']] = $v;
+foreach (Db::all('SELECT codigo, periodo, fecha, vencimiento, importe, nro_vep FROM obligacion_pagos WHERE cliente_id=?', [$id]) as $v) $veps[$v['codigo'] . '|' . $v['periodo']] = $v;
 $filas = [];
 foreach ($arch as $cod => $pers) foreach ($pers as $per => $docs) {
     $v = $veps[$cod . '|' . $per] ?? null;
@@ -68,7 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $txt = implode(', ', $pf['tipos']);
             if ($conVep && $f['pagar'] > 0) {
                 $total += $f['pagar'];
-                $txt .= ' · a pagar ' . $fmt($f['pagar']) . (!empty($f['vep']['fecha']) ? ' · vence ' . date('d/m/Y', strtotime($f['vep']['fecha'])) : '');
+                $txt .= ' · a pagar ' . $fmt($f['pagar']) . (!empty($f['vep']['vencimiento']) ? ' · vence ' . date('d/m/Y', strtotime($f['vep']['vencimiento'])) : '');
             } elseif (!$conVep) {
                 $txt .= ' · nada a pagar';
             }
@@ -139,7 +139,7 @@ layout_top('Enviar DDJJ y VEP · ' . $c['razon_social'], $user); ?>
         <label class="doc"><input type="checkbox" name="f[]" value="<?= h($d['id']) ?>" data-tipo="<?= $t ?>"<?= $marcar($d['id']) ? ' checked' : '' ?>> <?= $tl ?>
           <a href="comprobante.php?f=<?= h(rawurlencode($d['id'])) ?>" target="_blank" rel="noopener" title="<?= h($d['nombre']) ?>">ver</a></label>
       <?php endforeach ?></td>
-      <td class="num"><?php if ($f['pagar'] > 0): ?><b><?= $fmt($f['pagar']) ?></b><?php if (!empty($f['vep']['fecha'])): ?><div class="cuit">vence <?= h(date('d/m/Y', strtotime($f['vep']['fecha']))) ?></div><?php endif ?>
+      <td class="num"><?php if ($f['pagar'] > 0): ?><b><?= $fmt($f['pagar']) ?></b><?php if (!empty($f['vep']['vencimiento'])): ?><div class="cuit">vence <?= h(date('d/m/Y', strtotime($f['vep']['vencimiento']))) ?></div><?php elseif (!empty($f['vep']['fecha'])): ?><div class="cuit">emitido <?= h(date('d/m/Y', strtotime($f['vep']['fecha']))) ?></div><?php endif ?>
         <?php elseif (isset($f['docs']['VEP'])): ?><span class="nada">VEP sin importe leído</span>
         <?php else: ?><span class="nada">Nada a pagar</span><?php endif ?></td>
     </tr>

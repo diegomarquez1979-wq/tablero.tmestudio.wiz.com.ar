@@ -14,7 +14,7 @@ final class Drive
     private const API = 'https://www.googleapis.com/drive/v3';
     private static ?string $token = null;
     /** Versión del lector: al subirla, los archivos que antes quedaron ignorados o con error se vuelven a intentar. */
-    private const LECTOR = 2;
+    private const LECTOR = 3;   // 3: constancia de pago electrónico de ARBA (se releen los VEP de IIBB ya leídos)
 
     public static function asegurarTablas(): void
     {
@@ -245,7 +245,7 @@ final class Drive
         }
         $hechos = [];
         // Se saltean los ya cargados; los ignorados o con error se reintentan si el lector se actualizó desde entonces
-        foreach (Db::all("SELECT file_id, modificado FROM drive_archivos WHERE estado='ok' OR lector >= ?", [self::LECTOR]) as $r) $hechos[$r['file_id'] . '|' . $r['modificado']] = true;
+        foreach (Db::all("SELECT file_id, modificado FROM drive_archivos WHERE (estado='ok' AND NOT (COALESCE(lector,0) < 3 AND nombre REGEXP '^IIBB-[0-9]{11}-(VEP|PAGO)')) OR lector >= ?", [self::LECTOR]) as $r) $hechos[$r['file_id'] . '|' . $r['modificado']] = true;
         $nuevos = array_values(array_filter($archivos, fn($f) => !isset($hechos[$f['id'] . '|' . $f['modifiedTime']])));
         usort($nuevos, fn($a, $b) => strcmp($a['modifiedTime'], $b['modifiedTime']));
 

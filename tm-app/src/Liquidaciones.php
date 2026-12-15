@@ -100,10 +100,12 @@ final class Liquidaciones
             nro_vep VARCHAR(40) NULL,
             archivo VARCHAR(300) NULL,
             origen VARCHAR(30) NOT NULL DEFAULT 'VEP',
+            vencimiento DATE NULL,
             registrado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY (cliente_id, codigo, periodo),
             FOREIGN KEY (cliente_id) REFERENCES clientes(id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        if (!Db::one("SHOW COLUMNS FROM obligacion_pagos LIKE 'vencimiento'")) Db::exec('ALTER TABLE obligacion_pagos ADD COLUMN vencimiento DATE NULL AFTER origen');
     }
 
     /**
@@ -203,14 +205,14 @@ final class Liquidaciones
         $plata = fn(?float $v) => '$ ' . number_format(abs((float)$v), 2, ',', '.');
         if ($a['tipo'] === 'vep') {
             $fecha = $a['fecha'] ?? $fArch;
-            Db::exec('REPLACE INTO obligacion_pagos (cliente_id, codigo, periodo, fecha, importe, nro_vep, archivo, origen) VALUES (?,?,?,?,?,?,?,?)',
-                [$cid, $cod, $per, $fecha, $a['importe'], $a['nro_vep'], mb_substr($ruta, 0, 300), 'Boleta ARBA']);
+            Db::exec('REPLACE INTO obligacion_pagos (cliente_id, codigo, periodo, fecha, importe, nro_vep, archivo, origen, vencimiento) VALUES (?,?,?,?,?,?,?,?,?)',
+                [$cid, $cod, $per, $fecha, $a['importe'], $a['nro_vep'], mb_substr($ruta, 0, 300), !empty($a['medio']) ? 'Pago electrónico ARBA' : 'Boleta ARBA', $a['vencimiento'] ?? null]);
             if ($a['importe'] !== null) Obligaciones::guardarImporte($cid, $cod, $per, max(0.0, (float)$a['importe']), null);
             if (Obligaciones::esPago($cod)) Obligaciones::marcar($cid, $cod, $per, $fecha, $a['nro_vep'], 'VEP emitido: el pago lo verifica el SCT', null, 'Boleta ARBA');
-            Arba::guardar($cid, $per, $a, $ruta, false);
+            Arba::guardar($cid, $per, array_diff_key($a, ['vencimiento' => 1]), $ruta, false);   // el vencimiento del VEP no es el de la DDJJ
             Db::log('liquidaciones', $cid, true, "$etq · boleta ARBA" . ($a['importe'] !== null ? ' ' . $plata($a['importe']) : ''));
             return ['cliente_id' => $cid, 'detalle' => "{$c['razon_social']} · $etq · boleta/VEP emitido" . ($a['nro_vep'] ? " · n° {$a['nro_vep']}" : '')
-                . ($a['importe'] !== null ? ' · ' . $plata($a['importe']) : '') . ' · ' . date('d/m/Y', strtotime($fecha)) . $aviso];
+                . ($a['importe'] !== null ? ' · ' . $plata($a['importe']) : '') . (!empty($a['vencimiento']) ? ' · vence ' . date('d/m/Y', strtotime($a['vencimiento'])) : ' · ' . date('d/m/Y', strtotime($fecha))) . $aviso];
         }
         // DDJJ completa o constancia de presentación
         $fecha = $a['fecha_presentacion'] ?? $fArch;
@@ -297,8 +299,9 @@ final class Liquidaciones
         $nroVep = preg_match('/(?:N[°ºro.]*\s*de\s*transacci[oó]n|Transacci[oó]n|VEP|Volante)[^\d\n]{0,25}(\d{6,})/iu', $t, $m) ? $m[1] : null;
         $imp = self::importe($t, ['Importe total', 'Total a pagar', 'Importe a pagar', 'Total', 'Importe']);
         $fecha = self::fecha($t, ['Fecha de generaci[oó]n', 'Fecha de emisi[oó]n', 'Generado el', 'Fecha']) ?? $fArch;
-        Db::exec('REPLACE INTO obligacion_pagos (cliente_id, codigo, periodo, fecha, importe, nro_vep, archivo, origen) VALUES (?,?,?,?,?,?,?,?)',
-            [$cid, $cod, $per, $fecha, $imp, $nroVep, mb_substr($carpeta . ' / ' . $archivo, 0, 300), 'VEP ' . self::etqForm($n['form'])]);
+        $vto = self::fecha($t, ['Fecha de expiraci[oó]n', 'Fecha de vencimiento', 'V[aá]lido hasta', 'Vencimiento']);
+        Db::exec('REPLACE INTO obligacion_pagos (cliente_id, codigo, periodo, fecha, importe, nro_vep, archivo, origen, vencimiento) VALUES (?,?,?,?,?,?,?,?,?)',
+            [$cid, $cod, $per, $fecha, $imp, $nroVep, mb_substr($carpeta . ' / ' . $archivo, 0, 300), 'VEP ' . self::etqForm($n['form']), $vto]);
         // El VEP confirma el monto: es el importe a pagar de la obligación
         if ($imp !== null) Obligaciones::guardarImporte($cid, $cod, $per, $imp, null);
         // En lo que se paga, emitir el VEP es la tarea del estudio

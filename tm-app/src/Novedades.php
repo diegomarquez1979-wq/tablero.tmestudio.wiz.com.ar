@@ -11,6 +11,11 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.21', '2026-12-15', 'VEP de IIBB por pago electrónico', [
+            'Se lee la constancia de "Pago Electrónico" de ARBA (Link / Pago Mis Cuentas): período, monto a pagar, vencimiento y código de pago.',
+            'Los VEP guardan su vencimiento aparte de la fecha de emisión (ARBA y ARCA); "Enviar DDJJ y VEP" muestra el vencimiento real.',
+            'Los VEP de IIBB que ya estaban en las carpetas se vuelven a leer en la próxima sincronización.',
+        ]],
         ['1.20', '2026-12-15', 'Enviar DDJJ y VEP por mail', [
             'Nuevo botón "Enviar DDJJ y VEP" en la ficha del cliente (el de antes ahora dice "Enviar resumen por mail").',
             'Lista las DDJJ, acuses y VEP de su carpeta de Drive por período, con el importe a pagar y el vencimiento de cada VEP.',

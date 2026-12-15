@@ -89,7 +89,32 @@ final class Arba
     {
         try { $items = PdfTexto::items($bytes); } catch (\Throwable) { return false; }
         $t = self::norm(implode(' ', array_column($items, 't')));
-        return str_contains($t, 'agenciaderecaudacion') && str_contains($t, 'ingresosbrutos');
+        return (str_contains($t, 'agenciaderecaudacion') && str_contains($t, 'ingresosbrutos')) || self::esPagoElectronico($t);
+    }
+
+    /** Constancia de "Pago Electrónico" (Link / Pago Mis Cuentas) que se imprime desde IB Presentaciones. */
+    private static function esPagoElectronico(string $todoNorm): bool
+    {
+        return str_contains($todoNorm, 'pagoelectronico') && str_contains($todoNorm, 'montoapagar') && str_contains($todoNorm, 'presentacionesdedj');
+    }
+
+    /** Lee la constancia de pago electrónico: período, monto a pagar, vencimiento y código de pago. */
+    private static function leerPagoElectronico(array $items): array
+    {
+        $per = null; $fecha = null; $codigo = null; $nroDj = null;
+        $p = self::uno($items, '/^periodo$/');
+        if ($p && preg_match('/^(\d{4})(\d{2})$/', trim($p), $m)) $per = $m[1] . $m[2];
+        foreach ($items as $i) {
+            $t = trim($i['t']);
+            if (!$per && preg_match('/^(\d{4})\s*-\s*(\d{1,2})$/', $t, $m)) $per = $m[1] . str_pad($m[2], 2, '0', STR_PAD_LEFT);
+            if (!$fecha && ($i['pagina'] ?? 1) === 1 && $i['y'] < 40 && preg_match('#^\d{2}/\d{2}/\d{4}$#', $t)) $fecha = self::fecha($t);
+            if (preg_match('/^\d{12,20}$/', $t)) $codigo = $t;                       // código de pago electrónico (p. ej. 0033 + CUIT)
+            if (!$nroDj && preg_match('/^(\d{6,})\s*\(/', $t, $m)) $nroDj = $m[1];  // "193838882 (Cerrada)"
+        }
+        return ['tipo' => 'vep', 'periodo' => $per, 'fecha' => $fecha,
+            'vencimiento' => self::fecha(self::uno($items, '/^fechadevencimiento/')),
+            'importe' => self::num(self::uno($items, '/^montoapagar/')),
+            'nro_vep' => $codigo, 'nro_comprobante' => $nroDj, 'medio' => 'Pago electrónico (Link / Pago Mis Cuentas)'];
     }
 
     /**
@@ -100,6 +125,7 @@ final class Arba
         try { $items = PdfTexto::items($bytes); } catch (\Throwable) { return null; }
         if (!$items) return null;
         $todo = self::norm(implode(' ', array_column($items, 't')));
+        if (self::esPagoElectronico($todo)) return self::leerPagoElectronico($items);
         if (!str_contains($todo, 'agenciaderecaudacion')) return null;
 
         if (str_contains($todo, 'constanciadepresentacion')) {
