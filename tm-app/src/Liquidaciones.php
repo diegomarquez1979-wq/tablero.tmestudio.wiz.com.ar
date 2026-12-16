@@ -124,10 +124,15 @@ final class Liquidaciones
         return ['form' => strtolower($m[1]), 'cuit' => $m[2], 'tipo' => $tipo === 'ACUSE' ? 'DDJJ' : ($tipo === 'PAGO' ? 'VEP' : $tipo), 'periodo' => $per];
     }
 
-    /** Recibo de haberes: CUIL.pdf dentro de la carpeta de Sueldos. */
+    /** Recibo de haberes: CUIL.pdf (o CUILSAC.pdf, el del aguinaldo) dentro de la carpeta de Sueldos. */
     public static function esRecibo(string $archivo, string $carpeta): bool
     {
-        return (bool)preg_match('/^\d{11}\.pdf$/i', trim($archivo)) && (bool)preg_match('#/\s*sueldos?\b#i', '/' . $carpeta);
+        return (bool)preg_match('/^\d{11}(\s*-?\s*SAC)?\.pdf$/i', trim($archivo)) && (bool)preg_match('#/\s*sueldos?\b#i', '/' . $carpeta);
+    }
+
+    public static function esReciboSac(string $archivo): bool
+    {
+        return (bool)preg_match('/^\d{11}\s*-?\s*SAC\.pdf$/i', trim($archivo));
     }
 
     /** Período (AAAAMM) de una carpeta "… / Sueldos / 2026 / 11-Nov". */
@@ -142,12 +147,12 @@ final class Liquidaciones
     }
 
     /** Recibos de haberes leídos de Drive para un período: [['id','nombre','cuil'], …] */
-    public static function recibos(int $clienteId, string $periodo): array
+    public static function recibos(int $clienteId, string $periodo, bool $sac = false): array
     {
         if (!Db::one("SHOW TABLES LIKE 'drive_archivos'")) return [];
         $out = [];
-        foreach (Db::all("SELECT file_id, nombre, carpeta FROM drive_archivos WHERE cliente_id=? AND estado='ok' AND nombre REGEXP '^[0-9]{11}\\\\.pdf$' ORDER BY nombre", [$clienteId]) as $f) {
-            if (self::esRecibo($f['nombre'], $f['carpeta']) && self::periodoDeCarpeta($f['carpeta']) === $periodo)
+        foreach (Db::all("SELECT file_id, nombre, carpeta FROM drive_archivos WHERE cliente_id=? AND estado='ok' AND nombre REGEXP '^[0-9]{11}' ORDER BY nombre", [$clienteId]) as $f) {
+            if (self::esRecibo($f['nombre'], $f['carpeta']) && self::esReciboSac($f['nombre']) === $sac && self::periodoDeCarpeta($f['carpeta']) === $periodo)
                 $out[] = ['id' => $f['file_id'], 'nombre' => $f['nombre'], 'cuil' => substr($f['nombre'], 0, 11)];
         }
         return $out;

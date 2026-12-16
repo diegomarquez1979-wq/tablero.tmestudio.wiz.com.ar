@@ -29,14 +29,15 @@ $etq = fn(array $f) => O::nombre($f['codigo']) . ' · ' . O::etiquetaPeriodo($f[
 // Desde el asistente del mes: ?mes=AAAA-MM&tanda=N trae tildada esa tanda (y sus recibos de haberes)
 $mesT = preg_match('/^\d{4}-\d{2}$/', (string)($_GET['mes'] ?? $_POST['mes'] ?? '')) ? (string)($_GET['mes'] ?? $_POST['mes']) : null;
 $tanda = (int)($_GET['tanda'] ?? $_POST['tanda'] ?? 0);
-if (!$mesT || $tanda < 1 || $tanda > 3) { $mesT = null; $tanda = 0; }
+if (!$mesT || !in_array($tanda, [1, 2, 3, 11], true) || ($tanda === 11 && !TM\Tandas::haySac($mesT))) { $mesT = null; $tanda = 0; }
 $tandaDatos = $tanda ? TM\Tandas::delCliente($id, $mesT)[$tanda] : null;
 $selTanda = $tandaDatos ? TM\Tandas::archivosDeTanda($tandaDatos) : null;
 $recibos = [];
-foreach (Db::all("SELECT file_id, nombre, carpeta FROM drive_archivos WHERE cliente_id=? AND estado='ok' AND nombre REGEXP '^[0-9]{11}\\\\.pdf$' ORDER BY nombre", [$id]) as $r)
-    if (TM\Liquidaciones::esRecibo($r['nombre'], $r['carpeta']) && ($pr = TM\Liquidaciones::periodoDeCarpeta($r['carpeta']))) $recibos[$pr][] = ['id' => $r['file_id'], 'nombre' => $r['nombre']];
+foreach (Db::all("SELECT file_id, nombre, carpeta FROM drive_archivos WHERE cliente_id=? AND estado='ok' AND nombre REGEXP '^[0-9]{11}' ORDER BY nombre", [$id]) as $r)
+    if (TM\Liquidaciones::esRecibo($r['nombre'], $r['carpeta']) && ($pr = TM\Liquidaciones::periodoDeCarpeta($r['carpeta'])))
+        $recibos[$pr . (TM\Liquidaciones::esReciboSac($r['nombre']) ? '|SAC' : '|H')][] = ['id' => $r['file_id'], 'nombre' => $r['nombre']];
 krsort($recibos);
-$recibos = array_slice($recibos, 0, 3, true);   // los últimos 3 meses
+$recibos = array_slice($recibos, 0, 4, true);   // los últimos meses (haberes y SAC)
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     Auth::checkCsrf();
@@ -46,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $mails = TM\EnvioComprobantes::mails((string)($_POST['para'] ?? ''));
         $r = TM\EnvioComprobantes::enviar($id, $sel, $mails, (string)($_POST['asunto'] ?? ''), (string)($_POST['mensaje'] ?? ''), (string)$user['nombre'], $mesT, $tanda ?: null);
         $_SESSION['flash_msg'] = 'Enviado a ' . implode(', ', $mails) . ': ' . $r['adjuntos'] . ' adjunto(s)' . ($r['total'] > 0 ? ', total a pagar ' . $fmt($r['total']) : ', nada a pagar') . '.'
-            . ($tanda ? ' La tanda ' . $tanda . ' quedó marcada como enviada.' : '');
+            . ($tanda ? ' La tanda ' . TM\Tandas::num($tanda) . ' quedó marcada como enviada.' : '');
         if ($tanda) { header('Location: cliente.php?id=' . $id . '&mes=' . $mesT . '#mes'); exit; }
     } catch (Throwable $e) {
         $_SESSION['flash_err'] = 'No se envió: ' . $e->getMessage();
@@ -72,12 +73,12 @@ layout_top('Enviar DDJJ y VEP · ' . $c['razon_social'], $user); ?>
   .barra .tot { font-size:20px; font-weight:700 } .barra .tot.cero { color:var(--ok) } .barra .sub { font-size:13px; color:var(--mut) }
 </style>
 <p style="margin:0 0 6px"><a href="cliente.php?id=<?= $id ?><?= $tanda ? '&amp;mes=' . h($mesT) . '#mes' : '' ?>">‹ Volver a la ficha</a></p>
-<div class="cab"><div><h1><?= $tanda ? 'Enviar tanda ' . $tanda : 'Enviar DDJJ y VEP' ?></h1>
+<div class="cab"><div><h1><?= $tanda ? 'Enviar tanda ' . TM\Tandas::num($tanda) : 'Enviar DDJJ y VEP' ?></h1>
   <p class="sub"><?= h($c['razon_social']) ?> · CUIT <?= h(fmt_cuit($c['cuit'])) ?><?= copiar_cuit($c['cuit']) ?> · comprobantes leídos de su carpeta de Drive</p></div></div>
 <?php if ($msg): ?><div class="aviso ok"><?= h($msg) ?></div><?php endif ?>
 <?php if ($err): ?><div class="aviso error"><?= h($err) ?></div><?php endif ?>
 
-<?php if ($tanda): ?><div class="aviso" style="background:#eef4fb;border-color:#c9daf0">Vienen tildados los comprobantes de la tanda <?= $tanda ?> (<?= h(TM\Tandas::rango($mesT, $tanda)) ?>). Al enviar, la tanda queda marcada como enviada en el asistente del mes.</div><?php endif ?>
+<?php if ($tanda): ?><div class="aviso" style="background:#eef4fb;border-color:#c9daf0">Vienen tildados los comprobantes de la tanda <?= TM\Tandas::num($tanda) ?> (<?= h(TM\Tandas::rango($mesT, $tanda)) ?>). Al enviar, la tanda queda marcada como enviada en el asistente del mes.</div><?php endif ?>
 <?php if (!$filas && !$recibos): ?>
   <div class="card">No hay DDJJ, acuses ni VEP leídos para este cliente. Cargá la carpeta de comprobantes en la ficha (Configuración) y tocá <b>Sincronizar</b>.</div>
 <?php else: ?>
@@ -88,11 +89,11 @@ layout_top('Enviar DDJJ y VEP · ' . $c['razon_social'], $user); ?>
 <table class="comp">
   <thead><tr><th style="width:30px"></th><th>Impuesto</th><th>Comprobantes</th><th class="num">A pagar</th></tr></thead>
   <tbody>
-  <?php foreach ($recibos as $pr => $lista): ?>
-    <tr class="sep"><td colspan="4">Recibos de haberes · <?= h(O::etiquetaPeriodo((string)$pr)) ?></td></tr>
+  <?php foreach ($recibos as $kr => $lista): [$pr, $tr] = explode('|', (string)$kr); $etqR = $tr === 'SAC' ? 'Recibos de SAC (aguinaldo)' : 'Recibos de haberes'; ?>
+    <tr class="sep"><td colspan="4"><?= $etqR ?> · <?= h(O::etiquetaPeriodo($pr)) ?></td></tr>
     <tr data-pagar="0">
       <td><input type="checkbox" class="todos-fila" aria-label="Elegir todos los recibos"></td>
-      <td><b>Recibos de haberes</b><div class="cuit"><?= count($lista) ?> empleado<?= count($lista) > 1 ? 's' : '' ?></div></td>
+      <td><b><?= $etqR ?></b><div class="cuit"><?= count($lista) ?> empleado<?= count($lista) > 1 ? 's' : '' ?></div></td>
       <td><?php foreach ($lista as $d): $mk = $selPrev !== null ? in_array($d['id'], $selPrev, true) : false; ?>
         <label class="doc"><input type="checkbox" name="f[]" value="<?= h($d['id']) ?>" data-tipo="RECIBO"<?= $mk ? ' checked' : '' ?>> <?= h(fmt_cuit(substr($d['nombre'], 0, 11))) ?>
           <a href="comprobante.php?f=<?= h(rawurlencode($d['id'])) ?>" target="_blank" rel="noopener">ver</a></label>

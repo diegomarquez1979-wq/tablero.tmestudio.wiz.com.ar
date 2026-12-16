@@ -88,9 +88,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $puede) {
     if (($acc === 'tanda_marcar' || $acc === 'tanda_desmarcar') && $puede) {
         // Tanda enviada por otro medio (WhatsApp, en mano) o marcada por error
         $mesT = preg_match('/^\d{4}-\d{2}$/', (string)($_POST['mes'] ?? '')) ? (string)$_POST['mes'] : date('Y-m');
-        $tN = max(1, min(3, (int)($_POST['tanda'] ?? 1)));
-        if ($acc === 'tanda_marcar') { TM\Tandas::registrar($id, $mesT, $tN, (string)$user['nombre'], [], 0, 0.0, 'Marcada a mano como enviada'); $_SESSION['flash_msg'] = "Tanda $tN marcada como enviada."; }
-        else { TM\Tandas::asegurarTablas(); Db::exec('DELETE FROM tanda_envios WHERE cliente_id=? AND mes=? AND tanda=?', [$id, $mesT, $tN]); $_SESSION['flash_msg'] = "Tanda $tN vuelve a quedar sin enviar."; }
+        $tN = in_array((int)($_POST['tanda'] ?? 1), [1, 2, 3, 11], true) ? (int)$_POST['tanda'] : 1;
+        $tNum = TM\Tandas::num($tN);
+        if ($acc === 'tanda_marcar') { TM\Tandas::registrar($id, $mesT, $tN, (string)$user['nombre'], [], 0, 0.0, 'Marcada a mano como enviada'); $_SESSION['flash_msg'] = "Tanda $tNum marcada como enviada."; }
+        else { TM\Tandas::asegurarTablas(); Db::exec('DELETE FROM tanda_envios WHERE cliente_id=? AND mes=? AND tanda=?', [$id, $mesT, $tN]); $_SESSION['flash_msg'] = "Tanda $tNum vuelve a quedar sin enviar."; }
         header('Location: cliente.php?id=' . $id . '&mes=' . $mesT . '#mes'); exit;
     }
     if ($acc === 'desvincular' || $acc === 'acceso_vinculo') {
@@ -285,7 +286,7 @@ if (!$esCli):
   $fmt = fn($v) => $v === null ? '—' : '$ ' . number_format((float)$v, 2, ',', '.');
 ?>
 <style>
-  .pasos-mes { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:12px; margin:6px 0 18px }
+  .pasos-mes { display:grid; grid-template-columns:repeat(var(--n, 4), minmax(0,1fr)); gap:12px; margin:6px 0 18px }
   @media (max-width:1100px) { .pasos-mes { grid-template-columns:repeat(2, minmax(0,1fr)) } }
   @media (max-width:640px) { .pasos-mes { grid-template-columns:1fr } }
   .paso { background:#fff; border:1px solid var(--line); border-radius:var(--r); padding:14px; display:flex; flex-direction:column; border-top:4px solid #cfd8e3 }
@@ -320,11 +321,11 @@ if (!$esCli):
 <?php elseif (!$hayAlgo): ?>
   <p style="color:var(--mut)">No hay vencimientos este mes para este cliente.</p>
 <?php else: ?>
-<div class="pasos-mes">
+<div class="pasos-mes" style="--n:<?= count($tandasW) ?>">
 <?php foreach ($tandasW as $tN => $tw): $def = TM\Tandas::TANDAS[$tN]; [$etqE, $clsE] = TM\Tandas::ETQ_ESTADO[$tw['estado']]; ?>
   <div class="paso p-<?= h($tw['estado']) ?><?= $tw['alerta'] ? ' alerta' : '' ?>">
     <div class="paso-cab">
-      <span class="num"><?= $tw['estado'] === 'enviada' ? icono('ok', 14) : $tN ?></span>
+      <span class="num"><?= $tw['estado'] === 'enviada' ? icono('ok', 14) : TM\Tandas::num($tN) ?></span>
       <div><b><?= h($def['nombre']) ?></b><div class="cuit"><?= h(TM\Tandas::rango($mesW, $tN)) ?><?= $tN === 4 ? ' · ' . h(date('d/m', strtotime($tw['limite']))) : '' ?></div><div class="cuit" style="white-space:normal"><?= h(ucfirst($def['que'])) ?></div></div>
     </div>
     <div style="margin:8px 0">
@@ -332,8 +333,15 @@ if (!$esCli):
       <?php if ($tw['enviado'] && !empty($tw['enviado']['enviado'])): ?><span class="cuit" style="margin-left:4px"><?= h(date('d/m H:i', strtotime($tw['enviado']['enviado']))) ?></span><?php endif ?>
       <?php if ($tw['alerta']): ?><div class="alerta-txt">⚠ <?= $tw['limite'] < date('Y-m-d') ? 'Venció el plazo' : 'Se vence el plazo' ?> (<?= h(date('d/m', strtotime($tw['limite']))) ?>) y no se envió</div><?php endif ?>
     </div>
-    <?php if ($tN < 4): ?>
+    <?php if ($tN !== 4): ?>
     <ul class="items">
+      <?php if ($tN === 11): ?>
+        <li class="grupo">Recibos de SAC (aguinaldo)</li>
+        <?php if ($tw['recibos']): ?><li><span class="ok-i"><?= icono('ok', 12) ?></span> <?= count($tw['recibos']) ?> recibo<?= count($tw['recibos']) > 1 ? 's' : '' ?> <span class="cuit"><?= substr($mesW, 5, 2) === '06' ? '1ª cuota' : '2ª cuota' ?></span>
+          <div class="docs-i"><?php foreach ($tw['recibos'] as $rc): ?><a href="comprobante.php?f=<?= h(rawurlencode($rc['id'])) ?>" target="_blank" rel="noopener" title="CUIL <?= h(fmt_cuit($rc['cuil'])) ?>"><?= h(substr($rc['cuil'], 2, 8)) ?></a><?php endforeach ?></div>
+          <div class="cuit" style="white-space:normal;margin-left:18px">Para imprimir, firmar y archivar</div></li>
+        <?php else: ?><li><span class="no-i">○</span> <span class="cuit" style="white-space:normal">Sin recibos de SAC (CUILSAC.pdf) en Sueldos / <?= h(substr($mesW, 0, 4)) ?> / <?= h(substr($mesW, 5, 2)) ?></span></li><?php endif ?>
+      <?php endif ?>
       <?php if ($tN === 1 && ($tw['recibos'] || isset(TM\Obligaciones::delCliente($id)['F931']))): ?>
         <li class="grupo">Recibos de haberes</li>
         <?php if ($tw['recibos']): ?><li><span class="ok-i"><?= icono('ok', 12) ?></span> <?= count($tw['recibos']) ?> recibo<?= count($tw['recibos']) > 1 ? 's' : '' ?> <span class="cuit"><?= h(TM\Obligaciones::etiquetaPeriodo(TM\Tandas::periodoLiquidado($mesW))) ?></span>
@@ -357,21 +365,22 @@ if (!$esCli):
           </div>
         </li>
       <?php endforeach ?>
-      <?php if (!$tw['items'] && !$tw['recibos']): ?><li class="cuit">Nada en esta tanda</li><?php elseif ($tw['estado'] === 'nada'): ?><li class="cuit">Todo por débito automático: no hay nada que enviar</li><?php endif ?>
+      <?php if (!$tw['items'] && !$tw['recibos'] && $tN !== 11): ?><li class="cuit">Nada en esta tanda</li><?php elseif ($tw['estado'] === 'nada'): ?><li class="cuit">Todo por débito automático: no hay nada que enviar</li><?php endif ?>
     </ul>
     <?php if ($tw['estado'] !== 'nada'): ?>
       <div class="paso-pie">
-        <?php if (!empty($tw['sin_importe'])): ?><div class="tot" style="color:#b54708"><?= $tw['total'] > 0 ? 'A pagar ' . $fmt($tw['total']) . ' + ' : '' ?>VEP sin importe leído (<?= h(implode(', ', array_map(fn($i) => TM\Obligaciones::corto($i['codigo']), $tw['sin_importe']))) ?>)</div>
+        <?php if ($tN === 11): ?><div class="tot">Vence el pago del SAC: <?= h(date('d/m', strtotime($tw['limite']))) ?></div>
+        <?php elseif (!empty($tw['sin_importe'])): ?><div class="tot" style="color:#b54708"><?= $tw['total'] > 0 ? 'A pagar ' . $fmt($tw['total']) . ' + ' : '' ?>VEP sin importe leído (<?= h(implode(', ', array_map(fn($i) => TM\Obligaciones::corto($i['codigo']), $tw['sin_importe']))) ?>)</div>
           <div class="cuit" style="white-space:normal;width:100%;margin-top:-4px">Tocá «Sincronizar» arriba para volver a leerlo.</div>
         <?php elseif ($tw['total'] > 0): ?><div class="tot">A pagar <?= $fmt($tw['total']) ?></div><?php else: ?><div class="tot cero">Nada a pagar</div><?php endif ?>
         <?php if ($puede): ?>
           <?php if ($tw['estado'] !== 'enviada'): ?>
-            <a class="btn<?= $tw['estado'] === 'lista' ? '' : ' btn-sec' ?>" href="enviar-comprobantes.php?id=<?= $id ?>&amp;mes=<?= h($mesW) ?>&amp;tanda=<?= $tN ?>"><?= icono('mail', 15) ?>Enviar tanda <?= $tN ?></a>
+            <a class="btn<?= $tw['estado'] === 'lista' ? '' : ' btn-sec' ?>" href="enviar-comprobantes.php?id=<?= $id ?>&amp;mes=<?= h($mesW) ?>&amp;tanda=<?= $tN ?>"><?= icono('mail', 15) ?>Enviar tanda <?= TM\Tandas::num($tN) ?></a>
             <form method="post" style="display:inline"><input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><input type="hidden" name="accion" value="tanda_marcar"><input type="hidden" name="mes" value="<?= h($mesW) ?>"><input type="hidden" name="tanda" value="<?= $tN ?>">
               <button type="submit" class="link-btn" title="Si la mandaste por otro medio (WhatsApp, en mano)">marcar como enviada</button></form>
           <?php else: ?>
             <a class="btn btn-sec" href="enviar-comprobantes.php?id=<?= $id ?>&amp;mes=<?= h($mesW) ?>&amp;tanda=<?= $tN ?>">Reenviar</a>
-            <form method="post" style="display:inline" onsubmit="return confirm('¿Dejar la tanda <?= $tN ?> como no enviada?')"><input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><input type="hidden" name="accion" value="tanda_desmarcar"><input type="hidden" name="mes" value="<?= h($mesW) ?>"><input type="hidden" name="tanda" value="<?= $tN ?>">
+            <form method="post" style="display:inline" onsubmit="return confirm('¿Dejar la tanda <?= TM\Tandas::num($tN) ?> como no enviada?')"><input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><input type="hidden" name="accion" value="tanda_desmarcar"><input type="hidden" name="mes" value="<?= h($mesW) ?>"><input type="hidden" name="tanda" value="<?= $tN ?>">
               <button type="submit" class="link-btn">desmarcar</button></form>
           <?php endif ?>
         <?php endif ?>

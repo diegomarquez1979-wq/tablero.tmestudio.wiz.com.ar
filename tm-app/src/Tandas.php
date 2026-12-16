@@ -16,6 +16,8 @@ final class Tandas
     public const TANDAS = [
         // Se muestran sólo por número; 'que' es una ayuda corta de lo que suele ir en cada una
         1 => ['nombre' => 'Tanda 1', 'corto' => 'Tanda 1', 'que' => 'sueldos, autónomos y monotributo', 'desde' => 1, 'hasta' => 3],
+        // 1.1: recibos de SAC (aguinaldo), sólo en junio y diciembre; se guarda como 11
+        11 => ['nombre' => 'Tanda 1.1', 'corto' => 'Tanda 1.1', 'que' => 'recibos de SAC (aguinaldo)', 'desde' => null, 'hasta' => null],
         2 => ['nombre' => 'Tanda 2', 'corto' => 'Tanda 2', 'que' => 'F931 y agentes de recaudación', 'desde' => 3, 'hasta' => 8],
         3 => ['nombre' => 'Tanda 3', 'corto' => 'Tanda 3', 'que' => 'IVA e Ingresos Brutos', 'desde' => 8, 'hasta' => 20],
         4 => ['nombre' => 'Tanda 4', 'corto' => 'Tanda 4', 'que' => 'resumen de cierre', 'desde' => null, 'hasta' => null],
@@ -72,8 +74,33 @@ final class Tandas
         return (new \DateTimeImmutable($mes . '-01'))->modify('-1 month')->format('Ym');
     }
 
+    /** Número para mostrar: 1, 1.1, 2, 3, 4. */
+    public static function num(int $t): string
+    {
+        return $t === 11 ? '1.1' : (string)$t;
+    }
+
+    /** ¿Hay tanda de SAC este mes? (junio y diciembre) */
+    public static function haySac(string $mes): bool
+    {
+        return in_array(substr($mes, 5, 2), ['06', '12'], true);
+    }
+
+    /** Plazo de la tanda de SAC: 30/06 (1ª cuota) o 18/12 (2ª cuota). */
+    public static function limiteSac(string $mes): string
+    {
+        return substr($mes, 5, 2) === '06' ? substr($mes, 0, 4) . '-06-30' : substr($mes, 0, 4) . '-12-18';
+    }
+
+    /** Tandas que corresponden al mes, en orden. */
+    public static function delMesLista(string $mes): array
+    {
+        return self::haySac($mes) ? [1, 11, 2, 3, 4] : [1, 2, 3, 4];
+    }
+
     public static function rango(string $mes, int $t): string
     {
+        if ($t === 11) return 'hasta el ' . date('d/m', strtotime(self::limiteSac($mes)));
         $d = self::TANDAS[$t];
         if ($d['desde'] === null) return 'último día hábil';
         return 'del ' . $d['desde'] . ' al ' . $d['hasta'];
@@ -139,12 +166,24 @@ final class Tandas
                 'total' => array_sum(array_column($items, 'pagar')),
                 'sin_importe' => array_values(array_filter($items, fn($i) => $i['vep_sin_importe']))];
         }
+        // 1.1 · recibos de SAC (junio y diciembre): los CUILSAC.pdf de la carpeta de Sueldos de ese mismo mes
+        if (self::haySac($mes)) {
+            $rs = Liquidaciones::recibos($cid, str_replace('-', '', $mes), true);
+            $env = $envios[11] ?? null;
+            $lim = self::limiteSac($mes);
+            $est = !$rs ? 'nada' : ($env ? 'enviada' : 'lista');
+            $out[11] = ['items' => [], 'recibos' => $rs, 'docs' => count($rs), 'estado' => $est, 'enviado' => $env, 'limite' => $lim,
+                'alerta' => $est === 'lista' && $hoy >= self::restarHabiles($lim, self::AVISO_DIAS), 'total' => 0.0, 'sin_importe' => [], 'sac' => true];
+        }
         // 4 · cierre
         $envC = Db::one("SELECT creado FROM sync_log WHERE proceso='reporte_cierre' AND ok=1 AND cliente_id=? AND detalle LIKE ? ORDER BY id DESC LIMIT 1", [$cid, $per . '%']);
         $lim = self::ultimoHabil($mes);
         $out[4] = ['items' => [], 'recibos' => [], 'docs' => 0, 'estado' => $envC ? 'enviada' : ($oblMes ? 'lista' : 'nada'),
-            'enviado' => $envC ? ['enviado' => $envC['creado']] : null, 'limite' => $lim, 'alerta' => !$envC && $oblMes && $hoy >= $lim, 'total' => 0.0];
-        return $out;
+            'enviado' => $envC ? ['enviado' => $envC['creado']] : null, 'limite' => $lim, 'alerta' => !$envC && $oblMes && $hoy >= $lim, 'total' => 0.0, 'sin_importe' => []];
+        // Orden de muestra: 1, 1.1, 2, 3, 4
+        $ord = [];
+        foreach (self::delMesLista($mes) as $k) if (isset($out[$k])) $ord[$k] = $out[$k];
+        return $ord;
     }
 
     /** IDs de Drive de todos los comprobantes de una tanda (para mandarla entera). */

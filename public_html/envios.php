@@ -30,7 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $puede) {
         $_SESSION['flash_msg'] = 'Tandas de cada impuesto guardadas.';
     } elseif ($acc === 'enviar') {
         @set_time_limit(900);
-        $t = max(1, min(3, (int)($_POST['tanda'] ?? 0)));
+        $t = in_array((int)($_POST['tanda'] ?? 0), [1, 2, 3, 11], true) ? (int)$_POST['tanda'] : 1;
         $ids = array_map('intval', (array)($_POST['sel'][$t] ?? []));
         $ok = []; $mal = [];
         foreach ($ids as $cid) {
@@ -47,9 +47,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $puede) {
                 $ok[] = $c['razon_social'];
             } catch (Throwable $e) { $mal[] = $c['razon_social'] . ': ' . $e->getMessage(); }
         }
-        if ($ok) $_SESSION['flash_msg'] = 'Tanda ' . $t . ' enviada a ' . count($ok) . ' cliente(s): ' . implode(', ', $ok) . '.';
+ if ($ok) $_SESSION['flash_msg'] = 'Tanda ' . Tandas::num($t) . ' enviada a ' . count($ok) . ' cliente(s): ' . implode(', ', $ok) . '.';
         if ($mal) $_SESSION['flash_err'] = 'No se envió a: ' . implode(' · ', $mal);
-        if (!$ids) $_SESSION['flash_err'] = 'No elegiste ningún cliente de la tanda ' . $t . '.';
+        if (!$ids) $_SESSION['flash_err'] = 'No elegiste ningún cliente de la tanda ' . Tandas::num($t) . '.';
     }
     header('Location: envios.php?m=' . $mes);
     exit;
@@ -66,7 +66,8 @@ foreach (Db::all('SELECT id, cuit, razon_social FROM clientes WHERE activo=1 ORD
     $filas[] = $c + ['tandas' => $tw, 'mails' => TM\Acceso::emailsReporte((int)$c['id'])];
 }
 $cuenta = [];
-foreach ([1, 2, 3, 4] as $t) foreach (['lista', 'enviada', 'falta', 'sin_docs'] as $e) $cuenta[$t][$e] = count(array_filter($filas, fn($f) => $f['tandas'][$t]['estado'] === $e));
+$lista = Tandas::delMesLista($mes);
+foreach ($lista as $t) foreach (['lista', 'enviada', 'falta', 'sin_docs'] as $e) $cuenta[$t][$e] = count(array_filter($filas, fn($f) => ($f['tandas'][$t]['estado'] ?? 'nada') === $e));
 $alertas = array_sum(array_map(fn($f) => count(array_filter($f['tandas'], fn($t) => $t['alerta'])), $filas));
 $msg = $_SESSION['flash_msg'] ?? ''; $err = $_SESSION['flash_err'] ?? '';
 unset($_SESSION['flash_msg'], $_SESSION['flash_err']);
@@ -100,24 +101,24 @@ layout_top('Envíos del mes', $user); ?>
 <div class="tabla"><div class="scroll">
 <table class="env">
   <thead><tr><th>Cliente</th>
-    <?php foreach (Tandas::TANDAS as $t => $def):
+    <?php foreach ($lista as $t): $def = Tandas::TANDAS[$t];
       $actual = $esEsteMes && $def['desde'] !== null && $hoy >= $def['desde'] && $hoy <= $def['hasta']; ?>
       <th class="t th-t<?= $actual ? ' hoy' : '' ?>"><b><?= h($def['nombre']) ?></b><span><?= h(ucfirst($def['que'])) ?><br><?= h(Tandas::rango($mes, $t)) ?><?= $t === 4 ? ' (' . date('d/m', strtotime(Tandas::ultimoHabil($mes))) . ')' : '' ?> · <?= $cuenta[$t]['enviada'] ?> enviadas, <?= $cuenta[$t]['lista'] ?> listas</span>
-        <?php if ($t < 4 && $puede && $cuenta[$t]['lista']): ?><br><button type="submit" name="tanda" value="<?= $t ?>" class="btn-t" onclick="const n=this.form.querySelectorAll('input[name=&quot;sel[<?= $t ?>][]&quot;]:checked').length; if(!n){alert('Tildá los clientes de la tanda <?= $t ?>.');return false} return confirm('¿Enviar la tanda <?= $t ?> a ' + n + ' cliente(s)? Va con todos los comprobantes de la tanda y el mensaje estándar.')">Enviar tanda <?= $t ?> a los tildados</button>
+        <?php if ($t !== 4 && $puede && $cuenta[$t]['lista']): $tn = Tandas::num($t); ?><br><button type="submit" name="tanda" value="<?= $t ?>" class="btn-t" onclick="const n=this.form.querySelectorAll('input[name=&quot;sel[<?= $t ?>][]&quot;]:checked').length; if(!n){alert('Tildá los clientes de la tanda <?= $tn ?>.');return false} return confirm('¿Enviar la tanda <?= $tn ?> a ' + n + ' cliente(s)? Va con todos los comprobantes de la tanda y el mensaje estándar.')">Enviar tanda <?= $tn ?> a los tildados</button>
         <?php elseif ($t === 4): ?><br><a class="btn btn-sec btn-t" href="cierre.php?m=<?= h($mes) ?>">Ir al cierre</a><?php endif ?></th>
     <?php endforeach ?></tr></thead>
   <tbody>
   <?php foreach ($filas as $f): ?>
     <tr><td><a class="fila-link" href="cliente.php?id=<?= (int)$f['id'] ?>&amp;mes=<?= h($mes) ?>#mes"><?= h($f['razon_social']) ?></a><div class="cuit"><?= h(fmt_cuit($f['cuit'])) ?><?= copiar_cuit($f['cuit']) ?></div>
       <?php if (!$f['mails']): ?><div class="cuit" style="color:#b54708">sin email</div><?php endif ?></td>
-    <?php foreach (Tandas::TANDAS as $t => $def): $tw = $f['tandas'][$t]; [$etq, $cls] = Tandas::ETQ_ESTADO[$tw['estado']]; ?>
+    <?php foreach ($lista as $t): $tw = $f['tandas'][$t] ?? ['estado' => 'nada', 'items' => []]; [$etq, $cls] = Tandas::ETQ_ESTADO[$tw['estado']]; ?>
       <td><?php if ($tw['estado'] === 'nada'): ?><span class="cuit"><?= $tw['items'] ? 'Débito automático' : '—' ?></span>
       <?php else: ?>
         <div class="celda<?= $tw['alerta'] ? ' alerta' : '' ?>">
-          <?php if ($t < 4 && $tw['estado'] === 'lista' && $puede): ?><input type="checkbox" name="sel[<?= $t ?>][]" value="<?= (int)$f['id'] ?>"<?= $f['mails'] ? ' checked' : ' disabled title="Sin email"' ?>><?php endif ?>
+          <?php if ($t !== 4 && $tw['estado'] === 'lista' && $puede): ?><input type="checkbox" name="sel[<?= $t ?>][]" value="<?= (int)$f['id'] ?>"<?= $f['mails'] ? ' checked' : ' disabled title="Sin email"' ?>><?php endif ?>
           <div><span class="tag <?= $cls ?>"><?= h($etq) ?></span>
             <?php if ($tw['enviado'] && !empty($tw['enviado']['enviado'])): ?><div class="sub"><?= h(date('d/m H:i', strtotime($tw['enviado']['enviado']))) ?></div><?php endif ?>
-            <?php if ($t < 4 && $tw['estado'] !== 'enviada'): $falt = array_filter($tw['items'], fn($i) => !$i['liquidado']); ?>
+            <?php if ($t !== 4 && $t !== 11 && $tw['estado'] !== 'enviada'): $falt = array_filter($tw['items'], fn($i) => !$i['liquidado']); ?>
               <div class="sub"><?= $falt ? 'Falta: ' . h(implode(', ', array_map(fn($i) => TM\Obligaciones::corto($i['codigo']), $falt))) : (!empty($tw['sin_importe']) ? '<span style="color:#b54708">VEP sin importe leído</span>' : ($tw['total'] > 0 ? 'A pagar ' . $fmt($tw['total']) : ($tw['docs'] ? 'Nada a pagar' : ''))) ?></div>
             <?php endif ?>
             <?php if ($tw['alerta']): ?><div class="al">⚠ plazo <?= h(date('d/m', strtotime($tw['limite']))) ?></div><?php endif ?>
@@ -126,7 +127,7 @@ layout_top('Envíos del mes', $user); ?>
       <?php endif ?></td>
     <?php endforeach ?></tr>
   <?php endforeach ?>
-  <?php if (!$filas): ?><tr><td colspan="5" style="text-align:center;color:var(--mut);padding:30px">No hay vencimientos este mes.</td></tr><?php endif ?>
+  <?php if (!$filas): ?><tr><td colspan="<?= count($lista) + 1 ?>" style="text-align:center;color:var(--mut);padding:30px">No hay vencimientos este mes.</td></tr><?php endif ?>
   </tbody>
 </table>
 </div></div>
