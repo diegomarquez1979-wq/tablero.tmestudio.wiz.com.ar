@@ -80,7 +80,9 @@ layout_top('Honorarios', $user); ?>
   .hon td { vertical-align:middle } .hon .num { white-space:nowrap }
   .fee-in { width:120px; padding:5px; text-align:right }
   .pago-rapido { display:flex; gap:4px; align-items:center }
-  .pago-rapido input { width:110px; padding:5px; text-align:right }
+  .pago-rapido input { width:105px; padding:5px; text-align:right }
+  .hon .fee-in { width:105px }
+  .hon td:first-child { min-width:170px }
   .cc td { vertical-align:top } .cc .neg { color:#1a7e44 } .cc tr.auto td { background:#fafbfc }
   .form-mov { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; align-items:end }
   .form-mov label { font-size:13px; color:var(--mut) } .form-mov input, .form-mov select { width:100%; padding:7px }
@@ -121,7 +123,7 @@ layout_top('Honorarios', $user); ?>
   <?php endforeach ?></p>
 <div class="tabla"><div class="scroll">
 <table class="hon">
-  <thead><tr><th>Cliente</th><th class="num">Fee del mes</th><th class="num">Honorario + extras</th><th class="num">Cobrado en el mes</th><th class="num">Saldo</th><th>Estado</th><th>Registrar pago</th></tr></thead>
+  <thead><tr><th>Cliente</th><th class="num">Honorario del mes</th><th class="num">Cobrado</th><th class="num">Saldo</th><th>Registrar pago</th></tr></thead>
   <tbody>
   <?php foreach ($filas as $f): [$etq, $cls] = H::ESTADOS[$f['estado']]; ?>
     <tr>
@@ -129,7 +131,8 @@ layout_top('Honorarios', $user); ?>
         <?php if ($f['incluye']): ?><div class="cuit" style="white-space:normal;color:#1f5596">Incluye: <?= h(implode(', ', array_column($f['incluye'], 'razon_social'))) ?></div><?php endif ?></td>
       <td class="num"><?php if ($f['estado'] === 'incluido'): ?>
           <span style="color:#1f5596;font-size:13px">En el fee de <a href="?m=<?= h($mes) ?>&amp;id=<?= (int)$f['incluido_en']['id'] ?>"><?= h($f['incluido_en']['razon_social']) ?></a></span>
-        <?php elseif ($f['fee'] !== null): ?><?= $fmt($f['fee']) ?>
+        <?php elseif ($f['fee'] !== null || $f['honorario'] + $f['extra'] > 0): ?><b><?= $fmt($f['honorario'] + $f['extra']) ?></b>
+          <div class="cuit"><?= $f['fee'] !== null ? 'fee ' . $fmt($f['fee']) : 'sin fee' ?><?= $f['extra'] > 0 ? ' + ' . $fmt($f['extra']) . ' extras' : '' ?></div>
         <?php else: ?><form method="post" style="display:flex;gap:4px;justify-content:flex-end"><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="m" value="<?= h($mes) ?>"><input type="hidden" name="volver" value="lista">
           <input type="hidden" name="accion" value="fee"><input type="hidden" name="cliente_id" value="<?= (int)$f['id'] ?>"><input type="hidden" name="desde" value="<?= h($mes) ?>">
           <input name="importe" class="fee-in" inputmode="decimal" placeholder="Definir fee"><button class="btn-sec" title="Guardar fee desde <?= h(H::mesTexto($mes)) ?>">✓</button></form>
@@ -138,18 +141,16 @@ layout_top('Honorarios', $user); ?>
               <input type="hidden" name="accion" value="incluir"><input type="hidden" name="cliente_id" value="<?= (int)$f['id'] ?>"><input type="hidden" name="incluido_en" value="<?= (int)$sg['id'] ?>">
               <button class="link-btn" title="Su honorario está dentro del fee de <?= h($sg['razon_social']) ?>">o incluir en el fee de <?= h($sg['razon_social']) ?></button></form>
           <?php endforeach ?><?php endif ?></td>
-      <td class="num"><?= $f['honorario'] + $f['extra'] > 0 ? $fmt($f['honorario'] + $f['extra']) : '—' ?><?php if ($f['extra'] > 0): ?><div class="cuit">incluye <?= $fmt($f['extra']) ?> de extras</div><?php endif ?></td>
       <td class="num"><?= $f['pagado'] > 0 ? $fmt($f['pagado']) : '—' ?><?php if ($f['ultimo_pago']): ?><div class="cuit">último: <?= h(date('d/m/Y', strtotime($f['ultimo_pago']['fecha']))) ?></div><?php endif ?></td>
-      <td class="num"><?php if ($f['estado'] === 'incluido'): ?><span class="cuit">—</span><?php else: ?><b style="color:<?= $f['saldo'] > 0.5 ? 'var(--red)' : ($f['saldo'] < -0.5 ? '#1a7e44' : 'inherit') ?>"><?= $f['saldo'] < -0.5 ? '−' . $fmt(-$f['saldo']) : $fmt(max(0, $f['saldo'])) ?></b>
-        <?php if ($f['meses'] >= 1.5): ?><div class="cuit"><?= number_format($f['meses'], 1, ',', '') ?> meses</div><?php endif ?><?php endif ?></td>
-      <td><span class="tag <?= $cls ?>"><?= $etq ?></span></td>
+      <td class="num"><?php if ($f['estado'] === 'incluido'): ?><span class="tag <?= $cls ?>">Incluido</span><?php elseif ($f['estado'] === 'sin_fee'): ?><span class="tag <?= $cls ?>"><?= $etq ?></span><?php else: ?><b style="color:<?= $f['saldo'] > 0.5 ? 'var(--red)' : ($f['saldo'] < -0.5 ? '#1a7e44' : 'inherit') ?>"><?= $f['saldo'] < -0.5 ? '−' . $fmt(-$f['saldo']) : $fmt(max(0, $f['saldo'])) ?></b>
+        <div style="margin-top:3px"><span class="tag <?= $cls ?>"><?= $etq ?></span><?php if ($f['meses'] >= 1.5): ?> <span class="cuit"><?= number_format($f['meses'], 1, ',', '') ?> meses</span><?php endif ?></div><?php endif ?></td>
       <td><?php if (!in_array($f['estado'], ['sin_fee', 'incluido'], true)): ?><form method="post" class="pago-rapido"><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="m" value="<?= h($mes) ?>"><input type="hidden" name="volver" value="lista">
           <input type="hidden" name="accion" value="mov"><input type="hidden" name="tipo" value="pago"><input type="hidden" name="cliente_id" value="<?= (int)$f['id'] ?>"><input type="hidden" name="fecha" value="<?= date('Y-m-d') ?>"><input type="hidden" name="medio" value="transferencia">
           <input name="importe" inputmode="decimal" value="<?= $f['saldo'] > 0.5 ? h(number_format($f['saldo'], 2, ',', '.')) : '' ?>" placeholder="Importe">
           <button class="btn-sec" title="Registrar pago de hoy por transferencia (para otro medio o fecha, entrá al cliente)" onclick="return confirm('¿Registrar pago de <?= h(addslashes($f['razon_social'])) ?> por $ ' + this.form.importe.value + ' (transferencia, hoy)?')">Cobrado</button></form><?php endif ?></td>
     </tr>
   <?php endforeach ?>
-  <?php if (!$filas): ?><tr><td colspan="7" style="text-align:center;color:var(--mut);padding:24px">No hay clientes para mostrar.</td></tr><?php endif ?>
+  <?php if (!$filas): ?><tr><td colspan="5" style="text-align:center;color:var(--mut);padding:24px">No hay clientes para mostrar.</td></tr><?php endif ?>
   </tbody>
 </table>
 </div></div>
