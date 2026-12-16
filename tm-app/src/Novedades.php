@@ -11,6 +11,10 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.26', '2026-12-16', 'VEP sin importe', [
+            'Los VEP que quedaron guardados sin importe (leídos con una versión anterior) se vuelven a leer al sincronizar.',
+            'Mientras tanto, la tanda avisa "VEP sin importe leído" en lugar de "Nada a pagar".',
+        ]],
         ['1.25', '2026-12-16', 'Tandas numeradas y mails más simples', [
             'Las tandas se llaman Tanda 1, 2, 3 y 4, con una ayuda corta de qué suele ir en cada una.',
             'Los mails al cliente dicen "DDJJ y VEP" en el asunto y un texto genérico, sin la palabra tanda.',

@@ -118,6 +118,7 @@ final class Tandas
                     'debito' => $o['estado'] === 'programado' || ($o['forma_pago'] ?? '') === 'debito',
                     'docs' => $docs, 'vep' => isset($docs['VEP']) ? $v : null,
                     'pagar' => isset($docs['VEP']) && $v && (float)$v['importe'] > 0 ? (float)$v['importe'] : 0.0,
+                    'vep_sin_importe' => isset($docs['VEP']) && (!$v || $v['importe'] === null),
                 ];
             }
             $recibos = $t === 1 ? Liquidaciones::recibos($cid, $per) : [];
@@ -135,7 +136,8 @@ final class Tandas
             else $estado = 'lista';
             $out[$t] = ['items' => $items, 'recibos' => $recibos, 'docs' => $nDocs, 'estado' => $estado, 'enviado' => $env,
                 'limite' => $limite, 'alerta' => !$env && !in_array($estado, ['nada', 'enviada'], true) && $hoy >= $limite,
-                'total' => array_sum(array_column($items, 'pagar'))];
+                'total' => array_sum(array_column($items, 'pagar')),
+                'sin_importe' => array_values(array_filter($items, fn($i) => $i['vep_sin_importe']))];
         }
         // 4 · cierre
         $envC = Db::one("SELECT creado FROM sync_log WHERE proceso='reporte_cierre' AND ok=1 AND cliente_id=? AND detalle LIKE ? ORDER BY id DESC LIMIT 1", [$cid, $per . '%']);

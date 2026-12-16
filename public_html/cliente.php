@@ -340,7 +340,7 @@ if (!$esCli):
           <?= h(TM\Obligaciones::corto($it['codigo'])) ?> <span class="cuit"><?= h(TM\Obligaciones::etiquetaPeriodo($it['periodo'])) ?><?= $it['vence'] ? ' · vence ' . h(date('d/m', strtotime($it['vence']))) : '' ?></span>
           <div class="docs-i">
             <?php foreach (['DDJJ', 'ACUSE', 'VEP'] as $tp): if (!empty($it['docs'][$tp])): ?><a href="comprobante.php?f=<?= h(rawurlencode($it['docs'][$tp]['id'])) ?>" target="_blank" rel="noopener"><?= $tp === 'ACUSE' ? 'Acuse' : $tp ?></a><?php endif; endforeach ?>
-            <?php if ($it['pagar'] > 0): ?><b><?= $fmt($it['pagar']) ?></b><?php elseif ($it['debito']): ?><span class="cuit">débito automático</span><?php elseif ($it['liquidado'] && !isset($it['docs']['VEP'])): ?><span class="cuit">nada a pagar</span><?php endif ?>
+            <?php if ($it['pagar'] > 0): ?><b><?= $fmt($it['pagar']) ?></b><?php elseif ($it['vep_sin_importe']): ?><span style="color:#b54708">VEP sin importe leído</span><?php elseif ($it['debito']): ?><span class="cuit">débito automático</span><?php elseif ($it['liquidado'] && !isset($it['docs']['VEP'])): ?><span class="cuit">nada a pagar</span><?php endif ?>
             <?php if (!$it['liquidado'] && $puede): ?>
               <form method="post" style="display:inline"><input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><input type="hidden" name="accion" value="marcar"><input type="hidden" name="volver" value="mes"><input type="hidden" name="mes" value="<?= h($mesW) ?>">
                 <input type="hidden" name="codigo" value="<?= h($it['codigo']) ?>"><input type="hidden" name="periodo" value="<?= h($it['periodo']) ?>">
@@ -353,7 +353,9 @@ if (!$esCli):
     </ul>
     <?php if ($tw['estado'] !== 'nada'): ?>
       <div class="paso-pie">
-        <?php if ($tw['total'] > 0): ?><div class="tot">A pagar <?= $fmt($tw['total']) ?></div><?php else: ?><div class="tot cero">Nada a pagar</div><?php endif ?>
+        <?php if (!empty($tw['sin_importe'])): ?><div class="tot" style="color:#b54708"><?= $tw['total'] > 0 ? 'A pagar ' . $fmt($tw['total']) . ' + ' : '' ?>VEP sin importe leído (<?= h(implode(', ', array_map(fn($i) => TM\Obligaciones::corto($i['codigo']), $tw['sin_importe']))) ?>)</div>
+          <div class="cuit" style="white-space:normal;width:100%;margin-top:-4px">Tocá «Sincronizar» arriba para volver a leerlo.</div>
+        <?php elseif ($tw['total'] > 0): ?><div class="tot">A pagar <?= $fmt($tw['total']) ?></div><?php else: ?><div class="tot cero">Nada a pagar</div><?php endif ?>
         <?php if ($puede): ?>
           <?php if ($tw['estado'] !== 'enviada'): ?>
             <a class="btn<?= $tw['estado'] === 'lista' ? '' : ' btn-sec' ?>" href="enviar-comprobantes.php?id=<?= $id ?>&amp;mes=<?= h($mesW) ?>&amp;tanda=<?= $tN ?>"><?= icono('mail', 15) ?>Enviar tanda <?= $tN ?></a>

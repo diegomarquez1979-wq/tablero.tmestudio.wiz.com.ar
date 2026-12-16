@@ -118,7 +118,7 @@ layout_top('Envíos del mes', $user); ?>
           <div><span class="tag <?= $cls ?>"><?= h($etq) ?></span>
             <?php if ($tw['enviado'] && !empty($tw['enviado']['enviado'])): ?><div class="sub"><?= h(date('d/m H:i', strtotime($tw['enviado']['enviado']))) ?></div><?php endif ?>
             <?php if ($t < 4 && $tw['estado'] !== 'enviada'): $falt = array_filter($tw['items'], fn($i) => !$i['liquidado']); ?>
-              <div class="sub"><?= $falt ? 'Falta: ' . h(implode(', ', array_map(fn($i) => TM\Obligaciones::corto($i['codigo']), $falt))) : ($tw['total'] > 0 ? 'A pagar ' . $fmt($tw['total']) : ($tw['docs'] ? 'Nada a pagar' : '')) ?></div>
+              <div class="sub"><?= $falt ? 'Falta: ' . h(implode(', ', array_map(fn($i) => TM\Obligaciones::corto($i['codigo']), $falt))) : (!empty($tw['sin_importe']) ? '<span style="color:#b54708">VEP sin importe leído</span>' : ($tw['total'] > 0 ? 'A pagar ' . $fmt($tw['total']) : ($tw['docs'] ? 'Nada a pagar' : ''))) ?></div>
             <?php endif ?>
             <?php if ($tw['alerta']): ?><div class="al">⚠ plazo <?= h(date('d/m', strtotime($tw['limite']))) ?></div><?php endif ?>
           </div>
