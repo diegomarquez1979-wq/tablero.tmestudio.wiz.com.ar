@@ -11,6 +11,10 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.39', '2026-12-16', 'Convenio Multilateral en el reporte detallado', [
+            'Reporte detallado (PDF): para los clientes con Convenio Multilateral, nueva sección con las DDJJ CM03 presentadas (determinado, valores que restan, a favor y a pagar) y el detalle por jurisdicción de la última, con coeficiente y alícuota.',
+            'En los vencimientos del reporte, lo que se paga con VEP figura como «VEP emitido»; «Pagado» sólo cuando el pago está verificado.',
+        ]],
         ['1.38', '2026-12-16', 'Anticipos de Ganancias por VEP', [
             'Anticipos de Ganancias: se leen los VEP con el nombre AG-nro-VEP-aaaa.pdf (n° de anticipo y período fiscal, p. ej. AG-3-VEP-2026.pdf) dentro de la carpeta GPF o GPJ del cliente. La CUIT se toma de la carpeta.',
             'Los anticipos no llevan DDJJ: con el VEP emitido el anticipo queda liquidado y entra en la Tanda 3 con su importe.',

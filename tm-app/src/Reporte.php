@@ -127,6 +127,54 @@ final class Reporte
         $this->y += 4;
     }
 
+    private function convenio(int $cid): void
+    {
+        ConvenioMultilateral::asegurarTablasDdjj();
+        $p = $this->pdf;
+        $per = fn(string $x) => substr($x, 4, 2) . '/' . substr($x, 0, 4);
+        $jur = fn($k) => ConvenioMultilateral::JURISDICCIONES[(string)$k] ?? (string)$k;
+        $dj = Db::all('SELECT * FROM cm_ddjj WHERE cliente_id=? ORDER BY periodo DESC LIMIT 12', [$cid]);
+        $cfg = ConvenioMultilateral::vigente($cid, $dj[0]['periodo'] ?? null);
+
+        $this->titulo('IIBB Convenio Multilateral · DDJJ CM03 presentadas');
+        if ($cfg) $this->stamp((ConvenioMultilateral::REGIMENES[$cfg['regimen']] ?? $cfg['regimen']) . ($cfg['sede'] ? ' · sede ' . $jur($cfg['sede']) : ''));
+        if (!$dj) { $this->nota('Todavía no hay DDJJ CM03 cargadas.'); return; }
+
+        $jj = [];
+        foreach (Db::all('SELECT * FROM cm_ddjj_jur WHERE cliente_id=? AND periodo IN (' . implode(',', array_fill(0, count($dj), '?')) . ') ORDER BY jurisdiccion', array_merge([$cid], array_column($dj, 'periodo'))) as $x)
+            $jj[$x['periodo']][] = $x;
+        $sum = fn(string $pe, string $k) => array_sum(array_map(fn($x) => (float)$x[$k], $jj[$pe] ?? []));
+        $rows = [];
+        foreach ($dj as $d) {
+            $pe = $d['periodo'];
+            $pag = $d['total_pagar'] !== null ? (float)$d['total_pagar'] : $sum($pe, 'pagar');
+            $fav = $sum($pe, 'favor_contrib');
+            $rows[] = [$per($pe), $d['presentada'] ? date('d/m/Y', strtotime($d['presentada'])) : '-', self::money($sum($pe, 'determinado')),
+                $sum($pe, 'restan') > 0 ? self::money($sum($pe, 'restan')) : '-', $fav > 0.005 ? self::money($fav) : '-', $pag > 0.005 ? self::money($pag) : '-'];
+        }
+        $this->tabla([['Período', 50, 'L'], ['Presentada', 65, 'L'], ['Impuesto determinado', 105, 'R'], ['Valores que restan', 100, 'R'], ['A favor', 90, 'R'], ['A pagar', 95, 'R']],
+            $rows, fn($r, $i) => $i === 5 && $r[5] !== '-');
+
+        // Última DDJJ, por jurisdicción (con el coeficiente vigente)
+        $ult = $dj[0]['periodo'];
+        $coef = [];
+        foreach ($cfg['jurisdicciones'] ?? [] as $x) $coef[(string)$x['jurisdiccion']] = $x;
+        $this->espacio(60);
+        $p->text(self::M, $this->y + 4, 'Por jurisdicción · DDJJ ' . $per($ult), 9, true, self::NAVY);
+        $this->y += 18;
+        $rows = [];
+        foreach ($jj[$ult] ?? [] as $x) {
+            $k = (string)$x['jurisdiccion'];
+            $cf = isset($coef[$k]) && (float)$coef[$k]['coeficiente'] > 0 ? number_format((float)$coef[$k]['coeficiente'], 4, ',', '.') : '-';
+            $al = isset($coef[$k]) && $coef[$k]['alicuota'] !== null ? rtrim(rtrim(number_format((float)$coef[$k]['alicuota'], 2, ',', '.'), '0'), ',') . '%' : '-';
+            $rows[] = [$jur($k), $cf, $al, self::money((float)$x['determinado']), (float)$x['restan'] > 0 ? self::money((float)$x['restan']) : '-',
+                (float)$x['pagar'] > 0.005 ? self::money((float)$x['pagar']) . ' a pagar' : ((float)$x['favor_contrib'] > 0.005 ? self::money((float)$x['favor_contrib']) . ' a favor' : 'sin saldo')];
+        }
+        $this->tabla([['Jurisdicción', 110, 'L'], ['Coeficiente', 60, 'R'], ['Alícuota', 50, 'R'], ['Determinado', 90, 'R'], ['Valores que restan', 95, 'R'], ['Saldo', 100, 'R']],
+            $rows, fn($r, $i) => $i === 5 && str_ends_with($r[5], 'a pagar'));
+        $this->nota('Según las DDJJ CM03 presentadas. Valores que restan: retenciones, percepciones, recaudaciones bancarias y saldo a favor anterior. El saldo a favor de cada jurisdicción se toma en la DDJJ del mes siguiente.');
+    }
+
     private function construir(): void
     {
         $c = $this->c;
@@ -165,7 +213,7 @@ final class Reporte
             $this->tabla([['Impuesto', 170, 'L'], ['Período', 80, 'L'], ['Vence', 65, 'L'], ['Importe', 85, 'R'], ['Estado', 115, 'L']],
                 array_map(fn($o) => [Obligaciones::nombre($o['codigo']), Obligaciones::etiquetaPeriodo($o['periodo']), $o['fecha'] ? date('d/m/Y', strtotime($o['fecha'])) : '-',
                     $o['importe'] === null ? '-' : ((float)$o['importe'] > 0 ? self::money((float)$o['importe']) : 'Sin pago'),
-                    $o['estado'] === 'cumplida' ? (Obligaciones::esPago($o['codigo']) ? 'Pagado' : 'Presentado') : $est[$o['estado']]], $obl),
+                    $o['estado'] === 'cumplida' ? (Obligaciones::esPago($o['codigo']) ? ((($o['verif'] ?? null) === 'pagado' || ($o['verif_fuente'] ?? null) === 'vep') ? 'Pagado' : 'VEP emitido') : 'Presentado') : $est[$o['estado']]], $obl),
                 fn($r, $i) => $i === 4 && $r[4] === 'Vencido');
         }
 
@@ -299,6 +347,11 @@ final class Reporte
                     (float)$f['saldo'] > 0 ? self::money((float)$f['deuda_actualizada']) : '-'], $av['filas']),
                 fn($r, $i) => $i >= 3 && $r[3] !== 'Cancelado', ['Total adeudado', '', '', '', self::money((float)$av['total'])]);
             $this->nota('Según el Aviso de Deudas de ARBA. Saldo a favor: ' . self::money((float)$av['saldo_favor']) . '.');
+        }
+
+        // IIBB Convenio Multilateral: DDJJ CM03 presentadas y detalle por jurisdicción
+        if (ConvenioMultilateral::aplica((int)$c['id'])) {
+            $this->convenio((int)$c['id']);
         }
 
         // Cuentas Tributarias
