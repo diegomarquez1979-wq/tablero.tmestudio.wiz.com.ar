@@ -88,6 +88,10 @@ layout_top('Honorarios', $user); ?>
   .chk-pago label { display:inline-flex; gap:6px; align-items:center; cursor:pointer } .chk-pago input { width:17px; height:17px }
   .hon td:first-child { min-width:170px }
   .cc td { vertical-align:top } .cc .neg { color:#1a7e44 } .cc tr.auto td { background:#fafbfc }
+  .cc td:nth-child(2) { white-space:normal; min-width:0; width:100% } .cc .cuit { white-space:normal }
+  .cc td.num, .cc td:first-child { white-space:nowrap } .cc td:last-child { width:24px; padding-left:0; padding-right:6px }
+  .hon-grid > div { min-width:0 }
+  .scroll table.cc { min-width:0 }   /* la cuenta corriente se acomoda al ancho, sin scroll */
   .form-mov { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; align-items:end }
   .form-mov label { font-size:13px; color:var(--mut) } .form-mov input, .form-mov select { width:100%; padding:7px }
   .x { background:none; border:0; color:#98a2b3; cursor:pointer; font-size:15px; padding:0 4px; height:auto }
@@ -189,21 +193,20 @@ layout_top('Honorarios', $user); ?>
   <h2 style="margin-top:0">Cuenta corriente</h2>
   <div class="tabla"><div class="scroll">
   <table class="cc">
-    <thead><tr><th>Fecha</th><th>Concepto</th><th class="num">Debe</th><th class="num">Haber</th><th class="num">Saldo</th><th></th></tr></thead>
+    <thead><tr><th>Fecha</th><th>Concepto</th><th class="num">Importe</th><th class="num">Saldo</th><th></th></tr></thead>
     <tbody>
     <?php foreach (array_reverse($cuenta) as $m): $neg = H::signo($m['tipo']) < 0; ?>
       <tr class="<?= $m['clave'] ? 'auto' : '' ?>">
         <td style="white-space:nowrap"><?= h(date('d/m/Y', strtotime($m['fecha']))) ?></td>
         <td><?= h($m['concepto']) ?><div class="cuit"><?= h(H::TIPOS[$m['tipo']] ?? $m['tipo']) ?><?= $m['medio'] ? ' · ' . h(H::MEDIOS[$m['medio']] ?? $m['medio']) : '' ?><?= $m['clave'] ? ' · automático' : ($m['usuario'] ? ' · ' . h($m['usuario']) : '') ?></div></td>
-        <td class="num"><?= !$neg ? $fmt($m['importe']) : '' ?></td>
-        <td class="num neg"><?= $neg ? $fmt($m['importe']) : '' ?></td>
+        <td class="num<?= $neg ? ' neg' : '' ?>"><?= $neg ? '−' : '' ?><?= $fmt($m['importe']) ?></td>
         <td class="num"><b><?= $m['saldo'] < -0.5 ? '−' . $fmt(-$m['saldo']) : $fmt(max(0, $m['saldo'])) ?></b></td>
         <td><form method="post" onsubmit="return confirm('<?= $m['clave'] ? '¿Bonificar este honorario? Queda en $ 0.' : '¿Borrar este movimiento?' ?>')"><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="m" value="<?= h($mes) ?>"><input type="hidden" name="id" value="<?= $id ?>">
           <input type="hidden" name="accion" value="borrar"><input type="hidden" name="cliente_id" value="<?= $id ?>"><input type="hidden" name="mov_id" value="<?= (int)$m['id'] ?>">
           <?php if ((float)$m['importe'] > 0): ?><button class="x" title="<?= $m['clave'] ? 'Bonificar' : 'Borrar' ?>">×</button><?php endif ?></form></td>
       </tr>
     <?php endforeach ?>
-    <?php if (!$cuenta): ?><tr><td colspan="6" style="color:var(--mut);padding:20px;text-align:center">Sin movimientos. Definí el fee mensual a la derecha para que se empiecen a generar los honorarios.</td></tr><?php endif ?>
+    <?php if (!$cuenta): ?><tr><td colspan="5" style="color:var(--mut);padding:20px;text-align:center">Sin movimientos. Definí el fee mensual a la derecha para que se empiecen a generar los honorarios.</td></tr><?php endif ?>
     </tbody>
   </table>
   </div></div>
