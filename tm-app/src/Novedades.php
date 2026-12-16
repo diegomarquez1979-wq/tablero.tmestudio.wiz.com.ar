@@ -11,6 +11,12 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.32', '2026-12-16', 'Convenio Multilateral en la ficha', [
+            'Nueva sección "Convenio Multilateral" en la ficha de los clientes con IIBB CM o CM05.',
+            'Se cargan régimen, jurisdicción sede, n.º de inscripción y, por jurisdicción, coeficiente unificado y alícuota, con control de que los coeficientes sumen 1.',
+            'Cada configuración tiene "vigente desde": al cargar los coeficientes del año nuevo queda el historial.',
+            'Cálculo estimado: base imponible (sugerida con las ventas netas del último mes) distribuida por jurisdicción con su impuesto.',
+        ]],
         ['1.31', '2026-12-16', 'Honorarios: tilde de fee pagado', [
             'En la lista de Honorarios, el tilde "Fee pagado" registra el pago del honorario del mes con la fecha del tilde; destildándolo se quita.',
             'La lista muestra los extras del mes en su propia columna. Los pagos parciales, de otra fecha o medio, se cargan en la cuenta del cliente.',

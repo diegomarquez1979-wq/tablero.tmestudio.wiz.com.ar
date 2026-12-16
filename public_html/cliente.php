@@ -85,6 +85,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $puede) {
             : (($_POST['volver'] ?? '') === 'mes' ? 'cliente.php?id=' . $id . '&mes=' . urlencode((string)($_POST['mes'] ?? '')) . '#mes' : 'cliente.php?id=' . $id . '#impuestos');
         header('Location: ' . $volver); exit;
     }
+    if (($acc === 'cm_guardar' || $acc === 'cm_borrar') && $puede) {
+        try {
+            if ($acc === 'cm_guardar') {
+                $desdeCm = str_replace('-', '', (string)($_POST['cm_desde'] ?? ''));
+                $filasCm = [];
+                foreach ((array)($_POST['cm_j'] ?? []) as $i => $j) $filasCm[] = ['jurisdiccion' => $j, 'coeficiente' => $_POST['cm_coef'][$i] ?? '', 'alicuota' => $_POST['cm_alic'][$i] ?? ''];
+                $r = TM\ConvenioMultilateral::guardar($id, $desdeCm, (string)($_POST['cm_regimen'] ?? 'general'), (string)($_POST['cm_sede'] ?? ''), (string)($_POST['cm_insc'] ?? ''), $filasCm, (string)$user['nombre'], (string)($_POST['cm_nota'] ?? ''));
+                $_SESSION['flash_msg'] = 'Convenio Multilateral guardado: ' . $r['jurisdicciones'] . ' jurisdicción(es), coeficientes que suman ' . number_format($r['suma'], 4, ',', '.')
+                    . (abs($r['suma'] - 1) > 0.0001 ? ' (ojo: deberían sumar 1).' : '.');
+            } else {
+                TM\ConvenioMultilateral::borrar($id, (string)($_POST['cm_desde'] ?? ''));
+                $_SESSION['flash_msg'] = 'Configuración de Convenio Multilateral borrada.';
+            }
+        } catch (Throwable $e) { $_SESSION['flash_err'] = 'Convenio Multilateral: ' . $e->getMessage(); }
+        header('Location: cliente.php?id=' . $id . '#cm'); exit;
+    }
     if (($acc === 'tanda_marcar' || $acc === 'tanda_desmarcar') && $puede) {
         // Tanda enviada por otro medio (WhatsApp, en mano) o marcada por error
         $mesT = preg_match('/^\d{4}-\d{2}$/', (string)($_POST['mes'] ?? '')) ? (string)$_POST['mes'] : date('Y-m');
@@ -271,7 +287,7 @@ Tablado Marquez · Estudio Contable</textarea></label>
 
 
 <nav class="secciones" aria-label="Secciones">
-  <?php if (!$esCli): ?><a href="#mes">Liquidación del mes</a><?php endif ?><?php if (modulo_dfe()): ?><a href="#dfe">Domicilio electrónico</a><?php endif ?><a href="#impuestos">Impuestos y vencimientos</a><a href="#facturacion">Facturación</a><a href="#sct">Cuentas tributarias</a><?php if (TM\Planes::delCliente($id)): ?><a href="#planes">Planes</a><?php endif ?><?php if (!$monoR && !sin_ddjj_iva($c)): ?><a href="#iva">IVA</a><?php endif ?><?php if (isset(TM\Obligaciones::delCliente($id)['IIBB_ARBA']) || TM\Arba::ddjj($id, 1)): ?><a href="#iibb">IIBB ARBA</a><?php endif ?><a href="#pagos">Pagos</a><?php if (!$esCli && $puede): ?><a href="#configuracion">Configuración</a><?php endif ?>
+  <?php if (!$esCli): ?><a href="#mes">Liquidación del mes</a><?php endif ?><?php if (modulo_dfe()): ?><a href="#dfe">Domicilio electrónico</a><?php endif ?><a href="#impuestos">Impuestos y vencimientos</a><a href="#facturacion">Facturación</a><a href="#sct">Cuentas tributarias</a><?php if (TM\Planes::delCliente($id)): ?><a href="#planes">Planes</a><?php endif ?><?php if (!$monoR && !sin_ddjj_iva($c)): ?><a href="#iva">IVA</a><?php endif ?><?php if (isset(TM\Obligaciones::delCliente($id)['IIBB_ARBA']) || TM\Arba::ddjj($id, 1)): ?><a href="#iibb">IIBB ARBA</a><?php endif ?><?php if (TM\ConvenioMultilateral::aplica($id)): ?><a href="#cm">Convenio Multilateral</a><?php endif ?><a href="#pagos">Pagos</a><?php if (!$esCli && $puede): ?><a href="#configuracion">Configuración</a><?php endif ?>
 </nav>
 <?php
 // ---------- Liquidación del mes: asistente por tandas ----------
@@ -776,6 +792,98 @@ $ESTADO = ['programado' => ['t-blue', 'Débito'], 'cumplida' => ['t-ok', ''], 'v
 </div>
 <p style="color:var(--mut);font-size:13px">Datos tomados del comprobante de DDJJ de ARBA (R-606M). Saldo = impuesto determinado − retenciones (comunes y bancarias) − percepciones (comunes y aduaneras) − saldo a favor anterior.</p>
 
+<?php endif ?>
+
+<?php
+// ---------- Convenio Multilateral ----------
+if (TM\ConvenioMultilateral::aplica($id)):
+  $CMJ = TM\ConvenioMultilateral::JURISDICCIONES;
+  $cmV = TM\ConvenioMultilateral::vigente($id);
+  $cmHist = TM\ConvenioMultilateral::historial($id);
+  $fmtCm = fn($v) => '$ ' . number_format((float)$v, 2, ',', '.');
+  $coefTxt = fn($v) => number_format((float)$v, 4, ',', '.');
+  $sug = !$esCli ? TM\ConvenioMultilateral::baseSugerida($id) : null;
+  $baseCm = isset($_GET['cm_base']) && $_GET['cm_base'] !== '' ? (float)str_replace(',', '.', str_replace('.', '', (string)$_GET['cm_base'])) : ($sug['neto'] ?? 0.0);
+?>
+<h2 id="cm">Convenio Multilateral<?php if ($cmV): ?> <span class="stamp">vigente desde <?= h(TM\Obligaciones::etiquetaPeriodo($cmV['desde'])) ?></span><?php endif ?></h2>
+<?php if (!$cmV): ?>
+  <p style="color:var(--mut)">Todavía no hay jurisdicciones cargadas.<?= $puede && !$esCli ? ' Cargalas abajo con su coeficiente unificado y su alícuota.' : '' ?></p>
+<?php else: $okSuma = abs($cmV['suma'] - 1) <= 0.0001; $dist = TM\ConvenioMultilateral::distribuir($cmV, $baseCm); ?>
+  <p style="margin:0 0 10px;font-size:14px">
+    <b><?= h(TM\ConvenioMultilateral::REGIMENES[$cmV['regimen']] ?? $cmV['regimen']) ?></b>
+    <?php if ($cmV['sede']): ?> · Sede: <?= h($CMJ[$cmV['sede']] ?? $cmV['sede']) ?><?php endif ?>
+    <?php if ($cmV['nro_inscripcion']): ?> · Inscripción CM <?= h($cmV['nro_inscripcion']) ?><?php endif ?>
+    · Coeficientes: <span class="tag <?= $okSuma ? 't-ok' : 't-amb' ?>">suman <?= $coefTxt($cmV['suma']) ?></span><?= $okSuma ? '' : ' <span style="color:#b54708;font-size:13px">deberían sumar 1</span>' ?>
+    <?php if ($cmV['nota']): ?><br><span class="cuit"><?= h($cmV['nota']) ?></span><?php endif ?>
+  </p>
+  <?php if (!$esCli): ?>
+  <form method="get" action="cliente.php#cm" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 8px;font-size:13.5px">
+    <input type="hidden" name="id" value="<?= $id ?>">
+    <label>Base imponible para calcular <input name="cm_base" inputmode="decimal" value="<?= h(number_format($baseCm, 2, ',', '.')) ?>" style="width:150px;padding:5px;text-align:right"></label>
+    <button class="btn-sec" style="height:32px">Calcular</button>
+    <?php if ($sug): ?><span class="cuit">sugerida: ventas netas de <?= h(TM\Obligaciones::etiquetaPeriodo($sug['periodo'])) ?> según Mis Comprobantes</span><?php endif ?>
+  </form>
+  <?php endif ?>
+  <table style="font-size:13.5px">
+    <thead><tr><th>Jurisdicción</th><th class="num">Coeficiente</th><th class="num">Alícuota</th><?php if (!$esCli): ?><th class="num">Base atribuible</th><th class="num">Impuesto estimado</th><?php endif ?></tr></thead>
+    <tbody>
+    <?php foreach ($dist['filas'] as $j): ?>
+      <tr><td><?= h($j['nombre']) ?> <span class="cuit"><?= h($j['jurisdiccion']) ?></span><?= $j['jurisdiccion'] === $cmV['sede'] ? ' <span class="tag t-blue">sede</span>' : '' ?></td>
+        <td class="num"><?= $coefTxt($j['coeficiente']) ?></td>
+        <td class="num"><?= $j['alicuota'] !== null ? number_format((float)$j['alicuota'], 2, ',', '.') . ' %' : '<span class="cuit">sin cargar</span>' ?></td>
+        <?php if (!$esCli): ?><td class="num"><?= $fmtCm($j['base']) ?></td><td class="num"><?= $j['impuesto'] !== null ? $fmtCm($j['impuesto']) : '—' ?></td><?php endif ?></tr>
+    <?php endforeach ?>
+    </tbody>
+    <?php if (!$esCli): ?><tfoot><tr><td><b>Total</b></td><td class="num"><b><?= $coefTxt($cmV['suma']) ?></b></td><td></td><td class="num"><b><?= $fmtCm(array_sum(array_column($dist['filas'], 'base'))) ?></b></td><td class="num"><b><?= $fmtCm($dist['total']) ?></b></td></tr></tfoot><?php endif ?>
+  </table>
+  <?php if (!$esCli): ?><p class="nota">Estimado: base × coeficiente × alícuota, sin deducir retenciones, percepciones (SIRCREB, SIRCAR) ni saldos a favor. El impuesto real sale de la DDJJ CM03.</p><?php endif ?>
+<?php endif ?>
+
+<?php if ($puede && !$esCli):
+  $cmBase = $cmV ? $cmV['jurisdicciones'] : [];
+  $filasForm = array_merge($cmBase, array_fill(0, max(2, 4 - count($cmBase)), ['jurisdiccion' => '', 'coeficiente' => '', 'alicuota' => null])); ?>
+<style>#cm ~ details .x, #cmTabla .x { background:none; border:0; color:#98a2b3; cursor:pointer; font-size:15px; padding:0 4px; height:auto } #cmTabla .x:hover { color:var(--red) }</style>
+<details class="card" style="margin-top:10px"<?= $cmV ? '' : ' open' ?>>
+  <summary style="font-weight:600;color:var(--acc)"><?= $cmV ? 'Editar o cargar coeficientes nuevos' : 'Cargar jurisdicciones' ?></summary>
+  <form method="post" id="cmForm" style="margin-top:12px">
+    <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><input type="hidden" name="accion" value="cm_guardar">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;font-size:13px">
+      <label>Vigente desde<input type="month" name="cm_desde" required value="<?= h($cmV ? substr($cmV['desde'], 0, 4) . '-' . substr($cmV['desde'], 4, 2) : date('Y-m')) ?>" style="width:100%;padding:6px"></label>
+      <label>Régimen<select name="cm_regimen" style="width:100%;padding:6px"><?php foreach (TM\ConvenioMultilateral::REGIMENES as $k => $l): ?><option value="<?= $k ?>"<?= ($cmV['regimen'] ?? 'general') === $k ? ' selected' : '' ?>><?= h($l) ?></option><?php endforeach ?></select></label>
+      <label>Jurisdicción sede<select name="cm_sede" style="width:100%;padding:6px"><option value="">—</option><?php foreach ($CMJ as $k => $l): ?><option value="<?= $k ?>"<?= ($cmV['sede'] ?? '') === $k ? ' selected' : '' ?>><?= $k ?> · <?= h($l) ?></option><?php endforeach ?></select></label>
+      <label>N.º de inscripción CM<input name="cm_insc" value="<?= h($cmV['nro_inscripcion'] ?? '') ?>" style="width:100%;padding:6px"></label>
+    </div>
+    <table style="font-size:13.5px;margin-top:12px" id="cmTabla">
+      <thead><tr><th>Jurisdicción</th><th class="num">Coeficiente unificado</th><th class="num">Alícuota %</th><th></th></tr></thead>
+      <tbody>
+      <?php foreach ($filasForm as $fj): ?>
+        <tr><td><select name="cm_j[]" style="padding:5px;width:100%"><option value="">— elegir —</option><?php foreach ($CMJ as $k => $l): ?><option value="<?= $k ?>"<?= $fj['jurisdiccion'] === $k ? ' selected' : '' ?>><?= $k ?> · <?= h($l) ?></option><?php endforeach ?></select></td>
+          <td class="num"><input name="cm_coef[]" class="cm-coef" inputmode="decimal" placeholder="0,0000" value="<?= $fj['coeficiente'] !== '' ? h(number_format((float)$fj['coeficiente'], 4, ',', '')) : '' ?>" style="width:110px;padding:5px;text-align:right"></td>
+          <td class="num"><input name="cm_alic[]" inputmode="decimal" placeholder="3,5" value="<?= $fj['alicuota'] !== null ? h(rtrim(rtrim(number_format((float)$fj['alicuota'], 4, ',', ''), '0'), ',')) : '' ?>" style="width:80px;padding:5px;text-align:right"></td>
+          <td><button type="button" class="x" title="Quitar" onclick="const tr=this.closest('tr');tr.querySelectorAll('input').forEach(i=>i.value='');tr.querySelector('select').value='';cmSuma()">×</button></td></tr>
+      <?php endforeach ?>
+      </tbody>
+      <tfoot><tr><td><button type="button" class="btn-sec" style="height:30px;font-size:13px" onclick="cmAgregar()">+ Agregar jurisdicción</button></td><td class="num"><b id="cmSuma"></b></td><td colspan="2"></td></tr></tfoot>
+    </table>
+    <label style="font-size:13px;display:block;margin-top:8px">Nota<input name="cm_nota" value="<?= h($cmV['nota'] ?? '') ?>" placeholder="Ej.: coeficientes según CM05 2025" style="width:100%;padding:6px"></label>
+    <p class="nota" style="margin:8px 0">El coeficiente va como decimal (0,4523) o en porcentaje (45,23%). La alícuota, en porcentaje (3,5). Si cambiás el "vigente desde", queda una configuración nueva y la anterior se guarda en el historial.</p>
+    <button type="submit">Guardar Convenio Multilateral</button>
+  </form>
+  <?php if (count($cmHist) > 1 || ($cmHist && !$cmV)): ?>
+    <table style="font-size:13px;margin-top:14px"><thead><tr><th>Vigente desde</th><th>Régimen</th><th class="num">Jurisdicciones</th><th class="num">Suma coef.</th><th></th></tr></thead><tbody>
+    <?php foreach ($cmHist as $hh): ?><tr><td><?= h(TM\Obligaciones::etiquetaPeriodo($hh['desde'])) ?></td><td><?= h(TM\ConvenioMultilateral::REGIMENES[$hh['regimen']] ?? $hh['regimen']) ?></td><td class="num"><?= (int)$hh['n'] ?></td><td class="num"><?= $coefTxt($hh['suma']) ?></td>
+      <td><form method="post" onsubmit="return confirm('¿Borrar la configuración desde <?= h(TM\Obligaciones::etiquetaPeriodo($hh['desde'])) ?>?')"><input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><input type="hidden" name="accion" value="cm_borrar"><input type="hidden" name="cm_desde" value="<?= h($hh['desde']) ?>"><button class="x" title="Borrar">×</button></form></td></tr><?php endforeach ?>
+    </tbody></table>
+  <?php endif ?>
+</details>
+<script>
+function cmNum(v){ v=(v||'').trim().replace(/\s/g,''); if(!v) return 0; const pct=v.endsWith('%'); v=v.replace('%',''); if(v.includes(',')) v=v.replace(/\./g,'').replace(',','.'); let n=parseFloat(v)||0; if(pct||n>1) n/=100; return n; }
+function cmSuma(){ const s=[...document.querySelectorAll('#cmTabla .cm-coef')].reduce((a,i)=>a+cmNum(i.value),0); const b=document.getElementById('cmSuma'); b.textContent='Suma: '+s.toLocaleString('es-AR',{minimumFractionDigits:4,maximumFractionDigits:4}); b.style.color=Math.abs(s-1)<=0.0001?'#1a7e44':'#b54708'; }
+function cmAgregar(){ const tb=document.querySelector('#cmTabla tbody'); const tr=tb.rows[tb.rows.length-1].cloneNode(true); tr.querySelectorAll('input').forEach(i=>i.value=''); tr.querySelector('select').value=''; tb.appendChild(tr); }
+document.getElementById('cmForm').addEventListener('input', e => { if (e.target.classList.contains('cm-coef')) cmSuma(); });
+cmSuma();
+</script>
+<?php endif ?>
 <?php endif ?>
 
 <?php $pagCli = TM\Pagos::delCliente($id); $pendCli = TM\Veps::sinPago(365, $id); $etqImpP = fn($cod, $per) => $cod ? TM\Obligaciones::corto($cod) . ($per ? ' ' . TM\Obligaciones::etiquetaPeriodo($per) : '') : '';
