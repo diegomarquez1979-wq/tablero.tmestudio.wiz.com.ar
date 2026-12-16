@@ -336,11 +336,11 @@ if (!$esCli):
     <?php if ($tN !== 4): ?>
     <ul class="items">
       <?php if ($tN === 11): ?>
-        <li class="grupo">Recibos de SAC (aguinaldo)</li>
+        <li class="grupo">Recibos SAC</li>
         <?php if ($tw['recibos']): ?><li><span class="ok-i"><?= icono('ok', 12) ?></span> <?= count($tw['recibos']) ?> recibo<?= count($tw['recibos']) > 1 ? 's' : '' ?> <span class="cuit"><?= substr($mesW, 5, 2) === '06' ? '1ª cuota' : '2ª cuota' ?></span>
           <div class="docs-i"><?php foreach ($tw['recibos'] as $rc): ?><a href="comprobante.php?f=<?= h(rawurlencode($rc['id'])) ?>" target="_blank" rel="noopener" title="CUIL <?= h(fmt_cuit($rc['cuil'])) ?>"><?= h(substr($rc['cuil'], 2, 8)) ?></a><?php endforeach ?></div>
           <div class="cuit" style="white-space:normal;margin-left:18px">Para imprimir, firmar y archivar</div></li>
-        <?php else: ?><li><span class="no-i">○</span> <span class="cuit" style="white-space:normal">Sin recibos de SAC (CUILSAC.pdf) en Sueldos / <?= h(substr($mesW, 0, 4)) ?> / <?= h(substr($mesW, 5, 2)) ?></span></li><?php endif ?>
+        <?php else: ?><li><span class="no-i">○</span> <span class="cuit" style="white-space:normal">Sin recibos SAC (CUILSAC.pdf) en Sueldos / <?= h(substr($mesW, 0, 4)) ?> / <?= h(substr($mesW, 5, 2)) ?></span></li><?php endif ?>
       <?php endif ?>
       <?php if ($tN === 1 && ($tw['recibos'] || isset(TM\Obligaciones::delCliente($id)['F931']))): ?>
         <li class="grupo">Recibos de haberes</li>

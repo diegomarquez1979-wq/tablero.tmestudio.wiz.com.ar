@@ -17,7 +17,7 @@ final class Tandas
         // Se muestran sólo por número; 'que' es una ayuda corta de lo que suele ir en cada una
         1 => ['nombre' => 'Tanda 1', 'corto' => 'Tanda 1', 'que' => 'sueldos, autónomos y monotributo', 'desde' => 1, 'hasta' => 3],
         // 1.1: recibos de SAC (aguinaldo), sólo en junio y diciembre; se guarda como 11
-        11 => ['nombre' => 'Tanda 1.1', 'corto' => 'Tanda 1.1', 'que' => 'recibos de SAC (aguinaldo)', 'desde' => null, 'hasta' => null],
+        11 => ['nombre' => 'Tanda 1.1', 'corto' => 'Tanda 1.1', 'que' => 'recibos SAC', 'desde' => null, 'hasta' => null],
         2 => ['nombre' => 'Tanda 2', 'corto' => 'Tanda 2', 'que' => 'F931 y agentes de recaudación', 'desde' => 3, 'hasta' => 8],
         3 => ['nombre' => 'Tanda 3', 'corto' => 'Tanda 3', 'que' => 'IVA e Ingresos Brutos', 'desde' => 8, 'hasta' => 20],
         4 => ['nombre' => 'Tanda 4', 'corto' => 'Tanda 4', 'que' => 'resumen de cierre', 'desde' => null, 'hasta' => null],

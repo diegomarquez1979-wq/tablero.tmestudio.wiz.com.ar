@@ -89,7 +89,7 @@ layout_top('Enviar DDJJ y VEP · ' . $c['razon_social'], $user); ?>
 <table class="comp">
   <thead><tr><th style="width:30px"></th><th>Impuesto</th><th>Comprobantes</th><th class="num">A pagar</th></tr></thead>
   <tbody>
-  <?php foreach ($recibos as $kr => $lista): [$pr, $tr] = explode('|', (string)$kr); $etqR = $tr === 'SAC' ? 'Recibos de SAC (aguinaldo)' : 'Recibos de haberes'; ?>
+  <?php foreach ($recibos as $kr => $lista): [$pr, $tr] = explode('|', (string)$kr); $etqR = $tr === 'SAC' ? 'Recibos SAC' : 'Recibos de haberes'; ?>
     <tr class="sep"><td colspan="4"><?= $etqR ?> · <?= h(O::etiquetaPeriodo($pr)) ?></td></tr>
     <tr data-pagar="0">
       <td><input type="checkbox" class="todos-fila" aria-label="Elegir todos los recibos"></td>

@@ -12,9 +12,9 @@ final class Novedades
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
         ['1.28', '2026-12-16', 'Tanda 1.1: recibos de SAC', [
-            'En junio y diciembre aparece la tanda 1.1 con los recibos de SAC (aguinaldo): archivos CUILSAC.pdf en Sueldos / año / mes de ese mismo mes.',
+            'En junio y diciembre aparece la tanda 1.1 con los recibos SAC: archivos CUILSAC.pdf en Sueldos / año / mes de ese mismo mes.',
             'Plazo: 30/06 (1ª cuota) y 18/12 (2ª cuota), con aviso si no se enviaron.',
-            'Mail: "Recibos de SAC (aguinaldo) · diciembre 2026" con el texto para impresión, firma y archivo. También se puede mandar a varios clientes desde Envíos del mes.',
+            'Mail: "Recibos SAC · diciembre 2026" con el texto para impresión, firma y archivo. También se puede mandar a varios clientes desde Envíos del mes.',
         ]],
         ['1.27', '2026-12-16', 'Recibos de haberes aparte en la tanda 1', [
             'En la tanda 1 los recibos de haberes van en su propio bloque, separados de monotributo y autónomos, con un enlace a cada recibo.',

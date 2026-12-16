@@ -287,7 +287,7 @@ final class Drive
                     $clienteId = $cuitCli ? (int)(Db::one('SELECT id FROM clientes WHERE cuit=?', [$cuitCli])['id'] ?? 0) ?: null : null;
                     $perR = Liquidaciones::periodoDeCarpeta($f['carpeta']);
                     if (!$clienteId || !$perR) { $estado = 'ignorado'; $detalle = 'Recibo de haberes: no se reconoce el cliente o el mes de la carpeta (… / Sueldos / AAAA / MM-Mes).'; }
-                    else $detalle = (Liquidaciones::esReciboSac($f['name']) ? 'Recibo de SAC' : 'Recibo de haberes') . ' · CUIL ' . substr($f['name'], 0, 11) . ' · ' . Obligaciones::etiquetaPeriodo($perR);
+                    else $detalle = (Liquidaciones::esReciboSac($f['name']) ? 'Recibo SAC' : 'Recibo de haberes') . ' · CUIL ' . substr($f['name'], 0, 11) . ' · ' . Obligaciones::etiquetaPeriodo($perR);
                 } elseif (($f['raiz'] ?? '') === 'comprobantes' && !Liquidaciones::nombre($f['name']) && empty($f['planes']) && !preg_match('/aviso|deuda|consultaveps|facilidad/i', $f['name'])) {
                     $estado = 'ignorado';
                     $detalle = 'Carpeta de comprobantes: el nombre no tiene el formato IMPUESTO-CUIT-DDJJ|VEP-MMAA.pdf.';
