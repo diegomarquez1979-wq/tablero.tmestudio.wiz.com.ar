@@ -28,7 +28,7 @@ final class Liquidaciones
         // Prefijos por impuesto en lugar de formulario: IIBB-cuit-DDJJ-1126.pdf
         'iibb' => 'IIBB_ARBA', 'arba' => 'IIBB_ARBA', 'cm' => 'IIBB_CM', 'cm03' => 'IIBB_CM', 'fcm03' => 'IIBB_CM', 'cm05' => 'CM05', 'cmm' => 'IIBB_CM', 'cma' => 'CM05', 'agip' => 'IIBB_CABA',
         'perc' => 'ARBA_PERC', 'ret' => 'ARBA_RET', 'iva' => 'IVA', 'aut' => 'AUTONOMOS', 'mon' => 'MONOTRIBUTO',
-        'gpf' => 'GAN_PH', 'gpj' => 'GAN_SOC', 'bp' => 'BP', 'sicore' => 'SICORE',
+        'gpf' => 'GAN_PH', 'gpj' => 'GAN_SOC', 'ag' => 'ANT_GAN', 'bp' => 'BP', 'sicore' => 'SICORE',
     ];
 
     /**
@@ -40,7 +40,7 @@ final class Liquidaciones
         'AUT' => ['AUTONOMOS'],
         'MON' => ['MONOTRIBUTO', 'RECATEG'],
         'GPF' => ['GAN_PH', 'ANT_GAN'],
-        'GPJ' => ['GAN_SOC'],
+        'GPJ' => ['GAN_SOC', 'ANT_GAN'],
         'ARBA IIBB' => ['IIBB_ARBA', 'ARBA_ANUAL'],
         'ARBA PERCEPCIONES' => ['ARBA_PERC'],
         // otras que también reconoce
@@ -114,6 +114,9 @@ final class Liquidaciones
      */
     public static function nombre(string $archivo): ?array
     {
+        // Anticipo de Ganancias: AG-nro-VEP-aaaa.pdf (n° de anticipo y período fiscal; la CUIT sale de la carpeta del cliente)
+        if (preg_match('/^AG[-_ ](\d{1,2})(?:[-_ ](VEP|PAGO))?[-_ ](20\d{2})(?:\D.*)?\.pdf$/i', trim($archivo), $m) && (int)$m[1] >= 1 && (int)$m[1] <= 10)
+            return ['form' => 'ag', 'cuit' => null, 'tipo' => 'VEP', 'periodo' => $m[3] . 'A' . (int)$m[1]];
         if (!preg_match('/^(?:f\.?(?=\d))?([A-Za-z0-9]{2,8})[-_ ](\d{11})[-_ ](?:(DDJJ|VEP|PAGO|ACUSE|DEUDA|AVISO)(?:[ _][A-Za-zÀ-ÿ]+)*[-_ ])?(\d{4}|\d{6})(?:\D.*)?\.pdf$/i', trim($archivo), $m)) return null;
         // Sin tipo en el nombre (mon-CUIT-MMAA.pdf): en monotributo y autónomos es el VEP
         if ($m[3] === '') { if (!in_array(strtolower($m[1]), ['mon', 'aut'], true)) return null; $m[3] = 'VEP'; }
@@ -175,8 +178,8 @@ final class Liquidaciones
         $out = [];
         foreach (Db::all("SELECT file_id, nombre, carpeta, modificado FROM drive_archivos WHERE cliente_id=? AND estado='ok' ORDER BY modificado", [$clienteId]) as $f) {
             $n = self::nombre($f['nombre']);
-            if (!$n || !preg_match('/[-_ ](DDJJ|VEP|PAGO|ACUSE)/i', $f['nombre'], $m)) continue;
-            $tipo = ['PAGO' => 'VEP'][strtoupper($m[1])] ?? strtoupper($m[1]);
+            if (!$n) continue;
+            $tipo = preg_match('/[-_ ](DDJJ|VEP|PAGO|ACUSE)/i', $f['nombre'], $m) ? (['PAGO' => 'VEP'][strtoupper($m[1])] ?? strtoupper($m[1])) : $n['tipo'];
             $cod = self::codigoDe($n['form'], (string)$f['carpeta']);
             if (!$cod) continue;
             if ($cod === 'IIBB_ARBA' && strlen($n['periodo']) === 4) $cod = 'ARBA_ANUAL';
@@ -280,6 +283,11 @@ final class Liquidaciones
         $n = self::nombre($archivo);
         if (!$n) throw new RuntimeException('El nombre no tiene el formato IMPUESTO-CUIT-DDJJ|VEP-MMAA.pdf.');
         $cuitCarpeta = Ingesta::cuitDeCarpeta($carpeta);
+        // Nombres sin CUIT (AG-3-VEP-2026.pdf): es la del cliente de la carpeta
+        if (!$n['cuit']) {
+            if (!$cuitCarpeta) throw new RuntimeException('El nombre no trae CUIT: tiene que estar dentro de la carpeta del cliente («CUIT - Razón social / GPF»).');
+            $n['cuit'] = $cuitCarpeta;
+        }
         if ($cuitCarpeta && $cuitCarpeta !== $n['cuit']) throw new RuntimeException("El archivo es de la CUIT {$n['cuit']} pero está en la carpeta de la CUIT $cuitCarpeta.");
         $c = Ingesta::cliente($n['cuit'], $cuitCarpeta ? Ingesta::nombreDeCarpeta($carpeta, $cuitCarpeta) : '');
         $cid = (int)$c['id'];
@@ -292,8 +300,9 @@ final class Liquidaciones
         }
         // IIBB ARBA con período anual (IIBB-cuit-DDJJ-2026.pdf) es la DDJJ anual
         if ($cod === 'IIBB_ARBA' && strlen($n['periodo']) === 4 && isset(Obligaciones::catalogo()['ARBA_ANUAL'])) $cod = 'ARBA_ANUAL';
-        $per = Obligaciones::esAnual($cod) ? substr($n['periodo'], 0, 4) : $n['periodo'];
+        $per = preg_match('/^\d{4}A\d{1,2}$/', $n['periodo']) ? $n['periodo'] : (Obligaciones::esAnual($cod) ? substr($n['periodo'], 0, 4) : $n['periodo']);
         $etq = Obligaciones::corto($cod) . ' ' . Obligaciones::etiquetaPeriodo($per);
+        if (preg_match('/^\d{4}A\d{1,2}$/', $per)) $etq = Obligaciones::etiquetaPeriodo($per) . ' de ' . ($cod === 'ANT_BP' ? 'Bienes Personales' : 'Ganancias');
         $bytes = (string)file_get_contents($path);
         $fArch = $modificado ? date('Y-m-d', strtotime($modificado)) : date('Y-m-d');
 

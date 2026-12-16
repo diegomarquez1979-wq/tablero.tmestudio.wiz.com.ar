@@ -177,7 +177,7 @@ final class Obligaciones
     /** Todo lo que no es mensual (anual, anticipos, recategorización) se toma de las fechas cargadas en el calendario. */
     public static function esAnual(string $cod): bool { return (self::catalogo()[$cod][2] ?? 'mensual') !== 'mensual'; }
     public static function esEvento(string $cod): bool { return (self::catalogo()[$cod][2] ?? '') === 'evento'; }
-    private const RE_PERIODO = '/^\d{4}(\d{2}|A\d|S[12])?$/';
+    private const RE_PERIODO = '/^\d{4}(\d{2}|A\d{1,2}|S[12])?$/';
     public static function esPago(string $cod): bool { return (self::catalogo()[$cod][4] ?? '') === 'pago'; }
 
     /**
@@ -644,7 +644,7 @@ final class Obligaciones
 
     public static function etiquetaPeriodo(string $p): string
     {
-        if (preg_match('/^(\d{4})A(\d)$/', $p, $m)) return "Anticipo {$m[2]}° {$m[1]}";
+        if (preg_match('/^(\d{4})A(\d{1,2})$/', $p, $m)) return "Anticipo {$m[2]}° {$m[1]}";
         if (preg_match('/^(\d{4})S([12])$/', $p, $m)) return ($m[2] === '1' ? 'Febrero ' : 'Agosto ') . $m[1];
         return strlen($p) === 4 ? "Año $p" : substr($p, 4, 2) . '/' . substr($p, 0, 4);
     }
@@ -668,6 +668,16 @@ final class Obligaciones
             $cal[$r['codigo']][$r['periodo']][(int)$r['terminacion']] = $r['fecha'];
         }
 
+        // Anticipos que no están en el calendario general (p. ej. los 10 de una sociedad): los define el VEP (su vencimiento o, si no trae, la fecha en que se generó)
+        $vepEv = [];
+        $evs = array_keys(array_filter(self::catalogo(), fn($x) => ($x[2] ?? '') === 'evento' && ($x[4] ?? '') === 'pago'));
+        if ($evs) {
+            try {
+                foreach (Db::all('SELECT cliente_id, codigo, periodo, COALESCE(vencimiento, fecha) AS vencimiento FROM obligacion_pagos WHERE COALESCE(vencimiento, fecha) BETWEEN ? AND ? AND codigo IN (' . implode(',', array_fill(0, count($evs), '?')) . ')', array_merge([$ini, $fin], $evs)) as $x)
+                    $vepEv[$x['cliente_id']][$x['codigo']][$x['periodo']] = $x['vencimiento'];
+            } catch (\Throwable) {}
+        }
+
         $filas = [];
         foreach ($ci as $r) {
             $cod = $r['codigo'];
@@ -682,10 +692,13 @@ final class Obligaciones
                     if ($f >= $ini && $f <= $fin) $filas[] = $r + ['periodo' => substr(str_replace('-', '', $cierre), 0, 6), 'fecha' => $f];
                 }
             } elseif (self::esAnual($cod)) {
+                $ya = [];
                 foreach ($cal[$cod] ?? [] as $per => $ts) {
                     $f = $ts[$term] ?? null;
-                    if ($f && $f >= $ini && $f <= $fin) $filas[] = $r + ['periodo' => (string)$per, 'fecha' => $f];
+                    if ($f && $f >= $ini && $f <= $fin) { $filas[] = $r + ['periodo' => (string)$per, 'fecha' => $f]; $ya[(string)$per] = true; }
                 }
+                foreach ($vepEv[$r['id']][$cod] ?? [] as $per => $f)
+                    if (!isset($ya[(string)$per]) && !isset($cal[$cod][(string)$per][$term])) $filas[] = $r + ['periodo' => (string)$per, 'fecha' => $f];
             } else {
                 $per = self::periodoDeVencimiento($cod, $anio, $mes);
                 $f = $cal[$cod][$per][$term] ?? null;

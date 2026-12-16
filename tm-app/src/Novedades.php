@@ -11,6 +11,11 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.38', '2026-12-16', 'Anticipos de Ganancias por VEP', [
+            'Anticipos de Ganancias: se leen los VEP con el nombre AG-nro-VEP-aaaa.pdf (n° de anticipo y período fiscal, p. ej. AG-3-VEP-2026.pdf) dentro de la carpeta GPF o GPJ del cliente. La CUIT se toma de la carpeta.',
+            'Los anticipos no llevan DDJJ: con el VEP emitido el anticipo queda liquidado y entra en la Tanda 3 con su importe.',
+            'Si el anticipo no está en el calendario general (p. ej. los 10 anticipos de una sociedad), lo crea el mismo VEP, en el mes en que se generó.',
+        ]],
         ['1.37', '2026-12-16', 'CM03 con formato viejo', [
             'Convenio Multilateral: ahora se leen también las CM03 con el formato anterior del aplicativo (código de jurisdicción al principio de la fila, como las de enero a abril de 2026).',
             'Las DDJJ CMM que ya se habían cargado antes de existir el lector de CM03 se vuelven a leer en la próxima sincronización, para que entren al cuadro.',
