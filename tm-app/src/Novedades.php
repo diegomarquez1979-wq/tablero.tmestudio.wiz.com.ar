@@ -11,6 +11,10 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.31', '2026-12-16', 'Honorarios: tilde de fee pagado', [
+            'En la lista de Honorarios, el tilde "Fee pagado" registra el pago del honorario del mes con la fecha del tilde; destildándolo se quita.',
+            'La lista muestra los extras del mes en su propia columna. Los pagos parciales, de otra fecha o medio, se cargan en la cuenta del cliente.',
+        ]],
         ['1.30', '2026-12-16', 'Fee compartido', [
             'Honorarios: un cliente puede quedar incluido en el fee de otro (p. ej. el gerente dentro del fee de la sociedad). No genera honorarios propios y figura como "Incluido en otro fee".',
             'Si el cliente está vinculado a una sociedad o persona, se ofrece "o incluir en el fee de …" con un clic; también se maneja desde la cuenta del cliente.',

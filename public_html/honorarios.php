@@ -48,6 +48,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             H::registrar($cid, $tipo, (string)($_POST['fecha'] ?? date('Y-m-d')), $num($_POST['importe'] ?? 0), (string)($_POST['concepto'] ?? ''),
                 $tipo === 'pago' ? (string)($_POST['medio'] ?? 'transferencia') : null, $u);
             $_SESSION['flash_msg'] = "{$c['razon_social']}: " . mb_strtolower(H::TIPOS[$tipo]) . ' de ' . $fmt($num($_POST['importe'] ?? 0)) . ' registrado.';
+        } elseif ($acc === 'pago_mes') {
+            if (!empty($_POST['pagado'])) { $imp = H::marcarPagoMes($cid, $mes, $u); $_SESSION['flash_msg'] = "{$c['razon_social']}: honorario de " . H::mesTexto($mes) . ' pagado (' . $fmt($imp) . ', ' . date('d/m/Y') . ').'; }
+            else { H::desmarcarPagoMes($cid, $mes); $_SESSION['flash_msg'] = "{$c['razon_social']}: se quitó el pago del honorario de " . H::mesTexto($mes) . '.'; }
         } elseif ($acc === 'incluir') {
             $en = (int)($_POST['incluido_en'] ?? 0);
             $cEn = Db::one('SELECT razon_social FROM clientes WHERE id=?', [$en]);
@@ -82,6 +85,7 @@ layout_top('Honorarios', $user); ?>
   .pago-rapido { display:flex; gap:4px; align-items:center }
   .pago-rapido input { width:105px; padding:5px; text-align:right }
   .hon .fee-in { width:105px }
+  .chk-pago label { display:inline-flex; gap:6px; align-items:center; cursor:pointer } .chk-pago input { width:17px; height:17px }
   .hon td:first-child { min-width:170px }
   .cc td { vertical-align:top } .cc .neg { color:#1a7e44 } .cc tr.auto td { background:#fafbfc }
   .form-mov { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; align-items:end }
@@ -123,7 +127,7 @@ layout_top('Honorarios', $user); ?>
   <?php endforeach ?></p>
 <div class="tabla"><div class="scroll">
 <table class="hon">
-  <thead><tr><th>Cliente</th><th class="num">Honorario del mes</th><th class="num">Extras</th><th class="num">Cobrado</th><th class="num">Saldo</th></tr></thead>
+  <thead><tr><th>Cliente</th><th class="num">Honorario del mes</th><th>Fee pagado</th><th class="num">Extras</th><th class="num">Cobrado</th><th class="num">Saldo</th></tr></thead>
   <tbody>
   <?php foreach ($filas as $f): [$etq, $cls] = H::ESTADOS[$f['estado']]; ?>
     <tr>
@@ -141,17 +145,24 @@ layout_top('Honorarios', $user); ?>
               <input type="hidden" name="accion" value="incluir"><input type="hidden" name="cliente_id" value="<?= (int)$f['id'] ?>"><input type="hidden" name="incluido_en" value="<?= (int)$sg['id'] ?>">
               <button class="link-btn" title="Su honorario está dentro del fee de <?= h($sg['razon_social']) ?>">o incluir en el fee de <?= h($sg['razon_social']) ?></button></form>
           <?php endforeach ?><?php endif ?></td>
+      <td><?php if ($f['honorario'] > 0 && $mes <= date('Y-m')): ?>
+        <form method="post" class="chk-pago"><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="m" value="<?= h($mes) ?>"><input type="hidden" name="volver" value="lista">
+          <input type="hidden" name="accion" value="pago_mes"><input type="hidden" name="cliente_id" value="<?= (int)$f['id'] ?>">
+          <label title="<?= $f['pago_mes'] ? 'Destildá para quitar el pago' : 'Tildá para registrar el pago del honorario con la fecha de hoy' ?>"><input type="checkbox" name="pagado" value="1"<?= $f['pago_mes'] ? ' checked' : '' ?>
+            onchange="if(!this.checked && !confirm('¿Quitar el pago del honorario de <?= h(addslashes($f['razon_social'])) ?>?')){this.checked=true;return} this.form.submit()">
+          <?php if ($f['pago_mes']): ?><span class="cuit"><?= h(date('d/m/Y', strtotime($f['pago_mes']['fecha']))) ?></span><?php endif ?></label></form>
+      <?php endif ?></td>
       <td class="num"><?= $f['extra'] > 0 ? $fmt($f['extra']) : '—' ?><?php if (!empty($f['extras_det'])): ?><div class="cuit" style="white-space:normal"><?= h(implode(', ', $f['extras_det'])) ?></div><?php endif ?></td>
       <td class="num"><?= $f['pagado'] > 0 ? $fmt($f['pagado']) : '—' ?><?php if ($f['ultimo_pago']): ?><div class="cuit">último: <?= h(date('d/m/Y', strtotime($f['ultimo_pago']['fecha']))) ?></div><?php endif ?></td>
       <td class="num"><?php if ($f['estado'] === 'incluido'): ?><span class="tag <?= $cls ?>">Incluido</span><?php elseif ($f['estado'] === 'sin_fee'): ?><span class="tag <?= $cls ?>"><?= $etq ?></span><?php else: ?><b style="color:<?= $f['saldo'] > 0.5 ? 'var(--red)' : ($f['saldo'] < -0.5 ? '#1a7e44' : 'inherit') ?>"><?= $f['saldo'] < -0.5 ? '−' . $fmt(-$f['saldo']) : $fmt(max(0, $f['saldo'])) ?></b>
         <div style="margin-top:3px"><span class="tag <?= $cls ?>"><?= $etq ?></span><?php if ($f['meses'] >= 1.5): ?> <span class="cuit"><?= number_format($f['meses'], 1, ',', '') ?> meses</span><?php endif ?></div><?php endif ?></td>
     </tr>
   <?php endforeach ?>
-  <?php if (!$filas): ?><tr><td colspan="5" style="text-align:center;color:var(--mut);padding:24px">No hay clientes para mostrar.</td></tr><?php endif ?>
+  <?php if (!$filas): ?><tr><td colspan="6" style="text-align:center;color:var(--mut);padding:24px">No hay clientes para mostrar.</td></tr><?php endif ?>
   </tbody>
 </table>
 </div></div>
-<p class="nota">El honorario de cada mes se genera solo con el fee vigente. El saldo es la deuda acumulada al cierre del mes: lo positivo es lo que el cliente debe; con el signo «−», saldo a favor. Para registrar pagos, extras o bonificaciones, entrá al cliente.</p>
+<p class="nota">El honorario de cada mes se genera solo con el fee vigente. El saldo es la deuda acumulada al cierre del mes: lo positivo es lo que el cliente debe; con el signo «−», saldo a favor. El tilde «Fee pagado» registra el pago del honorario del mes con la fecha del tilde. Para pagos parciales, de otra fecha o medio, extras o bonificaciones, entrá al cliente.</p>
 
 <?php else:
   // ================= Cuenta corriente de un cliente =================

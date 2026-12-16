@@ -151,11 +151,32 @@ final class Honorarios
             [$cid, $fecha, $mes ?: substr($fecha, 0, 7), $tipo, mb_substr($concepto, 0, 200), round($importe, 2), $tipo === 'pago' ? $medio : null, $usuario]);
     }
 
+    /** Tilde "fee pagado": registra el pago del honorario del mes con la fecha del tilde. */
+    public static function marcarPagoMes(int $cid, string $mes, string $usuario): float
+    {
+        self::asegurarTablas();
+        self::generar($cid);
+        $imp = (float)(Db::one("SELECT COALESCE(SUM(importe),0) s FROM hon_movimientos WHERE cliente_id=? AND mes=? AND tipo='honorario'", [$cid, $mes])['s']);
+        if ($imp <= 0) $imp = (float)(self::fee($cid, $mes) ?? 0);
+        if ($imp <= 0) throw new \RuntimeException('El cliente no tiene honorario en ' . self::mesTexto($mes) . '.');
+        Db::exec("INSERT INTO hon_movimientos (cliente_id, fecha, mes, tipo, concepto, importe, medio, clave, usuario) VALUES (?,?,?,'pago',?,?,'transferencia',?,?)
+                  ON DUPLICATE KEY UPDATE fecha=VALUES(fecha), importe=VALUES(importe), usuario=VALUES(usuario)",
+            [$cid, date('Y-m-d'), $mes, 'Pago honorarios ' . self::mesTexto($mes), $imp, 'pago:' . $cid . ':' . $mes, $usuario]);
+        return $imp;
+    }
+
+    public static function desmarcarPagoMes(int $cid, string $mes): void
+    {
+        self::asegurarTablas();
+        Db::exec('DELETE FROM hon_movimientos WHERE clave=?', ['pago:' . $cid . ':' . $mes]);
+    }
+
     public static function borrar(int $cid, int $movId): void
     {
         self::asegurarTablas();
         $m = Db::one('SELECT clave, mes FROM hon_movimientos WHERE id=? AND cliente_id=?', [$movId, $cid]);
         if (!$m) return;
+        if ($m['clave'] && str_starts_with($m['clave'], 'pago:')) { Db::exec('DELETE FROM hon_movimientos WHERE id=?', [$movId]); return; }
         if ($m['clave']) {
             // Un honorario automático borrado no se vuelve a generar: queda en 0 como "bonificado"
             Db::exec("UPDATE hon_movimientos SET importe=0, concepto=CONCAT(concepto, ' (bonificado)') WHERE id=?", [$movId]);
@@ -224,13 +245,14 @@ final class Honorarios
             elseif ($saldo <= $hon + $extra + 0.5) $estado = 'debe_mes';
             else $estado = 'atrasado';
             $out[] = $c + ['fee' => $fee, 'honorario' => $hon, 'extra' => $extra, 'pagado' => $pag, 'saldo' => $saldo, 'meses' => $meses,
-                'estado' => $estado, 'ultimo_pago' => $ult, 'incluido_en' => $en[$cid] ?? null, 'incluye' => $inc[$cid] ?? [], 'extras_det' => array_column($extras, 'concepto')];
+                'estado' => $estado, 'ultimo_pago' => $ult, 'incluido_en' => $en[$cid] ?? null, 'incluye' => $inc[$cid] ?? [], 'extras_det' => array_column($extras, 'concepto'),
+                'pago_mes' => Db::one('SELECT fecha, importe FROM hon_movimientos WHERE clave=?', ['pago:' . $cid . ':' . $mes])];
         }
         return $out;
     }
 
     public const ESTADOS = [
-        'al_dia' => ['Al día', 't-ok'], 'a_favor' => ['Saldo a favor', 't-ok'], 'debe_mes' => ['Debe el mes', 't-amb'],
+        'al_dia' => ['Al día', 't-ok'], 'a_favor' => ['Saldo a favor', 't-ok'], 'debe_mes' => ['Debe 1 mes', 't-amb'],
         'atrasado' => ['Atrasado', 't-red'], 'sin_fee' => ['Sin fee', 't-mut'], 'incluido' => ['Incluido en otro fee', 't-blue'],
     ];
 
