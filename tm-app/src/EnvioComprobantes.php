@@ -91,7 +91,7 @@ final class EnvioComprobantes
         $saludo = 'Hola,';
         if ($lineas && preg_match('/^(hola|buen[oa]s?|estimad)/iu', $lineas[0]) && mb_strlen($lineas[0]) < 60) $saludo = array_shift($lineas);
         if ($lineas && preg_match('/^(saludos|abrazo|cordialmente|atte)/iu', (string)end($lineas))) array_pop($lineas);
-        $titulo = $tanda ? Tandas::TANDAS[$tanda]['nombre'] : ($total > 0 ? 'Tus VEP para pagar' : 'Tus declaraciones juradas');
+        $titulo = $tanda ? 'Tanda ' . $tanda . ($total > 0 ? ' · VEP para pagar' : ' · DDJJ') : ($total > 0 ? 'Tus VEP para pagar' : 'Tus declaraciones juradas');
         Correo::html(implode(', ', $mails), trim($asunto) ?: 'DDJJ y VEP - ' . $c['razon_social'], [
             'titulo' => $titulo,
             'preencabezado' => $total > 0 ? 'Total a pagar: ' . $fmt($total) . '.' : 'Te adjuntamos los comprobantes.',
@@ -114,11 +114,10 @@ final class EnvioComprobantes
         $perLiq = Tandas::periodoLiquidado($mes);
         $mesLiq = $meses[(int)substr($perLiq, 4, 2)] . ' ' . substr($perLiq, 0, 4);
         $fmt = '$ ' . number_format($total, 2, ',', '.');
-        $que = [1 => 'los recibos de haberes y los VEP de autónomos y monotributo', 2 => 'las DDJJ y VEP de seguridad social (F.931) y de agentes de retención y percepción',
-                3 => 'las DDJJ y VEP de IVA e Ingresos Brutos'][$t] ?? 'los comprobantes';
-        $asunto = Tandas::TANDAS[$t]['corto'] . ' · ' . $mesLiq . ($total > 0 ? ' · VEP a pagar ' . $fmt : '') . ' - ' . $razon;
-        $msj = "Hola,\n\nTe adjuntamos $que correspondientes a $mesLiq."
-            . ($total > 0 ? " Abajo tenés el detalle de lo que hay que pagar y sus vencimientos." : '')
+        // Texto genérico para todas las tandas; la tanda va sólo con su número
+        $asunto = 'Tanda ' . $t . ' · ' . $mesLiq . ($total > 0 ? ' · VEP a pagar ' . $fmt : '') . ' - ' . $razon;
+        $msj = "Hola,\n\nTe adjuntamos las DDJJ y VEP correspondientes a $mesLiq."
+            . ($total > 0 ? " Abajo tenés el detalle de lo que hay que pagar y sus vencimientos." : " Abajo tenés el detalle.")
             . "\n\nCualquier consulta, estamos a disposición.\n\nSaludos,\nTablado Marquez · Estudio Contable";
         return [$asunto, $msj];
     }
