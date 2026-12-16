@@ -14,7 +14,7 @@ final class Drive
     private const API = 'https://www.googleapis.com/drive/v3';
     private static ?string $token = null;
     /** Versión del lector: al subirla, los archivos que antes quedaron ignorados o con error se vuelven a intentar. */
-    private const LECTOR = 3;   // 3: constancia de pago electrónico de ARBA (se releen los VEP de IIBB ya leídos)
+    private const LECTOR = 4;   // 4: recibos de haberes (CUIL.pdf) y mon-CUIT-MMAA.pdf; 3: pago electrónico ARBA
 
     public static function asegurarTablas(): void
     {
@@ -234,9 +234,9 @@ final class Drive
                     if (!$cods) { $diag[] = "«{$sub['name']}»: no es una subcarpeta conocida (IVA, AUT, MON, GPF, GPJ, ARBA IIBB, ARBA Percepciones, PARCA…)"; continue; }
                     if (!array_intersect($cods, $tiene)) { $diag[] = "«{$sub['name']}»: el cliente no tiene cargado " . implode(' ni ', array_map([Obligaciones::class, 'corto'], $cods)); continue; }
                     $lista = self::listar($sub['id'], $pref . ' / ' . $sub['name'], 2, $desde);
-                    $validos = count(array_filter($lista, fn($f) => Liquidaciones::nombre($f['name']) || preg_match('/aviso|deuda/i', $f['name'])));
+                    $validos = count(array_filter($lista, fn($f) => Liquidaciones::nombre($f['name']) || preg_match('/aviso|deuda/i', $f['name']) || Liquidaciones::esRecibo($f['name'], $f['carpeta'])));
                     $diag[] = "«{$sub['name']}»: " . count($lista) . ' archivo(s), ' . $validos . ' con el formato IMPUESTO-CUIT-DDJJ|VEP-MMAA.pdf'
-                        . (count($lista) > $validos ? ' (los demás se ignoran: p. ej. «' . current(array_filter(array_column($lista, 'name'), fn($n) => !Liquidaciones::nombre($n) && !preg_match('/aviso|deuda/i', $n))) . '»)' : '');
+                        . (count($lista) > $validos ? ' (los demás se ignoran: p. ej. «' . current(array_filter(array_column($lista, 'name'), fn($n) => !Liquidaciones::nombre($n) && !preg_match('/aviso|deuda/i', $n) && !preg_match('/^\d{11}\.pdf$/i', $n))) . '»)' : '');
                     foreach ($lista as $f) $archivos[] = $f + ['raiz' => 'comprobantes'];
                 }
             } catch (\Throwable $e) {
@@ -270,7 +270,14 @@ final class Drive
             $tmp = null;
             try {
                 $ext = strtolower(pathinfo($f['name'], PATHINFO_EXTENSION));
-                if (($f['raiz'] ?? '') === 'comprobantes' && !Liquidaciones::nombre($f['name']) && empty($f['planes']) && !preg_match('/aviso|deuda|consultaveps|facilidad/i', $f['name'])) {
+                if (($f['raiz'] ?? '') === 'comprobantes' && Liquidaciones::esRecibo($f['name'], $f['carpeta'])) {
+                    // Recibo de haberes (CUIL.pdf en Sueldos): se registra sin descargarlo, para mandarlo en la tanda 1
+                    $cuitCli = Ingesta::cuitDeCarpeta($f['carpeta']);
+                    $clienteId = $cuitCli ? (int)(Db::one('SELECT id FROM clientes WHERE cuit=?', [$cuitCli])['id'] ?? 0) ?: null : null;
+                    $perR = Liquidaciones::periodoDeCarpeta($f['carpeta']);
+                    if (!$clienteId || !$perR) { $estado = 'ignorado'; $detalle = 'Recibo de haberes: no se reconoce el cliente o el mes de la carpeta (… / Sueldos / AAAA / MM-Mes).'; }
+                    else $detalle = 'Recibo de haberes · CUIL ' . substr($f['name'], 0, 11) . ' · ' . Obligaciones::etiquetaPeriodo($perR);
+                } elseif (($f['raiz'] ?? '') === 'comprobantes' && !Liquidaciones::nombre($f['name']) && empty($f['planes']) && !preg_match('/aviso|deuda|consultaveps|facilidad/i', $f['name'])) {
                     $estado = 'ignorado';
                     $detalle = 'Carpeta de comprobantes: el nombre no tiene el formato IMPUESTO-CUIT-DDJJ|VEP-MMAA.pdf.';
                 } elseif (!in_array($ext, ['csv', 'zip', 'pdf', 'xlsx', 'xls', 'do'], true)) {

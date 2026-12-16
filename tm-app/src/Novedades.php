@@ -11,6 +11,13 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.22', '2026-12-15', 'Liquidación del mes por tandas', [
+            'Ficha del cliente → "Liquidación del mes": paso a paso con 4 tandas. 1 Personales y sueldos (días 1 al 3), 2 Seguridad social y agentes (3 al 8), 3 IVA e IIBB (8 al 20) y 4 Cierre.',
+            'Cada tanda muestra sus impuestos (liquidado, DDJJ, acuse, VEP e importe), el total a pagar y el botón "Enviar tanda", que abre el envío con todo tildado y el asunto armado.',
+            'Nueva página "Envíos del mes" (botón en el Panel de control): todos los clientes por tanda, con alertas cuando se acerca el plazo y envío de una tanda a varios clientes a la vez.',
+            'Se leen los recibos de haberes (CUIL.pdf en Sueldos / año / mes) y el VEP de monotributo mon-CUIT-MMAA.pdf; van en la tanda 1. Lo que va por débito automático no pide envío.',
+            'El admin puede cambiar qué impuesto va en cada tanda.',
+        ]],
         ['1.21', '2026-12-15', 'VEP de IIBB por pago electrónico', [
             'Se lee la constancia de "Pago Electrónico" de ARBA (Link / Pago Mis Cuentas): período, monto a pagar, vencimiento y código de pago.',
             'Los VEP guardan su vencimiento aparte de la fecha de emisión (ARBA y ARCA); "Enviar DDJJ y VEP" muestra el vencimiento real.',

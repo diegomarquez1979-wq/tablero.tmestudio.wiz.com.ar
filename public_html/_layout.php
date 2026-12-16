@@ -269,7 +269,7 @@ function layout_top(string $titulo, ?array $user = null): void
       <?php endif ?>
       <?php if ($rol !== 'cliente'): ?>
         <?php if ($rol !== 'lectura'): ?><a href="importar.php"><?= icono('importar', 16) ?>Importar archivos</a><?php endif ?>
-        <a href="cierre.php"><?= icono('mail', 16) ?>Cierre del mes y envío de resúmenes</a>
+        <a href="envios.php"><?= icono('mail', 16) ?>Envíos del mes (tandas y cierre)</a>
         <a href="drive.php"><?= icono('importar', 16) ?>Archivos desde Drive</a>
         <a href="topes.php"><?= icono('ajustes', 16) ?>Topes de monotributo</a>
         <?php if ($rol === 'admin'): ?>

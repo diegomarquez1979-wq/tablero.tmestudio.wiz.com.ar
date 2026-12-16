@@ -82,8 +82,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $puede) {
         } catch (Throwable $e) { $_SESSION['flash_err'] = $e->getMessage(); }
         $volver = ($_POST['volver'] ?? '') === 'tablero'
             ? 'index.php?' . http_build_query(array_filter(['m' => $_POST['m'] ?? null, 'f' => $_POST['f'] ?? null, 'd' => $_POST['d'] ?? null])) . '#detalle'
-            : 'cliente.php?id=' . $id . '#impuestos';
+            : (($_POST['volver'] ?? '') === 'mes' ? 'cliente.php?id=' . $id . '&mes=' . urlencode((string)($_POST['mes'] ?? '')) . '#mes' : 'cliente.php?id=' . $id . '#impuestos');
         header('Location: ' . $volver); exit;
+    }
+    if (($acc === 'tanda_marcar' || $acc === 'tanda_desmarcar') && $puede) {
+        // Tanda enviada por otro medio (WhatsApp, en mano) o marcada por error
+        $mesT = preg_match('/^\d{4}-\d{2}$/', (string)($_POST['mes'] ?? '')) ? (string)$_POST['mes'] : date('Y-m');
+        $tN = max(1, min(3, (int)($_POST['tanda'] ?? 1)));
+        if ($acc === 'tanda_marcar') { TM\Tandas::registrar($id, $mesT, $tN, (string)$user['nombre'], [], 0, 0.0, 'Marcada a mano como enviada'); $_SESSION['flash_msg'] = "Tanda $tN marcada como enviada."; }
+        else { TM\Tandas::asegurarTablas(); Db::exec('DELETE FROM tanda_envios WHERE cliente_id=? AND mes=? AND tanda=?', [$id, $mesT, $tN]); $_SESSION['flash_msg'] = "Tanda $tN vuelve a quedar sin enviar."; }
+        header('Location: cliente.php?id=' . $id . '&mes=' . $mesT . '#mes'); exit;
     }
     if ($acc === 'desvincular' || $acc === 'acceso_vinculo') {
         $v = Db::one('SELECT * FROM cliente_vinculos WHERE id=? AND (sociedad_id=? OR persona_id=?)', [(int)($_POST['vinculo_id'] ?? 0), $id, $id]);
@@ -262,8 +270,111 @@ Tablado Marquez · Estudio Contable</textarea></label>
 
 
 <nav class="secciones" aria-label="Secciones">
-  <?php if (modulo_dfe()): ?><a href="#dfe">Domicilio electrónico</a><?php endif ?><a href="#impuestos">Impuestos y vencimientos</a><a href="#facturacion">Facturación</a><a href="#sct">Cuentas tributarias</a><?php if (TM\Planes::delCliente($id)): ?><a href="#planes">Planes</a><?php endif ?><?php if (!$monoR && !sin_ddjj_iva($c)): ?><a href="#iva">IVA</a><?php endif ?><?php if (isset(TM\Obligaciones::delCliente($id)['IIBB_ARBA']) || TM\Arba::ddjj($id, 1)): ?><a href="#iibb">IIBB ARBA</a><?php endif ?><a href="#pagos">Pagos</a><?php if (!$esCli && $puede): ?><a href="#configuracion">Configuración</a><?php endif ?>
+  <?php if (!$esCli): ?><a href="#mes">Liquidación del mes</a><?php endif ?><?php if (modulo_dfe()): ?><a href="#dfe">Domicilio electrónico</a><?php endif ?><a href="#impuestos">Impuestos y vencimientos</a><a href="#facturacion">Facturación</a><a href="#sct">Cuentas tributarias</a><?php if (TM\Planes::delCliente($id)): ?><a href="#planes">Planes</a><?php endif ?><?php if (!$monoR && !sin_ddjj_iva($c)): ?><a href="#iva">IVA</a><?php endif ?><?php if (isset(TM\Obligaciones::delCliente($id)['IIBB_ARBA']) || TM\Arba::ddjj($id, 1)): ?><a href="#iibb">IIBB ARBA</a><?php endif ?><a href="#pagos">Pagos</a><?php if (!$esCli && $puede): ?><a href="#configuracion">Configuración</a><?php endif ?>
 </nav>
+<?php
+// ---------- Liquidación del mes: asistente por tandas ----------
+if (!$esCli):
+  $mesW = preg_match('/^\d{4}-\d{2}$/', (string)($_GET['mes'] ?? '')) ? (string)$_GET['mes'] : date('Y-m');
+  $dW = new DateTimeImmutable($mesW . '-01');
+  $tandasW = TM\Tandas::delCliente($id, $mesW);
+  $MES_L = ['', 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  $perW = TM\Tandas::periodoLiquidado($mesW);
+  $hayAlgo = array_filter($tandasW, fn($t) => $t['estado'] !== 'nada');
+  $fmt = fn($v) => $v === null ? '—' : '$ ' . number_format((float)$v, 2, ',', '.');
+?>
+<style>
+  .pasos-mes { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:12px; margin:6px 0 18px }
+  @media (max-width:1100px) { .pasos-mes { grid-template-columns:repeat(2, minmax(0,1fr)) } }
+  @media (max-width:640px) { .pasos-mes { grid-template-columns:1fr } }
+  .paso { background:#fff; border:1px solid var(--line); border-radius:var(--r); padding:14px; display:flex; flex-direction:column; border-top:4px solid #cfd8e3 }
+  .paso.p-lista { border-top-color:#2a65a3 } .paso.p-enviada { border-top-color:#1a7e44; background:#fbfdfb } .paso.p-falta, .paso.p-sin_docs { border-top-color:#d4a017 }
+  .paso.p-nada { opacity:.65 } .paso.alerta { border-top-color:#c0392b; box-shadow:0 0 0 1px #f1c4bf inset }
+  .paso-cab { display:flex; gap:10px; align-items:flex-start }
+  .paso-cab .num { flex:none; width:26px; height:26px; border-radius:50%; background:#eef2f6; color:#344054; display:inline-flex; align-items:center; justify-content:center; font-weight:700; font-size:13px }
+  .paso.p-enviada .num { background:#1a7e44; color:#fff } .paso.p-lista .num { background:#2a65a3; color:#fff }
+  .paso .items { list-style:none; margin:0; padding:0; font-size:13.5px; flex:1 }
+  .paso .items li { padding:6px 0; border-top:1px solid #f0f2f5 }
+  .paso .ok-i { color:#1a7e44; display:inline-flex; vertical-align:-1px } .paso .no-i { color:#98a2b3; display:inline-block; width:12px; text-align:center }
+  .paso .docs-i { margin:3px 0 0 18px; display:flex; gap:8px; flex-wrap:wrap; align-items:center; font-size:12.5px }
+  .paso-pie { margin-top:10px; padding-top:10px; border-top:1px solid var(--line); display:flex; gap:8px; align-items:center; flex-wrap:wrap }
+  .paso-pie .tot { width:100%; font-weight:700 } .paso-pie .tot.cero { color:var(--ok) }
+  .paso-pie .btn { height:34px; font-size:13.5px }
+  .alerta-txt { color:#b42318; font-size:12.5px; margin-top:6px; font-weight:600 }
+  .link-btn { background:none; border:0; padding:0; color:var(--acc); font-size:12.5px; cursor:pointer; text-decoration:underline; height:auto; min-height:0 }
+</style>
+<h2 id="mes">Liquidación del mes
+  <span style="font-size:13px;font-weight:400;margin-left:8px">
+    <a href="?id=<?= $id ?>&amp;mes=<?= $dW->modify('-1 month')->format('Y-m') ?>#mes">‹</a>
+    <b style="margin:0 6px"><?= h(ucfirst($MES_L[(int)$dW->format('n')]) . ' ' . $dW->format('Y')) ?></b>
+    <a href="?id=<?= $id ?>&amp;mes=<?= $dW->modify('+1 month')->format('Y-m') ?>#mes">›</a>
+    <span style="color:var(--mut);margin-left:6px">· liquidación de <?= h($MES_L[(int)substr($perW, 4, 2)] . ' ' . substr($perW, 0, 4)) ?></span>
+  </span></h2>
+<?php if (!$hayAlgo): ?>
+  <p style="color:var(--mut)">No hay vencimientos este mes para este cliente.</p>
+<?php else: ?>
+<div class="pasos-mes">
+<?php foreach ($tandasW as $tN => $tw): $def = TM\Tandas::TANDAS[$tN]; [$etqE, $clsE] = TM\Tandas::ETQ_ESTADO[$tw['estado']]; ?>
+  <div class="paso p-<?= h($tw['estado']) ?><?= $tw['alerta'] ? ' alerta' : '' ?>">
+    <div class="paso-cab">
+      <span class="num"><?= $tw['estado'] === 'enviada' ? icono('ok', 14) : $tN ?></span>
+      <div><b><?= h($def['nombre']) ?></b><div class="cuit"><?= h(TM\Tandas::rango($mesW, $tN)) ?><?= $tN === 4 ? ' · ' . h(date('d/m', strtotime($tw['limite']))) : '' ?></div></div>
+    </div>
+    <div style="margin:8px 0">
+      <span class="tag <?= $clsE ?>"><?= h($etqE) ?></span>
+      <?php if ($tw['enviado'] && !empty($tw['enviado']['enviado'])): ?><span class="cuit" style="margin-left:4px"><?= h(date('d/m H:i', strtotime($tw['enviado']['enviado']))) ?></span><?php endif ?>
+      <?php if ($tw['alerta']): ?><div class="alerta-txt">⚠ <?= $tw['limite'] < date('Y-m-d') ? 'Venció el plazo' : 'Se vence el plazo' ?> (<?= h(date('d/m', strtotime($tw['limite']))) ?>) y no se envió</div><?php endif ?>
+    </div>
+    <?php if ($tN < 4): ?>
+    <ul class="items">
+      <?php if ($tw['recibos']): ?><li><span class="ok-i"><?= icono('ok', 12) ?></span> Recibos de haberes <span class="cuit">(<?= count($tw['recibos']) ?>)</span></li>
+      <?php elseif ($tN === 1 && isset(TM\Obligaciones::delCliente($id)['F931'])): ?><li><span class="no-i">○</span> Recibos de haberes <span class="cuit">sin recibos en Sueldos</span></li><?php endif ?>
+      <?php foreach ($tw['items'] as $it): ?>
+        <li>
+          <span class="<?= $it['liquidado'] ? 'ok-i' : 'no-i' ?>"><?= $it['liquidado'] ? icono('ok', 12) : '○' ?></span>
+          <?= h(TM\Obligaciones::corto($it['codigo'])) ?> <span class="cuit"><?= h(TM\Obligaciones::etiquetaPeriodo($it['periodo'])) ?><?= $it['vence'] ? ' · vence ' . h(date('d/m', strtotime($it['vence']))) : '' ?></span>
+          <div class="docs-i">
+            <?php foreach (['DDJJ', 'ACUSE', 'VEP'] as $tp): if (!empty($it['docs'][$tp])): ?><a href="comprobante.php?f=<?= h(rawurlencode($it['docs'][$tp]['id'])) ?>" target="_blank" rel="noopener"><?= $tp === 'ACUSE' ? 'Acuse' : $tp ?></a><?php endif; endforeach ?>
+            <?php if ($it['pagar'] > 0): ?><b><?= $fmt($it['pagar']) ?></b><?php elseif ($it['debito']): ?><span class="cuit">débito automático</span><?php elseif ($it['liquidado'] && !isset($it['docs']['VEP'])): ?><span class="cuit">nada a pagar</span><?php endif ?>
+            <?php if (!$it['liquidado'] && $puede): ?>
+              <form method="post" style="display:inline"><input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><input type="hidden" name="accion" value="marcar"><input type="hidden" name="volver" value="mes"><input type="hidden" name="mes" value="<?= h($mesW) ?>">
+                <input type="hidden" name="codigo" value="<?= h($it['codigo']) ?>"><input type="hidden" name="periodo" value="<?= h($it['periodo']) ?>">
+                <button type="submit" class="link-btn" title="Marcar como <?= TM\Obligaciones::esPago($it['codigo']) ? 'pagado' : 'presentado' ?> hoy">marcar</button></form>
+            <?php endif ?>
+          </div>
+        </li>
+      <?php endforeach ?>
+      <?php if (!$tw['items'] && !$tw['recibos']): ?><li class="cuit">Nada en esta tanda</li><?php elseif ($tw['estado'] === 'nada'): ?><li class="cuit">Todo por débito automático: no hay nada que enviar</li><?php endif ?>
+    </ul>
+    <?php if ($tw['estado'] !== 'nada'): ?>
+      <div class="paso-pie">
+        <?php if ($tw['total'] > 0): ?><div class="tot">A pagar <?= $fmt($tw['total']) ?></div><?php else: ?><div class="tot cero">Nada a pagar</div><?php endif ?>
+        <?php if ($puede): ?>
+          <?php if ($tw['estado'] !== 'enviada'): ?>
+            <a class="btn<?= $tw['estado'] === 'lista' ? '' : ' btn-sec' ?>" href="enviar-comprobantes.php?id=<?= $id ?>&amp;mes=<?= h($mesW) ?>&amp;tanda=<?= $tN ?>"><?= icono('mail', 15) ?>Enviar tanda <?= $tN ?></a>
+            <form method="post" style="display:inline"><input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><input type="hidden" name="accion" value="tanda_marcar"><input type="hidden" name="mes" value="<?= h($mesW) ?>"><input type="hidden" name="tanda" value="<?= $tN ?>">
+              <button type="submit" class="link-btn" title="Si la mandaste por otro medio (WhatsApp, en mano)">marcar como enviada</button></form>
+          <?php else: ?>
+            <a class="btn btn-sec" href="enviar-comprobantes.php?id=<?= $id ?>&amp;mes=<?= h($mesW) ?>&amp;tanda=<?= $tN ?>">Reenviar</a>
+            <form method="post" style="display:inline" onsubmit="return confirm('¿Dejar la tanda <?= $tN ?> como no enviada?')"><input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><input type="hidden" name="accion" value="tanda_desmarcar"><input type="hidden" name="mes" value="<?= h($mesW) ?>"><input type="hidden" name="tanda" value="<?= $tN ?>">
+              <button type="submit" class="link-btn">desmarcar</button></form>
+          <?php endif ?>
+        <?php endif ?>
+      </div>
+    <?php endif ?>
+    <?php else: ?>
+      <p class="cuit" style="margin:4px 0 10px">Resumen impositivo de cierre: lo liquidado en el mes, deudas, saldos a favor y planes.</p>
+      <div class="paso-pie">
+        <a class="btn btn-sec" href="reporte.php?id=<?= $id ?>&amp;p=<?= h($perW) ?>&amp;ver=1" target="_blank" rel="noopener">Ver PDF</a>
+        <a class="btn<?= $tw['estado'] === 'enviada' ? ' btn-sec' : '' ?>" href="cierre.php?m=<?= h($mesW) ?>"><?= icono('mail', 15) ?>Cierre del mes</a>
+      </div>
+    <?php endif ?>
+  </div>
+<?php endforeach ?>
+</div>
+<?php endif ?>
+<?php endif ?>
+
 <?php
 // ---------- Impuestos y vencimientos ----------
 $impCli = TM\Obligaciones::delCliente($id);

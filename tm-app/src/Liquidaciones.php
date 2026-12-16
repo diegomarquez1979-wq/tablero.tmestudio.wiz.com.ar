@@ -114,12 +114,43 @@ final class Liquidaciones
      */
     public static function nombre(string $archivo): ?array
     {
-        if (!preg_match('/^(?:f\.?(?=\d))?([A-Za-z0-9]{2,8})[-_ ](\d{11})[-_ ](DDJJ|VEP|PAGO|ACUSE|DEUDA|AVISO)(?:[ _][A-Za-zÀ-ÿ]+)*[-_ ](\d{4}|\d{6})(?:\D.*)?\.pdf$/i', trim($archivo), $m)) return null;
+        if (!preg_match('/^(?:f\.?(?=\d))?([A-Za-z0-9]{2,8})[-_ ](\d{11})[-_ ](?:(DDJJ|VEP|PAGO|ACUSE|DEUDA|AVISO)(?:[ _][A-Za-zÀ-ÿ]+)*[-_ ])?(\d{4}|\d{6})(?:\D.*)?\.pdf$/i', trim($archivo), $m)) return null;
+        // Sin tipo en el nombre (mon-CUIT-MMAA.pdf): en monotributo y autónomos es el VEP
+        if ($m[3] === '') { if (!in_array(strtolower($m[1]), ['mon', 'aut'], true)) return null; $m[3] = 'VEP'; }
         $p = $m[4];
         if (strlen($p) === 4) $per = (int)substr($p, 0, 2) >= 1 && (int)substr($p, 0, 2) <= 12 && !str_starts_with($p, '20') ? '20' . substr($p, 2, 2) . substr($p, 0, 2) : $p;  // MMAA o AAAA
         else $per = str_starts_with($p, '20') ? $p : substr($p, 2, 4) . substr($p, 0, 2);                                                          // AAAAMM o MMAAAA
         $tipo = strtoupper($m[3]);
         return ['form' => strtolower($m[1]), 'cuit' => $m[2], 'tipo' => $tipo === 'ACUSE' ? 'DDJJ' : ($tipo === 'PAGO' ? 'VEP' : $tipo), 'periodo' => $per];
+    }
+
+    /** Recibo de haberes: CUIL.pdf dentro de la carpeta de Sueldos. */
+    public static function esRecibo(string $archivo, string $carpeta): bool
+    {
+        return (bool)preg_match('/^\d{11}\.pdf$/i', trim($archivo)) && (bool)preg_match('#/\s*sueldos?\b#i', '/' . $carpeta);
+    }
+
+    /** Período (AAAAMM) de una carpeta "… / Sueldos / 2026 / 11-Nov". */
+    public static function periodoDeCarpeta(string $carpeta): ?string
+    {
+        $anio = null; $mes = null;
+        foreach (array_map('trim', explode('/', $carpeta)) as $seg) {
+            if (preg_match('/^(20\d{2})$/', $seg, $m)) $anio = $m[1];
+            elseif ($anio && preg_match('/^(\d{1,2})\b/', $seg, $m) && (int)$m[1] >= 1 && (int)$m[1] <= 12) $mes = str_pad($m[1], 2, '0', STR_PAD_LEFT);
+        }
+        return $anio && $mes ? $anio . $mes : null;
+    }
+
+    /** Recibos de haberes leídos de Drive para un período: [['id','nombre','cuil'], …] */
+    public static function recibos(int $clienteId, string $periodo): array
+    {
+        if (!Db::one("SHOW TABLES LIKE 'drive_archivos'")) return [];
+        $out = [];
+        foreach (Db::all("SELECT file_id, nombre, carpeta FROM drive_archivos WHERE cliente_id=? AND estado='ok' AND nombre REGEXP '^[0-9]{11}\\\\.pdf$' ORDER BY nombre", [$clienteId]) as $f) {
+            if (self::esRecibo($f['nombre'], $f['carpeta']) && self::periodoDeCarpeta($f['carpeta']) === $periodo)
+                $out[] = ['id' => $f['file_id'], 'nombre' => $f['nombre'], 'cuil' => substr($f['nombre'], 0, 11)];
+        }
+        return $out;
     }
 
     /** Subcarpeta de planes de facilidades de ARCA ("PARCA", "Planes", "Mis Facilidades"...): se revisa siempre. */

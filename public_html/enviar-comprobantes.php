@@ -21,86 +21,45 @@ $c = Db::one('SELECT * FROM clientes WHERE id=?', [$id]);
 if (!$c) { header('Location: clientes.php'); exit; }
 
 $fmt = fn($v) => '$ ' . number_format((float)$v, 2, ',', '.');
-$TIPOS = ['DDJJ' => 'DDJJ', 'ACUSE' => 'Acuse', 'VEP' => 'VEP'];
-
-// Lo que hay en las carpetas, con el importe a pagar de cada VEP
-$arch = TM\Liquidaciones::archivos($id);
-$veps = [];
-foreach (Db::all('SELECT codigo, periodo, fecha, vencimiento, importe, nro_vep FROM obligacion_pagos WHERE cliente_id=?', [$id]) as $v) $veps[$v['codigo'] . '|' . $v['periodo']] = $v;
-$filas = [];
-foreach ($arch as $cod => $pers) foreach ($pers as $per => $docs) {
-    $v = $veps[$cod . '|' . $per] ?? null;
-    $filas[] = ['codigo' => $cod, 'periodo' => (string)$per, 'docs' => $docs, 'vep' => $v,
-        'pagar' => isset($docs['VEP']) && $v && (float)$v['importe'] > 0 ? (float)$v['importe'] : 0.0];
-}
-usort($filas, fn($a, $b) => [per_orden($b['periodo']), O::nombre($a['codigo'])] <=> [per_orden($a['periodo']), O::nombre($b['codigo'])]);
-function per_orden(string $p): string { return strlen($p) === 4 ? $p . '13' : $p; }   // las anuales van después de diciembre
+$TIPOS = TM\EnvioComprobantes::TIPOS;
+$filas = TM\EnvioComprobantes::filas($id);
 $ultimo = $filas ? $filas[0]['periodo'] : null;
 $etq = fn(array $f) => O::nombre($f['codigo']) . ' · ' . O::etiquetaPeriodo($f['periodo']);
+
+// Desde el asistente del mes: ?mes=AAAA-MM&tanda=N trae tildada esa tanda (y sus recibos de haberes)
+$mesT = preg_match('/^\d{4}-\d{2}$/', (string)($_GET['mes'] ?? $_POST['mes'] ?? '')) ? (string)($_GET['mes'] ?? $_POST['mes']) : null;
+$tanda = (int)($_GET['tanda'] ?? $_POST['tanda'] ?? 0);
+if (!$mesT || $tanda < 1 || $tanda > 3) { $mesT = null; $tanda = 0; }
+$tandaDatos = $tanda ? TM\Tandas::delCliente($id, $mesT)[$tanda] : null;
+$selTanda = $tandaDatos ? TM\Tandas::archivosDeTanda($tandaDatos) : null;
+$recibos = [];
+foreach (Db::all("SELECT file_id, nombre, carpeta FROM drive_archivos WHERE cliente_id=? AND estado='ok' AND nombre REGEXP '^[0-9]{11}\\\\.pdf$' ORDER BY nombre", [$id]) as $r)
+    if (TM\Liquidaciones::esRecibo($r['nombre'], $r['carpeta']) && ($pr = TM\Liquidaciones::periodoDeCarpeta($r['carpeta']))) $recibos[$pr][] = ['id' => $r['file_id'], 'nombre' => $r['nombre']];
+krsort($recibos);
+$recibos = array_slice($recibos, 0, 3, true);   // los últimos 3 meses
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     Auth::checkCsrf();
     @set_time_limit(300);
     $sel = array_values(array_unique(array_map('strval', (array)($_POST['f'] ?? []))));
-    $para = trim((string)($_POST['para'] ?? ''));
-    $mails = array_values(array_filter(array_map('trim', preg_split('/[,;\s]+/', $para))));
     try {
-        if (!$sel) throw new RuntimeException('Elegí al menos un comprobante.');
-        if (!$mails || count($mails) > 5) throw new RuntimeException('Poné entre 1 y 5 emails.');
-        foreach ($mails as $m) if (!filter_var($m, FILTER_VALIDATE_EMAIL)) throw new RuntimeException("El email «{$m}» no es válido.");
-        // Sólo archivos de este cliente que estén en la lista
-        $validos = [];
-        foreach ($filas as $f) foreach ($f['docs'] as $tipo => $d) $validos[$d['id']] = ['fila' => $f, 'tipo' => $tipo, 'nombre' => $d['nombre']];
-        $adj = []; $detalle = []; $total = 0.0; $porFila = [];
-        foreach ($sel as $fid) {
-            if (!isset($validos[$fid])) throw new RuntimeException('Uno de los comprobantes no es de este cliente.');
-            $x = $validos[$fid];
-            $bytes = TM\Drive::descargar(['id' => $fid, 'name' => $x['nombre'], 'mimeType' => 'application/pdf']);
-            if (!str_starts_with(ltrim(substr($bytes, 0, 20)), '%PDF')) throw new RuntimeException("«{$x['nombre']}» no es un PDF.");
-            $adj[] = [preg_replace('/[^\w.\- ]/u', '_', $x['nombre']), 'application/pdf', $bytes];
-            $k = $x['fila']['codigo'] . '|' . $x['fila']['periodo'];
-            $porFila[$k]['fila'] = $x['fila'];
-            $porFila[$k]['tipos'][] = $TIPOS[$x['tipo']];
-        }
-        foreach ($porFila as $pf) {
-            $f = $pf['fila'];
-            $conVep = in_array('VEP', $pf['tipos'], true);
-            $txt = implode(', ', $pf['tipos']);
-            if ($conVep && $f['pagar'] > 0) {
-                $total += $f['pagar'];
-                $txt .= ' · a pagar ' . $fmt($f['pagar']) . (!empty($f['vep']['vencimiento']) ? ' · vence ' . date('d/m/Y', strtotime($f['vep']['vencimiento'])) : '');
-            } elseif (!$conVep) {
-                $txt .= ' · nada a pagar';
-            }
-            $detalle[O::corto($f['codigo']) . ' ' . O::etiquetaPeriodo($f['periodo'])] = $txt;
-        }
-        $detalle['Total a pagar'] = $total > 0 ? $fmt($total) : 'Nada a pagar';
-        $mensaje = trim((string)($_POST['mensaje'] ?? ''));
-        $lineas = preg_split('/\R{2,}/', $mensaje) ?: [];
-        $saludo = 'Hola,';
-        if ($lineas && preg_match('/^(hola|buen[oa]s?|estimad)/iu', $lineas[0]) && mb_strlen($lineas[0]) < 60) $saludo = array_shift($lineas);
-        if ($lineas && preg_match('/^(saludos|abrazo|cordialmente|atte)/iu', (string)end($lineas))) array_pop($lineas);
-        TM\Correo::html(implode(', ', $mails), trim((string)($_POST['asunto'] ?? '')) ?: 'DDJJ y VEP - ' . $c['razon_social'], [
-            'titulo' => $total > 0 ? 'Tus VEP para pagar' : 'Tus declaraciones juradas',
-            'preencabezado' => $total > 0 ? 'Total a pagar: ' . $fmt($total) . '.' : 'Te adjuntamos las DDJJ presentadas.',
-            'saludo' => $saludo,
-            'parrafos' => $lineas ?: ['Te adjuntamos los comprobantes.'],
-            'datos' => $detalle, 'datos_ancho' => 150,
-            'boton' => ['Ver en el portal', 'https://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . '/login.php'],
-        ], $adj);
-        Db::log('envio_comprobantes', $id, true, count($adj) . ' adjunto(s) a ' . implode(', ', $mails) . ($total > 0 ? ' · a pagar ' . $fmt($total) : ' · nada a pagar') . ' · ' . implode('; ', array_keys(array_diff_key($detalle, ['Total a pagar' => 1]))) . ' · por ' . $user['nombre']);
-        $_SESSION['flash_msg'] = 'Enviado a ' . implode(', ', $mails) . ': ' . count($adj) . ' adjunto(s)' . ($total > 0 ? ', total a pagar ' . $fmt($total) : ', nada a pagar') . '.';
+        $mails = TM\EnvioComprobantes::mails((string)($_POST['para'] ?? ''));
+        $r = TM\EnvioComprobantes::enviar($id, $sel, $mails, (string)($_POST['asunto'] ?? ''), (string)($_POST['mensaje'] ?? ''), (string)$user['nombre'], $mesT, $tanda ?: null);
+        $_SESSION['flash_msg'] = 'Enviado a ' . implode(', ', $mails) . ': ' . $r['adjuntos'] . ' adjunto(s)' . ($r['total'] > 0 ? ', total a pagar ' . $fmt($r['total']) : ', nada a pagar') . '.'
+            . ($tanda ? ' La tanda ' . $tanda . ' quedó marcada como enviada.' : '');
+        if ($tanda) { header('Location: cliente.php?id=' . $id . '&mes=' . $mesT . '#mes'); exit; }
     } catch (Throwable $e) {
         $_SESSION['flash_err'] = 'No se envió: ' . $e->getMessage();
         $_SESSION['flash_sel'] = $sel;
     }
-    header('Location: enviar-comprobantes.php?id=' . $id);
+    header('Location: enviar-comprobantes.php?id=' . $id . ($tanda ? '&mes=' . $mesT . '&tanda=' . $tanda : ''));
     exit;
 }
 
-$msg = $_SESSION['flash_msg'] ?? ''; $err = $_SESSION['flash_err'] ?? ''; $selPrev = $_SESSION['flash_sel'] ?? null;
+$msg = $_SESSION['flash_msg'] ?? ''; $err = $_SESSION['flash_err'] ?? ''; $selPrev = $_SESSION['flash_sel'] ?? $selTanda;
 unset($_SESSION['flash_msg'], $_SESSION['flash_err'], $_SESSION['flash_sel']);
 $envios = Db::all("SELECT creado, detalle FROM sync_log WHERE proceso='envio_comprobantes' AND ok=1 AND cliente_id=? ORDER BY id DESC LIMIT 5", [$id]);
+[$asuntoT, $mensajeT] = $tanda ? TM\EnvioComprobantes::textoTanda($tanda, $mesT, $c['razon_social'], (float)$tandaDatos['total']) : ['', "Hola,\n\nTe adjuntamos las declaraciones juradas y los VEP del mes. Abajo tenés el detalle de lo que hay que pagar y sus vencimientos.\n\nCualquier consulta, estamos a disposición.\n\nSaludos,\nTablado Marquez · Estudio Contable"];
 $csrf = h($_SESSION['csrf']);
 
 layout_top('Enviar DDJJ y VEP · ' . $c['razon_social'], $user); ?>
@@ -112,21 +71,35 @@ layout_top('Enviar DDJJ y VEP · ' . $c['razon_social'], $user); ?>
     padding:14px 16px; margin-top:14px; display:flex; gap:16px; align-items:center; flex-wrap:wrap; justify-content:space-between }
   .barra .tot { font-size:20px; font-weight:700 } .barra .tot.cero { color:var(--ok) } .barra .sub { font-size:13px; color:var(--mut) }
 </style>
-<p style="margin:0 0 6px"><a href="cliente.php?id=<?= $id ?>">‹ Volver a la ficha</a></p>
-<div class="cab"><div><h1>Enviar DDJJ y VEP</h1>
+<p style="margin:0 0 6px"><a href="cliente.php?id=<?= $id ?><?= $tanda ? '&amp;mes=' . h($mesT) . '#mes' : '' ?>">‹ Volver a la ficha</a></p>
+<div class="cab"><div><h1><?= $tanda ? 'Enviar tanda ' . $tanda . ' · ' . h(TM\Tandas::TANDAS[$tanda]['nombre']) : 'Enviar DDJJ y VEP' ?></h1>
   <p class="sub"><?= h($c['razon_social']) ?> · CUIT <?= h(fmt_cuit($c['cuit'])) ?><?= copiar_cuit($c['cuit']) ?> · comprobantes leídos de su carpeta de Drive</p></div></div>
 <?php if ($msg): ?><div class="aviso ok"><?= h($msg) ?></div><?php endif ?>
 <?php if ($err): ?><div class="aviso error"><?= h($err) ?></div><?php endif ?>
 
-<?php if (!$filas): ?>
+<?php if ($tanda): ?><div class="aviso" style="background:#eef4fb;border-color:#c9daf0">Vienen tildados los comprobantes de la tanda <?= $tanda ?> (<?= h(TM\Tandas::rango($mesT, $tanda)) ?>). Al enviar, la tanda queda marcada como enviada en el asistente del mes.</div><?php endif ?>
+<?php if (!$filas && !$recibos): ?>
   <div class="card">No hay DDJJ, acuses ni VEP leídos para este cliente. Cargá la carpeta de comprobantes en la ficha (Configuración) y tocá <b>Sincronizar</b>.</div>
 <?php else: ?>
 <form method="post" id="fc">
 <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="id" value="<?= $id ?>">
+<?php if ($tanda): ?><input type="hidden" name="mes" value="<?= h($mesT) ?>"><input type="hidden" name="tanda" value="<?= $tanda ?>"><?php endif ?>
 <div class="tabla"><div class="scroll">
 <table class="comp">
   <thead><tr><th style="width:30px"></th><th>Impuesto</th><th>Comprobantes</th><th class="num">A pagar</th></tr></thead>
   <tbody>
+  <?php foreach ($recibos as $pr => $lista): ?>
+    <tr class="sep"><td colspan="4">Recibos de haberes · <?= h(O::etiquetaPeriodo((string)$pr)) ?></td></tr>
+    <tr data-pagar="0">
+      <td><input type="checkbox" class="todos-fila" aria-label="Elegir todos los recibos"></td>
+      <td><b>Recibos de haberes</b><div class="cuit"><?= count($lista) ?> empleado<?= count($lista) > 1 ? 's' : '' ?></div></td>
+      <td><?php foreach ($lista as $d): $mk = $selPrev !== null ? in_array($d['id'], $selPrev, true) : false; ?>
+        <label class="doc"><input type="checkbox" name="f[]" value="<?= h($d['id']) ?>" data-tipo="RECIBO"<?= $mk ? ' checked' : '' ?>> <?= h(fmt_cuit(substr($d['nombre'], 0, 11))) ?>
+          <a href="comprobante.php?f=<?= h(rawurlencode($d['id'])) ?>" target="_blank" rel="noopener">ver</a></label>
+      <?php endforeach ?></td>
+      <td class="num"><span class="nada">—</span></td>
+    </tr>
+  <?php endforeach ?>
   <?php $perAnt = null; foreach ($filas as $i => $f):
     if ($f['periodo'] !== $perAnt): $perAnt = $f['periodo']; ?>
     <tr class="sep"><td colspan="4"><?= h(strlen($f['periodo']) === 4 ? 'Anual ' . $f['periodo'] : ucfirst(mb_strtolower(O::etiquetaPeriodo($f['periodo'])))) ?></td></tr>
@@ -150,15 +123,8 @@ layout_top('Enviar DDJJ y VEP · ' . $c['razon_social'], $user); ?>
 
 <div class="card" style="margin-top:14px;display:grid;gap:10px">
   <label>Para (hasta 5, separados por coma)<input name="para" type="text" required value="<?= h(implode(', ', Acceso::emailsReporte($id))) ?>" style="width:100%"></label>
-  <label>Asunto<input name="asunto" type="text" id="asunto" value="" style="width:100%"></label>
-  <label>Mensaje<textarea name="mensaje" rows="6" style="width:100%">Hola,
-
-Te adjuntamos las declaraciones juradas y los VEP del mes. Abajo tenés el detalle de lo que hay que pagar y sus vencimientos.
-
-Cualquier consulta, estamos a disposición.
-
-Saludos,
-Tablado Marquez · Estudio Contable</textarea></label>
+  <label>Asunto<input name="asunto" type="text" id="asunto" value="<?= h($asuntoT) ?>" style="width:100%"></label>
+  <label>Mensaje<textarea name="mensaje" rows="6" style="width:100%"><?= h($mensajeT) ?></textarea></label>
 </div>
 
 <div class="barra">
@@ -180,7 +146,7 @@ Tablado Marquez · Estudio Contable</textarea></label>
   const f = document.getElementById('fc'); if (!f) return;
   const plata = n => '$ ' + n.toLocaleString('es-AR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
   const razon = <?= json_encode($c['razon_social'], JSON_UNESCAPED_UNICODE) ?>;
-  const asunto = document.getElementById('asunto'); let asuntoTocado = false;
+  const asunto = document.getElementById('asunto'); let asuntoTocado = asunto.value !== '';
   asunto.addEventListener('input', () => asuntoTocado = true);
   function calcular() {
     let total = 0, n = 0, conVep = 0;
