@@ -102,7 +102,7 @@ layout_top('Envíos del mes', $user); ?>
   <thead><tr><th>Cliente</th>
     <?php foreach (Tandas::TANDAS as $t => $def):
       $actual = $esEsteMes && $def['desde'] !== null && $hoy >= $def['desde'] && $hoy <= $def['hasta']; ?>
-      <th class="t th-t<?= $actual ? ' hoy' : '' ?>"><b><?= $t ?> · <?= h($def['corto']) ?></b><span><?= h(Tandas::rango($mes, $t)) ?><?= $t === 4 ? ' (' . date('d/m', strtotime(Tandas::ultimoHabil($mes))) . ')' : '' ?> · <?= $cuenta[$t]['enviada'] ?> enviadas, <?= $cuenta[$t]['lista'] ?> listas</span>
+      <th class="t th-t<?= $actual ? ' hoy' : '' ?>"><b><?= h($def['nombre']) ?></b><span><?= h(ucfirst($def['que'])) ?><br><?= h(Tandas::rango($mes, $t)) ?><?= $t === 4 ? ' (' . date('d/m', strtotime(Tandas::ultimoHabil($mes))) . ')' : '' ?> · <?= $cuenta[$t]['enviada'] ?> enviadas, <?= $cuenta[$t]['lista'] ?> listas</span>
         <?php if ($t < 4 && $puede && $cuenta[$t]['lista']): ?><br><button type="submit" name="tanda" value="<?= $t ?>" class="btn-t" onclick="const n=this.form.querySelectorAll('input[name=&quot;sel[<?= $t ?>][]&quot;]:checked').length; if(!n){alert('Tildá los clientes de la tanda <?= $t ?>.');return false} return confirm('¿Enviar la tanda <?= $t ?> a ' + n + ' cliente(s)? Va con todos los comprobantes de la tanda y el mensaje estándar.')">Enviar tanda <?= $t ?> a los tildados</button>
         <?php elseif ($t === 4): ?><br><a class="btn btn-sec btn-t" href="cierre.php?m=<?= h($mes) ?>">Ir al cierre</a><?php endif ?></th>
     <?php endforeach ?></tr></thead>
@@ -141,7 +141,7 @@ layout_top('Envíos del mes', $user); ?>
     <div class="mapa">
     <?php foreach (TM\Obligaciones::catalogo() as $cod => $def): ?>
       <label><span><?= h(TM\Obligaciones::corto($cod)) ?></span>
-        <select name="tanda_de[<?= h($cod) ?>]" style="padding:4px"><?php foreach ([1, 2, 3] as $t): ?><option value="<?= $t ?>"<?= $mapa[$cod] === $t ? ' selected' : '' ?>><?= $t ?> · <?= h(Tandas::TANDAS[$t]['corto']) ?></option><?php endforeach ?></select></label>
+        <select name="tanda_de[<?= h($cod) ?>]" style="padding:4px"><?php foreach ([1, 2, 3] as $t): ?><option value="<?= $t ?>"<?= $mapa[$cod] === $t ? ' selected' : '' ?>>Tanda <?= $t ?></option><?php endforeach ?></select></label>
     <?php endforeach ?>
     </div>
     <p class="nota">Los recibos de haberes (CUIL.pdf en la carpeta Sueldos) van siempre en la tanda 1.</p>

@@ -323,7 +323,7 @@ if (!$esCli):
   <div class="paso p-<?= h($tw['estado']) ?><?= $tw['alerta'] ? ' alerta' : '' ?>">
     <div class="paso-cab">
       <span class="num"><?= $tw['estado'] === 'enviada' ? icono('ok', 14) : $tN ?></span>
-      <div><b><?= h($def['nombre']) ?></b><div class="cuit"><?= h(TM\Tandas::rango($mesW, $tN)) ?><?= $tN === 4 ? ' · ' . h(date('d/m', strtotime($tw['limite']))) : '' ?></div></div>
+      <div><b><?= h($def['nombre']) ?></b><div class="cuit"><?= h(TM\Tandas::rango($mesW, $tN)) ?><?= $tN === 4 ? ' · ' . h(date('d/m', strtotime($tw['limite']))) : '' ?></div><div class="cuit" style="white-space:normal"><?= h(ucfirst($def['que'])) ?></div></div>
     </div>
     <div style="margin:8px 0">
       <span class="tag <?= $clsE ?>"><?= h($etqE) ?></span>

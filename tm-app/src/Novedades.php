@@ -11,6 +11,10 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.25', '2026-12-16', 'Tandas numeradas y mails más simples', [
+            'Las tandas se llaman Tanda 1, 2, 3 y 4, con una ayuda corta de qué suele ir en cada una.',
+            'Los mails al cliente dicen "DDJJ y VEP" en el asunto y un texto genérico, sin la palabra tanda.',
+        ]],
         ['1.24', '2026-12-16', 'Emails de clientes sin trabas', [
             'En Clientes, el email se puede cambiar libremente: vacío y ✓ le saca el email (deja de recibir mails y pierde su acceso propio).',
             'Se pueden poner varios emails separados por coma: el primero es el acceso al portal y todos reciben los mails.',

@@ -14,10 +14,11 @@ namespace TM;
 final class Tandas
 {
     public const TANDAS = [
-        1 => ['nombre' => 'Personales y sueldos', 'corto' => 'Sueldos y personales', 'desde' => 1, 'hasta' => 3],
-        2 => ['nombre' => 'Seguridad social y agentes', 'corto' => 'Seg. social y agentes', 'desde' => 3, 'hasta' => 8],
-        3 => ['nombre' => 'IVA e Ingresos Brutos', 'corto' => 'IVA e IIBB', 'desde' => 8, 'hasta' => 20],
-        4 => ['nombre' => 'Cierre del mes', 'corto' => 'Cierre', 'desde' => null, 'hasta' => null],
+        // Se muestran sólo por número; 'que' es una ayuda corta de lo que suele ir en cada una
+        1 => ['nombre' => 'Tanda 1', 'corto' => 'Tanda 1', 'que' => 'sueldos, autónomos y monotributo', 'desde' => 1, 'hasta' => 3],
+        2 => ['nombre' => 'Tanda 2', 'corto' => 'Tanda 2', 'que' => 'F931 y agentes de recaudación', 'desde' => 3, 'hasta' => 8],
+        3 => ['nombre' => 'Tanda 3', 'corto' => 'Tanda 3', 'que' => 'IVA e Ingresos Brutos', 'desde' => 8, 'hasta' => 20],
+        4 => ['nombre' => 'Tanda 4', 'corto' => 'Tanda 4', 'que' => 'resumen de cierre', 'desde' => null, 'hasta' => null],
     ];
 
     /** Tanda por defecto de cada impuesto (se puede cambiar en Envíos del mes). */

@@ -72,7 +72,7 @@ layout_top('Enviar DDJJ y VEP · ' . $c['razon_social'], $user); ?>
   .barra .tot { font-size:20px; font-weight:700 } .barra .tot.cero { color:var(--ok) } .barra .sub { font-size:13px; color:var(--mut) }
 </style>
 <p style="margin:0 0 6px"><a href="cliente.php?id=<?= $id ?><?= $tanda ? '&amp;mes=' . h($mesT) . '#mes' : '' ?>">‹ Volver a la ficha</a></p>
-<div class="cab"><div><h1><?= $tanda ? 'Enviar tanda ' . $tanda . ' · ' . h(TM\Tandas::TANDAS[$tanda]['nombre']) : 'Enviar DDJJ y VEP' ?></h1>
+<div class="cab"><div><h1><?= $tanda ? 'Enviar tanda ' . $tanda : 'Enviar DDJJ y VEP' ?></h1>
   <p class="sub"><?= h($c['razon_social']) ?> · CUIT <?= h(fmt_cuit($c['cuit'])) ?><?= copiar_cuit($c['cuit']) ?> · comprobantes leídos de su carpeta de Drive</p></div></div>
 <?php if ($msg): ?><div class="aviso ok"><?= h($msg) ?></div><?php endif ?>
 <?php if ($err): ?><div class="aviso error"><?= h($err) ?></div><?php endif ?>
@@ -166,7 +166,7 @@ layout_top('Enviar DDJJ y VEP · ' . $c['razon_social'], $user); ?>
     t.classList.toggle('cero', total <= 0);
     document.getElementById('detalle').textContent = conVep && total <= 0 ? 'Los VEP elegidos no tienen importe leído.' : '';
     document.getElementById('enviar').disabled = !n;
-    if (!asuntoTocado) asunto.value = (total > 0 ? 'VEP a pagar ' + plata(total) : 'Declaraciones juradas') + ' - ' + razon;
+    if (!asuntoTocado) asunto.value = 'DDJJ y VEP' + (total > 0 ? ' · a pagar ' + plata(total) : '') + ' - ' + razon;
   }
   f.addEventListener('change', e => {
     if (e.target.classList.contains('todos-fila')) e.target.closest('tr').querySelectorAll('input[name="f[]"]').forEach(x => x.checked = e.target.checked);
