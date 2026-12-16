@@ -303,6 +303,8 @@ if (!$esCli):
   .paso-pie .tot { width:100%; font-weight:700 } .paso-pie .tot.cero { color:var(--ok) }
   .paso-pie .btn { height:34px; font-size:13.5px }
   .alerta-txt { color:#b42318; font-size:12.5px; margin-top:6px; font-weight:600 }
+  .paso .cuit { white-space:normal }   /* en las tarjetas el texto chico sí puede pasar de línea */
+  .paso { min-width:0; overflow-wrap:anywhere }
   .paso .items li.grupo { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:#667085; border-top:0; padding:10px 0 2px }
   .paso .items li.grupo + li { border-top:0 }
   .paso .items li.desc-cierre { color:var(--mut); font-size:13px; white-space:normal; line-height:1.45 }
@@ -365,7 +367,7 @@ if (!$esCli):
           </div>
         </li>
       <?php endforeach ?>
-      <?php if (!$tw['items'] && !$tw['recibos'] && $tN !== 11): ?><li class="cuit">Nada en esta tanda</li><?php elseif ($tw['estado'] === 'nada'): ?><li class="cuit">Todo por débito automático: no hay nada que enviar</li><?php endif ?>
+      <?php if (!$tw['items'] && !$tw['recibos'] && $tN !== 11): ?><li class="cuit">Nada en esta tanda</li><?php elseif ($tw['estado'] === 'nada' && $tw['items']): ?><li class="cuit">Todo por débito automático: no hay nada que enviar</li><?php endif ?>
     </ul>
     <?php if ($tw['estado'] !== 'nada'): ?>
       <div class="paso-pie">

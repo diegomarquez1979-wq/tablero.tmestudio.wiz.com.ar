@@ -167,8 +167,9 @@ final class Tandas
                 'sin_importe' => array_values(array_filter($items, fn($i) => $i['vep_sin_importe']))];
         }
         // 1.1 · recibos de SAC (junio y diciembre): los CUILSAC.pdf de la carpeta de Sueldos de ese mismo mes
-        if (self::haySac($mes)) {
-            $rs = Liquidaciones::recibos($cid, str_replace('-', '', $mes), true);
+        $rs = self::haySac($mes) ? Liquidaciones::recibos($cid, str_replace('-', '', $mes), true) : [];
+        // Sólo para quien tiene empleados (F931) o ya tiene recibos SAC en la carpeta
+        if (self::haySac($mes) && ($rs || isset(Obligaciones::delCliente($cid)['F931']))) {
             $env = $envios[11] ?? null;
             $lim = self::limiteSac($mes);
             $est = !$rs ? 'nada' : ($env ? 'enviada' : 'lista');
