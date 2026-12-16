@@ -224,6 +224,7 @@ function layout_top(string $titulo, ?array $user = null): void
     <nav class="nav" aria-label="Principal">
       <a href="index.php"<?= $act(['index.php', 'calendario.php']) ?>><?= icono('tablero') ?><span>Panel de control</span></a>
       <a href="clientes.php"<?= $act(['clientes.php', 'cliente.php']) ?>><?= icono('clientes') ?><span>Clientes</span></a>
+      <?php if ($rol === 'admin'): ?><a href="honorarios.php"<?= $act(['honorarios.php']) ?>><?= icono('pagos') ?><span>Honorarios</span></a><?php endif ?>
       <a href="vista.php"<?= $act(['vista.php']) ?>><?= icono('ojo') ?><span>Vista cliente</span></a>
       <?php if (modulo_dfe()): ?><a href="sync.php"<?= $act(['sync.php']) ?>><?= icono('sync') ?><span>Sincronizar</span></a><?php endif ?>
     </nav>

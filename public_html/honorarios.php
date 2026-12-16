@@ -1,0 +1,222 @@
+<?php
+declare(strict_types=1);
+/** Honorarios y cuenta corriente de los clientes. Sólo administradores. */
+require __DIR__ . '/_boot.php';
+require TM_APP . '/src/bootstrap.php';
+require __DIR__ . '/_layout.php';
+
+use TM\Auth;
+use TM\Db;
+use TM\Honorarios as H;
+
+$user = Auth::require();
+if (($user['rol'] ?? '') !== 'admin') { header('Location: index.php'); exit; }
+H::asegurarTablas();
+
+$mes = preg_match('/^\d{4}-\d{2}$/', (string)($_GET['m'] ?? $_POST['m'] ?? '')) ? (string)($_GET['m'] ?? $_POST['m']) : date('Y-m');
+$id = (int)($_GET['id'] ?? $_POST['id'] ?? 0);
+$fmt = fn($v) => '$ ' . number_format((float)$v, 2, ',', '.');
+// "150.000,50" / "150000,5" / "150000.50" / "$ 150.000" → número
+$num = function ($v): float {
+    $t = preg_replace('/[^\d.,-]/', '', (string)$v);
+    if (str_contains($t, ',')) return (float)str_replace(',', '.', str_replace('.', '', $t));
+    if (preg_match('/^\d+\.\d{1,2}$/', $t)) return (float)$t;
+    return (float)str_replace('.', '', $t);
+};
+$volver = fn() => 'honorarios.php?' . http_build_query(array_filter(['m' => $mes, 'id' => $id ?: null]));
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    Auth::checkCsrf();
+    $acc = (string)($_POST['accion'] ?? '');
+    $cid = (int)($_POST['cliente_id'] ?? 0);
+    $c = Db::one('SELECT razon_social FROM clientes WHERE id=?', [$cid]);
+    try {
+        if (!$c) throw new RuntimeException('Cliente inexistente.');
+        $u = (string)$user['nombre'];
+        if ($acc === 'fee') {
+            $v = trim((string)($_POST['importe'] ?? ''));
+            if ($v === '') throw new RuntimeException('Poné el importe del fee.');
+            $desde = (string)($_POST['desde'] ?? $mes);
+            H::guardarFee($cid, $desde, $num($v), $u, (string)($_POST['nota'] ?? ''));
+            H::generar($cid);
+            $_SESSION['flash_msg'] = "{$c['razon_social']}: fee de " . $fmt($num($v)) . ' desde ' . H::mesTexto($desde) . '.';
+        } elseif ($acc === 'quitar_fee') {
+            H::quitarFee($cid, (int)($_POST['fee_id'] ?? 0));
+            $_SESSION['flash_msg'] = 'Fee quitado.';
+        } elseif ($acc === 'mov') {
+            $tipo = (string)($_POST['tipo'] ?? 'pago');
+            H::registrar($cid, $tipo, (string)($_POST['fecha'] ?? date('Y-m-d')), $num($_POST['importe'] ?? 0), (string)($_POST['concepto'] ?? ''),
+                $tipo === 'pago' ? (string)($_POST['medio'] ?? 'transferencia') : null, $u);
+            $_SESSION['flash_msg'] = "{$c['razon_social']}: " . mb_strtolower(H::TIPOS[$tipo]) . ' de ' . $fmt($num($_POST['importe'] ?? 0)) . ' registrado.';
+        } elseif ($acc === 'borrar') {
+            H::borrar($cid, (int)($_POST['mov_id'] ?? 0));
+            $_SESSION['flash_msg'] = 'Movimiento borrado.';
+        }
+    } catch (Throwable $e) { $_SESSION['flash_err'] = $e->getMessage(); }
+    header('Location: ' . (($_POST['volver'] ?? '') === 'lista' ? 'honorarios.php?m=' . $mes : $volver()));
+    exit;
+}
+
+$msg = $_SESSION['flash_msg'] ?? ''; $err = $_SESSION['flash_err'] ?? '';
+unset($_SESSION['flash_msg'], $_SESSION['flash_err']);
+$csrf = h($_SESSION['csrf']);
+$d1 = new DateTimeImmutable($mes . '-01');
+$mesL = ucfirst(H::mesTexto($mes));
+
+layout_top('Honorarios', $user); ?>
+<style>
+  .kpis-h { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:12px; margin:0 0 16px }
+  .kpis-h div { background:#fff; border:1px solid var(--line); border-radius:var(--r); padding:14px 16px }
+  .kpis-h span { display:block; font-size:12.5px; color:var(--mut) } .kpis-h b { font-size:22px; font-variant-numeric:tabular-nums }
+  .hon td { vertical-align:middle } .hon .num { white-space:nowrap }
+  .fee-in { width:120px; padding:5px; text-align:right }
+  .pago-rapido { display:flex; gap:4px; align-items:center }
+  .pago-rapido input { width:110px; padding:5px; text-align:right }
+  .cc td { vertical-align:top } .cc .neg { color:#1a7e44 } .cc tr.auto td { background:#fafbfc }
+  .form-mov { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; align-items:end }
+  .form-mov label { font-size:13px; color:var(--mut) } .form-mov input, .form-mov select { width:100%; padding:7px }
+  .x { background:none; border:0; color:#98a2b3; cursor:pointer; font-size:15px; padding:0 4px; height:auto }
+  .x:hover { color:var(--red) }
+</style>
+<?php if ($msg): ?><div class="aviso ok"><?= h($msg) ?></div><?php endif ?>
+<?php if ($err): ?><div class="aviso error"><?= h($err) ?></div><?php endif ?>
+
+<?php if (!$id):
+  // ================= Resumen del mes =================
+  $filas = H::resumenMes($mes);
+  $conFee = array_filter($filas, fn($f) => $f['estado'] !== 'sin_fee');
+  $aCobrar = array_sum(array_map(fn($f) => $f['honorario'] + $f['extra'], $conFee));
+  $cobrado = array_sum(array_column($filas, 'pagado'));
+  $deuda = array_sum(array_map(fn($f) => max(0, $f['saldo']), $filas));
+  $atrasados = count(array_filter($filas, fn($f) => $f['estado'] === 'atrasado'));
+  $filtro = (string)($_GET['f'] ?? '');
+  if ($filtro) $filas = array_filter($filas, fn($f) => $filtro === 'deben' ? in_array($f['estado'], ['debe_mes', 'atrasado'], true) : $f['estado'] === $filtro);
+?>
+<div class="cab">
+  <div><h1>Honorarios · <?= h($mesL) ?></h1>
+    <p class="sub">Fee mensual y cuenta corriente de cada cliente. Sólo lo ven los administradores.</p></div>
+  <span><a class="btn btn-sec" href="?m=<?= $d1->modify('-1 month')->format('Y-m') ?>">‹ <?= h(ucfirst(H::mesTexto($d1->modify('-1 month')->format('Y-m')))) ?></a>
+    <?php if ($mes !== date('Y-m')): ?><a class="btn btn-sec" href="?m=<?= date('Y-m') ?>">Este mes</a><?php endif ?>
+    <a class="btn btn-sec" href="?m=<?= $d1->modify('+1 month')->format('Y-m') ?>"><?= h(ucfirst(H::mesTexto($d1->modify('+1 month')->format('Y-m')))) ?> ›</a></span>
+</div>
+<div class="kpis-h">
+  <div><span>A cobrar en <?= h(H::mesTexto($mes)) ?></span><b><?= $fmt($aCobrar) ?></b></div>
+  <div><span>Cobrado en el mes</span><b style="color:#1a7e44"><?= $fmt($cobrado) ?></b></div>
+  <div><span>Deuda total de clientes</span><b style="color:<?= $deuda > 0 ? 'var(--red)' : 'inherit' ?>"><?= $fmt($deuda) ?></b></div>
+  <div><span>Clientes atrasados</span><b><?= $atrasados ?></b> <span style="display:inline">de <?= count($conFee) ?> con fee</span></div>
+</div>
+<p style="margin:0 0 10px;font-size:13.5px">Ver:
+  <?php foreach (['' => 'Todos', 'deben' => 'Los que deben', 'atrasado' => 'Atrasados', 'al_dia' => 'Al día', 'sin_fee' => 'Sin fee'] as $k => $l): ?>
+    <a href="?m=<?= h($mes) ?><?= $k ? '&amp;f=' . $k : '' ?>" style="margin-right:10px;<?= $filtro === $k ? 'font-weight:700' : '' ?>"><?= $l ?></a>
+  <?php endforeach ?></p>
+<div class="tabla"><div class="scroll">
+<table class="hon">
+  <thead><tr><th>Cliente</th><th class="num">Fee del mes</th><th class="num">Honorario + extras</th><th class="num">Cobrado en el mes</th><th class="num">Saldo</th><th>Estado</th><th>Registrar pago</th></tr></thead>
+  <tbody>
+  <?php foreach ($filas as $f): [$etq, $cls] = H::ESTADOS[$f['estado']]; ?>
+    <tr>
+      <td><a class="fila-link" href="?m=<?= h($mes) ?>&amp;id=<?= (int)$f['id'] ?>"><?= h($f['razon_social']) ?></a><div class="cuit"><?= h(fmt_cuit($f['cuit'])) ?></div></td>
+      <td class="num"><?php if ($f['fee'] !== null): ?><?= $fmt($f['fee']) ?>
+        <?php else: ?><form method="post" style="display:flex;gap:4px;justify-content:flex-end"><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="m" value="<?= h($mes) ?>"><input type="hidden" name="volver" value="lista">
+          <input type="hidden" name="accion" value="fee"><input type="hidden" name="cliente_id" value="<?= (int)$f['id'] ?>"><input type="hidden" name="desde" value="<?= h($mes) ?>">
+          <input name="importe" class="fee-in" inputmode="decimal" placeholder="Definir fee"><button class="btn-sec" title="Guardar fee desde <?= h(H::mesTexto($mes)) ?>">✓</button></form><?php endif ?></td>
+      <td class="num"><?= $f['honorario'] + $f['extra'] > 0 ? $fmt($f['honorario'] + $f['extra']) : '—' ?><?php if ($f['extra'] > 0): ?><div class="cuit">incluye <?= $fmt($f['extra']) ?> de extras</div><?php endif ?></td>
+      <td class="num"><?= $f['pagado'] > 0 ? $fmt($f['pagado']) : '—' ?><?php if ($f['ultimo_pago']): ?><div class="cuit">último: <?= h(date('d/m/Y', strtotime($f['ultimo_pago']['fecha']))) ?></div><?php endif ?></td>
+      <td class="num"><b style="color:<?= $f['saldo'] > 0.5 ? 'var(--red)' : ($f['saldo'] < -0.5 ? '#1a7e44' : 'inherit') ?>"><?= $f['saldo'] < -0.5 ? '−' . $fmt(-$f['saldo']) : $fmt(max(0, $f['saldo'])) ?></b>
+        <?php if ($f['meses'] >= 1.5): ?><div class="cuit"><?= number_format($f['meses'], 1, ',', '') ?> meses</div><?php endif ?></td>
+      <td><span class="tag <?= $cls ?>"><?= $etq ?></span></td>
+      <td><?php if ($f['estado'] !== 'sin_fee'): ?><form method="post" class="pago-rapido"><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="m" value="<?= h($mes) ?>"><input type="hidden" name="volver" value="lista">
+          <input type="hidden" name="accion" value="mov"><input type="hidden" name="tipo" value="pago"><input type="hidden" name="cliente_id" value="<?= (int)$f['id'] ?>"><input type="hidden" name="fecha" value="<?= date('Y-m-d') ?>"><input type="hidden" name="medio" value="transferencia">
+          <input name="importe" inputmode="decimal" value="<?= $f['saldo'] > 0.5 ? h(number_format($f['saldo'], 2, ',', '.')) : '' ?>" placeholder="Importe">
+          <button class="btn-sec" title="Registrar pago de hoy por transferencia (para otro medio o fecha, entrá al cliente)" onclick="return confirm('¿Registrar pago de <?= h(addslashes($f['razon_social'])) ?> por $ ' + this.form.importe.value + ' (transferencia, hoy)?')">Cobrado</button></form><?php endif ?></td>
+    </tr>
+  <?php endforeach ?>
+  <?php if (!$filas): ?><tr><td colspan="7" style="text-align:center;color:var(--mut);padding:24px">No hay clientes para mostrar.</td></tr><?php endif ?>
+  </tbody>
+</table>
+</div></div>
+<p class="nota">El honorario de cada mes se genera solo con el fee vigente. El saldo es la deuda acumulada al cierre del mes: lo positivo es lo que el cliente debe; con el signo «−», saldo a favor. Para registrar un pago con otra fecha o medio, un cargo extra o una bonificación, entrá al cliente.</p>
+
+<?php else:
+  // ================= Cuenta corriente de un cliente =================
+  $c = Db::one('SELECT id, cuit, razon_social, email FROM clientes WHERE id=?', [$id]);
+  if (!$c) { echo '<div class="aviso error">Cliente inexistente.</div>'; layout_bottom(); exit; }
+  H::generar($id);
+  $cuenta = H::cuenta($id);
+  $saldo = H::saldo($id);
+  $fees = H::historialFees($id);
+  $feeAct = H::fee($id, date('Y-m'));
+?>
+<p style="margin:0 0 6px"><a href="honorarios.php?m=<?= h($mes) ?>">‹ Volver a honorarios</a></p>
+<div class="cab"><div><h1><?= h($c['razon_social']) ?></h1>
+  <p class="sub">CUIT <?= h(fmt_cuit($c['cuit'])) ?><?= copiar_cuit($c['cuit']) ?> · <a href="cliente.php?id=<?= $id ?>">Ver ficha</a></p></div></div>
+<div class="kpis-h">
+  <div><span>Fee vigente</span><b><?= $feeAct !== null ? $fmt($feeAct) : '—' ?></b></div>
+  <div><span>Saldo de la cuenta</span><b style="color:<?= $saldo > 0.5 ? 'var(--red)' : '#1a7e44' ?>"><?= $saldo > 0.5 ? $fmt($saldo) : ($saldo < -0.5 ? 'A favor ' . $fmt(-$saldo) : 'Al día') ?></b></div>
+  <?php $ultP = null; foreach (array_reverse($cuenta) as $m) if ($m['tipo'] === 'pago') { $ultP = $m; break; } ?>
+  <div><span>Último pago</span><b><?= $ultP ? $fmt($ultP['importe']) : '—' ?></b><?php if ($ultP): ?> <span style="display:inline"><?= h(date('d/m/Y', strtotime($ultP['fecha']))) ?></span><?php endif ?></div>
+</div>
+
+<div style="display:grid;grid-template-columns:minmax(0,2fr) minmax(280px,1fr);gap:16px;align-items:start" class="hon-grid">
+<div>
+  <h2 style="margin-top:0">Cuenta corriente</h2>
+  <div class="tabla"><div class="scroll">
+  <table class="cc">
+    <thead><tr><th>Fecha</th><th>Concepto</th><th class="num">Debe</th><th class="num">Haber</th><th class="num">Saldo</th><th></th></tr></thead>
+    <tbody>
+    <?php foreach (array_reverse($cuenta) as $m): $neg = H::signo($m['tipo']) < 0; ?>
+      <tr class="<?= $m['clave'] ? 'auto' : '' ?>">
+        <td style="white-space:nowrap"><?= h(date('d/m/Y', strtotime($m['fecha']))) ?></td>
+        <td><?= h($m['concepto']) ?><div class="cuit"><?= h(H::TIPOS[$m['tipo']] ?? $m['tipo']) ?><?= $m['medio'] ? ' · ' . h(H::MEDIOS[$m['medio']] ?? $m['medio']) : '' ?><?= $m['clave'] ? ' · automático' : ($m['usuario'] ? ' · ' . h($m['usuario']) : '') ?></div></td>
+        <td class="num"><?= !$neg ? $fmt($m['importe']) : '' ?></td>
+        <td class="num neg"><?= $neg ? $fmt($m['importe']) : '' ?></td>
+        <td class="num"><b><?= $m['saldo'] < -0.5 ? '−' . $fmt(-$m['saldo']) : $fmt(max(0, $m['saldo'])) ?></b></td>
+        <td><form method="post" onsubmit="return confirm('<?= $m['clave'] ? '¿Bonificar este honorario? Queda en $ 0.' : '¿Borrar este movimiento?' ?>')"><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="m" value="<?= h($mes) ?>"><input type="hidden" name="id" value="<?= $id ?>">
+          <input type="hidden" name="accion" value="borrar"><input type="hidden" name="cliente_id" value="<?= $id ?>"><input type="hidden" name="mov_id" value="<?= (int)$m['id'] ?>">
+          <?php if ((float)$m['importe'] > 0): ?><button class="x" title="<?= $m['clave'] ? 'Bonificar' : 'Borrar' ?>">×</button><?php endif ?></form></td>
+      </tr>
+    <?php endforeach ?>
+    <?php if (!$cuenta): ?><tr><td colspan="6" style="color:var(--mut);padding:20px;text-align:center">Sin movimientos. Definí el fee mensual a la derecha para que se empiecen a generar los honorarios.</td></tr><?php endif ?>
+    </tbody>
+  </table>
+  </div></div>
+</div>
+
+<div>
+  <div class="card">
+    <h3 style="margin:0 0 10px">Registrar movimiento</h3>
+    <form method="post" class="form-mov"><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="m" value="<?= h($mes) ?>"><input type="hidden" name="id" value="<?= $id ?>">
+      <input type="hidden" name="accion" value="mov"><input type="hidden" name="cliente_id" value="<?= $id ?>">
+      <label>Tipo<select name="tipo" onchange="this.form.querySelector('.medio').style.display=this.value==='pago'?'':'none'">
+        <option value="pago">Pago</option><option value="cargo">Cargo extra</option><option value="ajuste">Ajuste / bonificación</option></select></label>
+      <label>Fecha<input type="date" name="fecha" value="<?= date('Y-m-d') ?>" required></label>
+      <label>Importe<input name="importe" inputmode="decimal" required placeholder="0,00"></label>
+      <label class="medio">Medio<select name="medio"><?php foreach (H::MEDIOS as $k => $l): ?><option value="<?= $k ?>"><?= $l ?></option><?php endforeach ?></select></label>
+      <label style="grid-column:1/-1">Concepto<input name="concepto" placeholder="Ej.: DDJJ Ganancias anual, pago parcial, bonificación…"></label>
+      <button type="submit" style="grid-column:1/-1">Registrar</button>
+    </form>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <h3 style="margin:0 0 10px">Fee mensual</h3>
+    <form method="post" class="form-mov"><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="m" value="<?= h($mes) ?>"><input type="hidden" name="id" value="<?= $id ?>">
+      <input type="hidden" name="accion" value="fee"><input type="hidden" name="cliente_id" value="<?= $id ?>">
+      <label>Importe<input name="importe" inputmode="decimal" required value="<?= $feeAct !== null ? h(number_format($feeAct, 2, ',', '.')) : '' ?>"></label>
+      <label>Desde<input type="month" name="desde" value="<?= h($mes) ?>" required></label>
+      <label style="grid-column:1/-1">Nota<input name="nota" placeholder="Ej.: aumento semestral"></label>
+      <button type="submit" style="grid-column:1/-1">Guardar fee</button>
+    </form>
+    <?php if ($fees): ?>
+      <table style="font-size:13px;margin-top:12px"><thead><tr><th>Desde</th><th class="num">Fee</th><th></th></tr></thead><tbody>
+      <?php foreach ($fees as $fe): ?><tr><td><?= h(ucfirst(H::mesTexto($fe['desde']))) ?><?php if ($fe['nota']): ?><div class="cuit"><?= h($fe['nota']) ?></div><?php endif ?></td><td class="num"><?= $fmt($fe['importe']) ?></td>
+        <td><form method="post" onsubmit="return confirm('¿Quitar este fee? Se recalculan los honorarios desde ese mes.')"><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="m" value="<?= h($mes) ?>"><input type="hidden" name="id" value="<?= $id ?>">
+          <input type="hidden" name="accion" value="quitar_fee"><input type="hidden" name="cliente_id" value="<?= $id ?>"><input type="hidden" name="fee_id" value="<?= (int)$fe['id'] ?>"><button class="x" title="Quitar">×</button></form></td></tr>
+      <?php endforeach ?></tbody></table>
+    <?php endif ?>
+    <p class="nota" style="margin:8px 0 0">Al cambiar el fee desde un mes, se actualizan los honorarios ya generados de ese mes en adelante.</p>
+  </div>
+</div>
+</div>
+<style>@media (max-width:900px) { .hon-grid { grid-template-columns:1fr !important } }</style>
+<?php endif ?>
+<?php layout_bottom();

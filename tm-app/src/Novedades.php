@@ -11,6 +11,12 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.29', '2026-12-16', 'Honorarios y cuenta corriente (administradores)', [
+            'Nueva sección "Honorarios" en el menú de arriba, sólo para administradores.',
+            'Fee mensual por cliente con vigencia "desde" (al aumentarlo queda el historial); el honorario de cada mes se genera solo.',
+            'Resumen del mes: a cobrar, cobrado, deuda total y estado de cada cliente (al día, debe el mes, atrasado), con botón "Cobrado" para registrar el pago rápido.',
+            'Cuenta corriente de cada cliente: pagos (fecha y medio), cargos extra y bonificaciones, con saldo acumulado.',
+        ]],
         ['1.28', '2026-12-16', 'Tanda 1.1: recibos de SAC', [
             'En junio y diciembre aparece la tanda 1.1 con los recibos SAC: archivos CUILSAC.pdf en Sueldos / año / mes de ese mismo mes.',
             'Plazo: 30/06 (1ª cuota) y 18/12 (2ª cuota), con aviso si no se enviaron.',
