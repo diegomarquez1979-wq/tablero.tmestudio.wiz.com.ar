@@ -430,7 +430,8 @@ if (!$esCli):
 <?php
 // ---------- Impuestos y vencimientos ----------
 $impCli = TM\Obligaciones::delCliente($id);
-$hist = TM\Obligaciones::historial($id, 6);
+$mesesImp = (int)($_GET['meses'] ?? 6) === 12 ? 12 : 6;   // por defecto 6 meses; opción de ver 12
+$hist = TM\Obligaciones::historial($id, $mesesImp);
 $MES_C = ['', 'ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 $celdas = [];   // codigo => [mes => fila]
 foreach ($hist as $mes => $filasMes) foreach ($filasMes as $f) $celdas[$f['codigo']][$mes][] = $f;
@@ -438,7 +439,10 @@ $formas = TM\Obligaciones::formasPago($id);
 $ESTADO = ['programado' => ['t-blue', 'Débito'], 'cumplida' => ['t-ok', ''], 'vencida' => ['t-red', 'Vencido'], 'proxima' => ['t-amb', 'Por vencer'], 'pendiente' => ['t-blue', 'En fecha'], 'sin_fecha' => ['t-mut', 'Sin fecha']];
 ?>
 <h2 id="impuestos">Impuestos y vencimientos
-  <?php if (!$esCli): ?><a href="vencimientos.php" style="font-size:13px;font-weight:400;margin-left:8px">Calendario</a><?php endif ?></h2>
+  <span style="font-size:13px;font-weight:400;margin-left:8px">
+    <?php foreach ([6, 12] as $mm): ?><?php if ($mm === $mesesImp): ?><b style="margin-right:8px">Últimos <?= $mm ?> meses</b><?php else: ?><a href="?id=<?= $id ?>&amp;meses=<?= $mm ?>#impuestos" style="margin-right:8px">Últimos <?= $mm ?> meses</a><?php endif ?><?php endforeach ?>
+  </span>
+  <?php if (!$esCli): ?><a href="vencimientos.php" style="font-size:13px;font-weight:400;margin-left:4px">Calendario</a><?php endif ?></h2>
 <?php if (!$impCli): ?>
   <p style="color:var(--mut)">No hay impuestos cargados para este cliente.<?= !$esCli && $puede ? ' Marcalos abajo para empezar el seguimiento de vencimientos.' : '' ?></p>
 <?php else: ?>

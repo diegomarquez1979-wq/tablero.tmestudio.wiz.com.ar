@@ -26,7 +26,7 @@ final class Liquidaciones
         '152' => 'MONOTRIBUTO', '184' => 'MONOTRIBUTO',
         '1078' => 'AUTONOMOS',
         // Prefijos por impuesto en lugar de formulario: IIBB-cuit-DDJJ-1126.pdf
-        'iibb' => 'IIBB_ARBA', 'arba' => 'IIBB_ARBA', 'cm' => 'IIBB_CM', 'cm03' => 'IIBB_CM', 'fcm03' => 'IIBB_CM', 'cm05' => 'CM05', 'agip' => 'IIBB_CABA',
+        'iibb' => 'IIBB_ARBA', 'arba' => 'IIBB_ARBA', 'cm' => 'IIBB_CM', 'cm03' => 'IIBB_CM', 'fcm03' => 'IIBB_CM', 'cm05' => 'CM05', 'cmm' => 'IIBB_CM', 'cma' => 'CM05', 'agip' => 'IIBB_CABA',
         'perc' => 'ARBA_PERC', 'ret' => 'ARBA_RET', 'iva' => 'IVA', 'aut' => 'AUTONOMOS', 'mon' => 'MONOTRIBUTO',
         'gpf' => 'GAN_PH', 'gpj' => 'GAN_SOC', 'bp' => 'BP', 'sicore' => 'SICORE',
     ];

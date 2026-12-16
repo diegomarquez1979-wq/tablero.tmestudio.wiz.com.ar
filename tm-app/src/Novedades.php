@@ -11,6 +11,11 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.34', '2026-12-16', 'Carpetas de pagos, archivos de CM y 12 meses', [
+            'Sincronizar lee las carpetas «Pagos ARCA» y «Pagos ARBA» (en la carpeta del cliente o dentro de la del año: cliente / 2026 / Pagos ARCA) con la consulta de VEPs, el aviso de deudas de ARBA y Cuentas Tributarias, sin importar el nombre del archivo.',
+            'Convenio Multilateral en la carpeta CM: CMM-CUIT-DDJJ|VEP-MMAA.pdf (mensual, CM03) y CMA-CUIT-DDJJ|VEP-AAAA.pdf (anual, CM05).',
+            'Impuestos y vencimientos en la ficha: últimos 6 meses por defecto, con opción de ver 12.',
+        ]],
         ['1.33', '2026-12-16', 'Convenio Multilateral: retenciones y saldo a favor', [
             'Liquidación estimada por período: base imponible y, por jurisdicción, retenciones, percepciones, bancarias (SIRCREB) y saldo a favor anterior.',
             'Calcula el saldo a pagar o a favor de cada jurisdicción y lo guarda por mes; el saldo a favor que queda se propone solo en el mes siguiente.',
