@@ -42,7 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $puede) {
                 if (!$arch) throw new RuntimeException('no tiene comprobantes en Drive para esta tanda');
                 $mails = TM\Acceso::emailsReporte($cid);
                 if (!$mails) throw new RuntimeException('no tiene email');
-                [$asunto, $msj] = TM\EnvioComprobantes::textoTanda($t, $mes, $c['razon_social'], (float)$tw['total']);
+                [$asunto, $msj] = TM\EnvioComprobantes::textoTanda($t, $mes, $c['razon_social'], (float)$tw['total'], count($tw['recibos']), (int)$tw['docs'] - count($tw['recibos']));
                 TM\EnvioComprobantes::enviar($cid, $arch, $mails, $asunto, $msj, (string)$user['nombre'], $mes, $t);
                 $ok[] = $c['razon_social'];
             } catch (Throwable $e) { $mal[] = $c['razon_social'] . ': ' . $e->getMessage(); }

@@ -302,6 +302,8 @@ if (!$esCli):
   .paso-pie .tot { width:100%; font-weight:700 } .paso-pie .tot.cero { color:var(--ok) }
   .paso-pie .btn { height:34px; font-size:13.5px }
   .alerta-txt { color:#b42318; font-size:12.5px; margin-top:6px; font-weight:600 }
+  .paso .items li.grupo { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:#667085; border-top:0; padding:10px 0 2px }
+  .paso .items li.grupo + li { border-top:0 }
   .paso .items li.desc-cierre { color:var(--mut); font-size:13px; white-space:normal; line-height:1.45 }
   .paso-pie .btn { white-space:nowrap }
   .link-btn { background:none; border:0; padding:0; color:var(--acc); font-size:12.5px; cursor:pointer; text-decoration:underline; height:auto; min-height:0 }
@@ -332,8 +334,14 @@ if (!$esCli):
     </div>
     <?php if ($tN < 4): ?>
     <ul class="items">
-      <?php if ($tw['recibos']): ?><li><span class="ok-i"><?= icono('ok', 12) ?></span> Recibos de haberes <span class="cuit">(<?= count($tw['recibos']) ?>)</span></li>
-      <?php elseif ($tN === 1 && isset(TM\Obligaciones::delCliente($id)['F931'])): ?><li><span class="no-i">○</span> Recibos de haberes <span class="cuit">sin recibos en Sueldos</span></li><?php endif ?>
+      <?php if ($tN === 1 && ($tw['recibos'] || isset(TM\Obligaciones::delCliente($id)['F931']))): ?>
+        <li class="grupo">Recibos de haberes</li>
+        <?php if ($tw['recibos']): ?><li><span class="ok-i"><?= icono('ok', 12) ?></span> <?= count($tw['recibos']) ?> recibo<?= count($tw['recibos']) > 1 ? 's' : '' ?> <span class="cuit"><?= h(TM\Obligaciones::etiquetaPeriodo(TM\Tandas::periodoLiquidado($mesW))) ?></span>
+          <div class="docs-i"><?php foreach ($tw['recibos'] as $rc): ?><a href="comprobante.php?f=<?= h(rawurlencode($rc['id'])) ?>" target="_blank" rel="noopener" title="CUIL <?= h(fmt_cuit($rc['cuil'])) ?>"><?= h(substr($rc['cuil'], 2, 8)) ?></a><?php endforeach ?></div>
+          <div class="cuit" style="white-space:normal;margin-left:18px">Para imprimir, firmar y archivar</div></li>
+        <?php else: ?><li><span class="no-i">○</span> <span class="cuit">Sin recibos en la carpeta Sueldos</span></li><?php endif ?>
+        <?php if ($tw['items']): ?><li class="grupo">Monotributo y autónomos</li><?php endif ?>
+      <?php endif ?>
       <?php foreach ($tw['items'] as $it): ?>
         <li>
           <span class="<?= $it['liquidado'] ? 'ok-i' : 'no-i' ?>"><?= $it['liquidado'] ? icono('ok', 12) : '○' ?></span>

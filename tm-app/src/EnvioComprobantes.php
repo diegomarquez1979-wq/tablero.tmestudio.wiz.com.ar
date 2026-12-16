@@ -84,17 +84,18 @@ final class EnvioComprobantes
             }
             $detalle[Obligaciones::corto($f['codigo']) . ' ' . Obligaciones::etiquetaPeriodo($f['periodo'])] = $txt;
         }
-        $detalle['Total a pagar'] = $total > 0 ? $fmt($total) : 'Nada a pagar';
+        if ($porFila) $detalle['Total a pagar'] = $total > 0 ? $fmt($total) : 'Nada a pagar';   // sólo recibos: sin renglón de total
 
         $lineas = preg_split('/\R{2,}/', trim($mensaje)) ?: [];
         $lineas = array_values(array_filter($lineas, fn($l) => trim($l) !== ''));
         $saludo = 'Hola,';
         if ($lineas && preg_match('/^(hola|buen[oa]s?|estimad)/iu', $lineas[0]) && mb_strlen($lineas[0]) < 60) $saludo = array_shift($lineas);
         if ($lineas && preg_match('/^(saludos|abrazo|cordialmente|atte)/iu', (string)end($lineas))) array_pop($lineas);
-        $titulo = $total > 0 ? 'Tus DDJJ y VEP para pagar' : 'Tus DDJJ';
+        if ($recibos && !preg_match('/recibo/iu', implode(' ', $lineas))) $lineas[] = $porFila ? 'Además, ' . lcfirst(self::TXT_RECIBOS) : self::TXT_RECIBOS;
+        $titulo = $porFila ? ($total > 0 ? 'Tus DDJJ y VEP para pagar' : 'Tus DDJJ') . ($recibos ? ' y recibos de haberes' : '') : 'Recibos de haberes';
         Correo::html(implode(', ', $mails), trim($asunto) ?: 'DDJJ y VEP - ' . $c['razon_social'], [
             'titulo' => $titulo,
-            'preencabezado' => $total > 0 ? 'Total a pagar: ' . $fmt($total) . '.' : 'Te adjuntamos los comprobantes.',
+            'preencabezado' => $total > 0 ? 'Total a pagar: ' . $fmt($total) . '.' : ($recibos && !$porFila ? 'Recibos de haberes para imprimir, firmar y archivar.' : 'Te adjuntamos los comprobantes.'),
             'saludo' => $saludo,
             'parrafos' => $lineas ?: ['Te adjuntamos los comprobantes.'],
             'datos' => $detalle, 'datos_ancho' => 150,
@@ -107,18 +108,22 @@ final class EnvioComprobantes
         return ['adjuntos' => count($adj), 'total' => $total, 'detalle' => $detalle];
     }
 
-    /** Asunto y mensaje por defecto de una tanda. */
-    public static function textoTanda(int $t, string $mes, string $razon, float $total): array
+    public const TXT_RECIBOS = 'Compartimos los recibos de haberes del personal para su impresión, firma y archivo.';
+
+    /** Asunto y mensaje por defecto de una tanda, según lo que lleva (recibos, DDJJ y VEP). */
+    public static function textoTanda(int $t, string $mes, string $razon, float $total, int $recibos = 0, int $otros = 1): array
     {
         $meses = ['', 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
         $perLiq = Tandas::periodoLiquidado($mes);
         $mesLiq = $meses[(int)substr($perLiq, 4, 2)] . ' ' . substr($perLiq, 0, 4);
         $fmt = '$ ' . number_format($total, 2, ',', '.');
-        // Texto genérico para todas las tandas (el cliente no ve la palabra "tanda")
-        $asunto = 'DDJJ y VEP · ' . $mesLiq . ($total > 0 ? ' · a pagar ' . $fmt : '') . ' - ' . $razon;
-        $msj = "Hola,\n\nTe adjuntamos las DDJJ y VEP correspondientes a $mesLiq."
-            . ($total > 0 ? " Abajo tenés el detalle de lo que hay que pagar y sus vencimientos." : " Abajo tenés el detalle.")
-            . "\n\nCualquier consulta, estamos a disposición.\n\nSaludos,\nTablado Marquez · Estudio Contable";
+        // Texto genérico (el cliente no ve la palabra "tanda"); los recibos de haberes van aparte
+        $que = $recibos && $otros ? 'DDJJ, VEP y recibos de haberes' : ($recibos ? 'Recibos de haberes' : 'DDJJ y VEP');
+        $asunto = $que . ' · ' . $mesLiq . ($total > 0 ? ' · a pagar ' . $fmt : '') . ' - ' . $razon;
+        $par = [];
+        if ($otros) $par[] = "Te adjuntamos las DDJJ y VEP correspondientes a $mesLiq." . ($total > 0 ? ' Abajo tenés el detalle de lo que hay que pagar y sus vencimientos.' : ' Abajo tenés el detalle.');
+        if ($recibos) $par[] = $otros ? 'Además, ' . lcfirst(self::TXT_RECIBOS) : str_replace('del personal', "del personal de $mesLiq", self::TXT_RECIBOS);
+        $msj = "Hola,\n\n" . implode("\n\n", $par) . "\n\nCualquier consulta, estamos a disposición.\n\nSaludos,\nTablado Marquez · Estudio Contable";
         return [$asunto, $msj];
     }
 }

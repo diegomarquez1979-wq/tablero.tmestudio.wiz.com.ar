@@ -11,6 +11,10 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.27', '2026-12-16', 'Recibos de haberes aparte en la tanda 1', [
+            'En la tanda 1 los recibos de haberes van en su propio bloque, separados de monotributo y autónomos, con un enlace a cada recibo.',
+            'Si el mail lleva recibos, dice "Compartimos los recibos de haberes del personal para su impresión, firma y archivo." y el asunto lo indica ("Recibos de haberes" o "DDJJ, VEP y recibos de haberes").',
+        ]],
         ['1.26', '2026-12-16', 'VEP sin importe', [
             'Los VEP que quedaron guardados sin importe (leídos con una versión anterior) se vuelven a leer al sincronizar.',
             'Mientras tanto, la tanda avisa "VEP sin importe leído" en lugar de "Nada a pagar".',

@@ -59,7 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $msg = $_SESSION['flash_msg'] ?? ''; $err = $_SESSION['flash_err'] ?? ''; $selPrev = $_SESSION['flash_sel'] ?? $selTanda;
 unset($_SESSION['flash_msg'], $_SESSION['flash_err'], $_SESSION['flash_sel']);
 $envios = Db::all("SELECT creado, detalle FROM sync_log WHERE proceso='envio_comprobantes' AND ok=1 AND cliente_id=? ORDER BY id DESC LIMIT 5", [$id]);
-[$asuntoT, $mensajeT] = $tanda ? TM\EnvioComprobantes::textoTanda($tanda, $mesT, $c['razon_social'], (float)$tandaDatos['total']) : ['', "Hola,\n\nTe adjuntamos las declaraciones juradas y los VEP del mes. Abajo tenés el detalle de lo que hay que pagar y sus vencimientos.\n\nCualquier consulta, estamos a disposición.\n\nSaludos,\nTablado Marquez · Estudio Contable"];
+[$asuntoT, $mensajeT] = $tanda ? TM\EnvioComprobantes::textoTanda($tanda, $mesT, $c['razon_social'], (float)$tandaDatos['total'], count($tandaDatos['recibos']), (int)$tandaDatos['docs'] - count($tandaDatos['recibos'])) : ['', "Hola,\n\nTe adjuntamos las declaraciones juradas y los VEP del mes. Abajo tenés el detalle de lo que hay que pagar y sus vencimientos.\n\nCualquier consulta, estamos a disposición.\n\nSaludos,\nTablado Marquez · Estudio Contable"];
 $csrf = h($_SESSION['csrf']);
 
 layout_top('Enviar DDJJ y VEP · ' . $c['razon_social'], $user); ?>
