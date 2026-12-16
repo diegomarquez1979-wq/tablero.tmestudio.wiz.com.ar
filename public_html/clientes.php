@@ -147,6 +147,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $esAdmin) {
         } catch (Throwable $e) { $err = $e->getMessage(); }
     }
 
+    if ($accion === 'responsable') {
+        $rid = (int)($_POST['responsable_id'] ?? 0);
+        if ($rid && !Db::one("SELECT 1 FROM usuarios WHERE id=? AND rol<>'cliente'", [$rid])) $rid = 0;
+        Db::exec('UPDATE clientes SET responsable_id=? WHERE id=?', [$rid ?: null, (int)($_POST['id'] ?? 0)]);
+    }
+
     if ($accion === 'baja' || $accion === 'reactivar') {
         Db::exec('UPDATE clientes SET activo=? WHERE id=?', [$accion === 'reactivar' ? 1 : 0, (int)($_POST['id'] ?? 0)]);
         Db::exec("UPDATE usuarios SET activo=? WHERE rol='cliente' AND cliente_id=?", [$accion === 'reactivar' ? 1 : 0, (int)($_POST['id'] ?? 0)]);
@@ -297,16 +303,16 @@ layout_top('Clientes y usuarios', $user); ?>
 <h2>Clientes (<?= count($clientes) ?>)</h2>
 <div style="overflow-x:auto">
 <table>
-  <thead><tr><th>Razón social</th><th>CUIT</th><th>Condición IVA</th><th>Email de acceso</th><th>Contraseña de acceso</th><th>Responsable</th><th>Estado</th><th></th></tr></thead>
+  <thead><tr><th>Razón social</th><th>CUIT</th><th>Condición IVA</th><th>Email de acceso</th><th>Contraseña de acceso</th><th>Responsable</th><th>Estado</th></tr></thead>
   <tbody>
   <?php foreach ($clientes as $c): ?>
     <tr>
       <td><a class="fila-link" href="cliente.php?id=<?= (int)$c['id'] ?>"><?= h($c['razon_social']) ?></a></td>
       <td style="white-space:nowrap;font-variant-numeric:tabular-nums"><?= h(fmt_cuit($c['cuit'])) ?><?= copiar_cuit($c['cuit']) ?></td>
       <td><?= h($c['condicion_iva'] ?? '—') ?></td>
-      <td style="font-size:13px;white-space:nowrap"><?php if ($esAdmin): ?><form method="post" style="display:flex;gap:4px">
+      <td style="font-size:13px"><?php if ($esAdmin): ?><form method="post" style="display:flex;flex-wrap:wrap;gap:4px;width:218px">
         <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="id" value="<?= (int)$c['id'] ?>">
-        <input name="email_cliente" type="text" inputmode="email" value="<?= h($c['email'] ?? '') ?>" placeholder="<?= $c['admins'] ? 'acceso vía administrador' : 'sin email' ?>" style="padding:5px;width:210px" title="Uno o varios separados por coma. Vacío y ✓ le saca el email.">
+        <input name="email_cliente" type="text" inputmode="email" value="<?= h($c['email'] ?? '') ?>" placeholder="<?= $c['admins'] ? 'acceso vía administrador' : 'sin email' ?>" style="padding:5px;width:170px" title="Uno o varios separados por coma. Vacío y ✓ le saca el email.">
         <button name="accion" value="email_cliente" class="btn-sec" title="Guardar (vacío = sacarle el email)"<?= !empty($c['email']) ? ' onclick="if(this.form.email_cliente.value.trim()===\'\')return confirm(\'¿Sacarle el email a ' . h(addslashes($c['razon_social'])) . '? Deja de recibir mails y pierde su acceso propio al portal.\')"' : '' ?>>✓</button>
         <?php if (!empty($c['email'])): ?><button name="accion" value="invitar" class="btn-sec" onclick="return confirm('¿Enviar link de acceso a <?= h($c['email']) ?>?')">Invitar</button>
           <button name="accion" value="link" class="btn-sec" title="Genera un link de ingreso para copiar y mandar por WhatsApp (vale 2 días)">Link</button><?php endif ?>
@@ -314,20 +320,26 @@ layout_top('Clientes y usuarios', $user); ?>
       <td style="font-size:13px;white-space:nowrap"><?php if (empty($c['email'])): ?><span class="cuit">primero el email</span>
         <?php elseif ($esAdmin): ?><form method="post" style="display:flex;gap:4px;align-items:center">
           <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="id" value="<?= (int)$c['id'] ?>">
-          <input name="pass_cliente" type="text" autocomplete="off" minlength="8" placeholder="<?= in_array($c['metodo_cli'], ['password', 'ambos'], true) ? '•••••• (definida)' : 'vacío = generar' ?>" style="padding:5px;width:150px">
+          <input name="pass_cliente" type="text" autocomplete="off" minlength="8" placeholder="<?= in_array($c['metodo_cli'], ['password', 'ambos'], true) ? '•••••• (definida)' : 'vacío = generar' ?>" style="padding:5px;width:100px">
           <label title="Mandarle por mail la dirección del portal, su email y esta contraseña" style="font-size:12px;color:var(--mut);display:flex;gap:3px;align-items:center"><input type="checkbox" name="mail_pass" value="1">mail</label>
           <button name="accion" value="password" class="btn-sec" title="Guardar la contraseña (si lo dejás vacío se genera una)">✓</button>
         </form><?php else: ?><?= in_array($c['metodo_cli'], ['password', 'ambos'], true) ? 'Definida' : '—' ?><?php endif ?></td>
-      <td><?= h($c['responsable'] ?? '—') ?></td>
-      <td><?= $c['activo'] ? '<span class="tag t-ok">Activo</span>' : '<span class="tag t-mut">Inactivo</span>' ?></td>
-      <td style="white-space:nowrap"><?php if ($esAdmin): ?><form method="post" style="display:inline">
+      <td><?php if ($esAdmin): ?><form method="post" style="margin:0">
+        <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="id" value="<?= (int)$c['id'] ?>"><input type="hidden" name="accion" value="responsable">
+        <select name="responsable_id" onchange="this.form.submit()" style="padding:4px;width:130px;font-size:13px" title="Quién gestiona este cliente en el estudio"><option value="">—</option>
+          <?php $enLista = false; foreach ($usuarios as $u): $sel = (int)$u['id'] === (int)$c['responsable_id']; $enLista = $enLista || $sel; ?><option value="<?= (int)$u['id'] ?>"<?= $sel ? ' selected' : '' ?>><?= h($u['nombre']) ?></option><?php endforeach ?>
+          <?php if (!$enLista && $c['responsable_id']): ?><option value="<?= (int)$c['responsable_id'] ?>" selected><?= h(($c['responsable'] ?? '?') . ' (inactivo)') ?></option><?php endif ?>
+        </select><noscript><button class="btn-sec">✓</button></noscript></form>
+      <?php else: ?><?= h($c['responsable'] ?? '—') ?><?php endif ?></td>
+      <td style="white-space:nowrap"><?= $c['activo'] ? '<span class="tag t-ok">Activo</span>' : '<span class="tag t-mut">Inactivo</span>' ?>
+        <?php if ($esAdmin): ?><form method="post" style="display:flex;flex-direction:column;gap:4px;margin-top:6px;align-items:flex-start">
         <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="id" value="<?= (int)$c['id'] ?>">
         <button name="accion" value="actualizar_padron" class="btn-sec" title="<?= $c['padron_actualizado'] ? 'Última: ' . h(date('d/m/Y', strtotime($c['padron_actualizado']))) : 'Nunca consultado' ?>">Actualizar ARCA</button>
         <button name="accion" value="<?= $c['activo'] ? 'baja' : 'reactivar' ?>" class="btn-sec"><?= $c['activo'] ? 'Desactivar' : 'Reactivar' ?></button>
       </form><?php endif ?></td>
     </tr>
   <?php endforeach ?>
-  <?php if (!$clientes): ?><tr><td colspan="8" style="color:var(--mut)">Todavía no hay clientes.</td></tr><?php endif ?>
+  <?php if (!$clientes): ?><tr><td colspan="7" style="color:var(--mut)">Todavía no hay clientes.</td></tr><?php endif ?>
   </tbody>
 </table>
 </div>

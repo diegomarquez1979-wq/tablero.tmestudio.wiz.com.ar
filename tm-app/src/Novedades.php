@@ -11,6 +11,10 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.42', '2026-12-16', 'Responsable del cliente', [
+            'Clientes: la columna Responsable es un desplegable con los usuarios del estudio; al elegir uno se guarda solo. Sólo lo cambian los administradores.',
+            'La tabla de clientes ya no tiene scroll horizontal: Invitar y Link van debajo del email, y Actualizar ARCA y Desactivar debajo del estado.',
+        ]],
         ['1.41', '2026-12-16', 'Anticipos del año siguiente', [
             'Anticipos de Ganancias y de Bienes Personales: el período es el año siguiente. El anticipo 3 que vence en diciembre de 2026 es «Anticipo 3° 2027».',
             'Se corrió un año el calendario y lo que ya estaba cargado de anticipos (presentaciones, importes, liquidador y VEP). Lo leído de archivos AG-nro-VEP-aaaa.pdf ya venía con el año correcto y no cambia.',
