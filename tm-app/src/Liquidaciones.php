@@ -302,6 +302,17 @@ final class Liquidaciones
             return self::procesarArba($a, $n, $cid, $c, $cod, $per, $fArch, $carpeta . ' / ' . $archivo);
         }
 
+        // Convenio Multilateral: la CM03 se guarda por jurisdicción (y sigue con la marca de presentación general)
+        $notaCm = '';
+        if ($n['tipo'] === 'DDJJ' && $cod === 'IIBB_CM' && ($cm = ConvenioMultilateral::leerCm03(self::texto($bytes)))) {
+            if ($cm['cuit'] && $cm['cuit'] !== $n['cuit']) throw new RuntimeException("La CM03 es de la CUIT {$cm['cuit']} y el archivo dice {$n['cuit']}.");
+            ConvenioMultilateral::importarCm03($cid, $cm, $carpeta . ' / ' . $archivo);
+            $per = $cm['periodo'];
+            $etq = Obligaciones::corto($cod) . ' ' . Obligaciones::etiquetaPeriodo($per);
+            $notaCm = ' · CM03 por jurisdicción: ' . implode(', ', array_map(fn($k) => ConvenioMultilateral::JURISDICCIONES[$k] ?? $k, array_keys($cm['jurisdicciones'])))
+                . ($cm['sin_codigo'] ? ' · no reconocí: ' . implode(', ', $cm['sin_codigo']) : '');
+        }
+
         if ($n['tipo'] === 'DDJJ') {
             // F.2051 (Portal IVA): lector completo, ya marca la presentación y el saldo a pagar
             if ($cod === 'IVA') {
@@ -327,7 +338,7 @@ final class Liquidaciones
             if (!$yaEsta) Obligaciones::marcar($cid, $cod, $per, $fecha, $nro, $fecha === $fArch ? 'fecha tomada del archivo' : null, null, 'acuse ' . self::etqForm($n['form']));
             if ($imp !== null) Obligaciones::guardarImporte($cid, $cod, $per, $imp, null);
             return ['cliente_id' => $cid, 'detalle' => "{$c['razon_social']} · $etq · DDJJ presentada el " . date('d/m/Y', strtotime($fecha))
-                . ($nro ? " · transacción $nro" : '') . ($imp !== null ? ' · a pagar $ ' . number_format($imp, 2, ',', '.') : '')];
+                . ($nro ? " · transacción $nro" : '') . ($imp !== null ? ' · a pagar $ ' . number_format($imp, 2, ',', '.') : '') . $notaCm];
         }
 
         // VEP: confirma n° de transacción e importe (no el pago)

@@ -11,6 +11,12 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.35', '2026-12-16', 'Lectura de la DDJJ CM03', [
+            'La CM03 (CMM-CUIT-DDJJ-MMAA.pdf en la carpeta CM) se lee por jurisdicción: impuesto determinado, valores que restan y suman, saldo a favor y a pagar, con fecha y n.º de transacción.',
+            'En la ficha, Convenio Multilateral muestra la DDJJ real del período; la estimación queda como detalle.',
+            'El saldo a favor de cada jurisdicción se propone solo como saldo a favor anterior del mes siguiente.',
+            'Si el cliente no tenía jurisdicciones cargadas, se arman con las de la CM03 (quedan para completar coeficientes y alícuotas).',
+        ]],
         ['1.34', '2026-12-16', 'Carpetas de pagos, archivos de CM y 12 meses', [
             'Sincronizar lee las carpetas «Pagos ARCA» y «Pagos ARBA» (en la carpeta del cliente o dentro de la del año: cliente / 2026 / Pagos ARCA) con la consulta de VEPs, el aviso de deudas de ARBA y Cuentas Tributarias, sin importar el nombre del archivo.',
             'Convenio Multilateral en la carpeta CM: CMM-CUIT-DDJJ|VEP-MMAA.pdf (mensual, CM03) y CMA-CUIT-DDJJ|VEP-AAAA.pdf (anual, CM05).',

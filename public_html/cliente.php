@@ -848,9 +848,32 @@ if (TM\ConvenioMultilateral::aplica($id)):
     </tbody>
   </table>
   <?php if (!$esCli): $liq = TM\ConvenioMultilateral::liquidar($cmV, $baseCm, $dedCm); $MESCM = ['', 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']; ?>
-  <h3 style="margin:18px 0 6px;font-size:15px">Liquidación estimada · <?= h(ucfirst($MESCM[(int)$dPerCm->format('n')]) . ' ' . $dPerCm->format('Y')) ?>
+  <?php $djCm = TM\ConvenioMultilateral::ddjj($id, $perCm); ?>
+  <h3 style="margin:18px 0 6px;font-size:15px"><?= $djCm ? 'DDJJ CM03' : 'Liquidación estimada' ?> · <?= h(ucfirst($MESCM[(int)$dPerCm->format('n')]) . ' ' . $dPerCm->format('Y')) ?>
     <span style="font-weight:400;font-size:13px;margin-left:8px"><a href="?id=<?= $id ?>&amp;cm_per=<?= $perAntCm ?>#cm">‹ anterior</a> · <a href="?id=<?= $id ?>&amp;cm_per=<?= $dPerCm->modify('+1 month')->format('Ym') ?>#cm">siguiente ›</a></span>
-    <?php if (!$datPer['guardado']): ?><span class="tag t-mut" style="margin-left:6px">sin guardar</span><?php endif ?></h3>
+    <?php if ($djCm): ?><span class="tag t-ok" style="margin-left:6px">presentada</span><?php elseif (!$datPer['guardado']): ?><span class="tag t-mut" style="margin-left:6px">sin guardar</span><?php endif ?></h3>
+  <?php if ($djCm): ?>
+    <p class="cuit" style="white-space:normal;margin:0 0 6px"><?= h($djCm['secuencia'] ?: 'Original') ?><?= $djCm['presentada'] ? ' · presentada el ' . h(date('d/m/Y H:i', strtotime($djCm['presentada']))) : '' ?><?= $djCm['transaccion'] ? ' · transacción ' . h($djCm['transaccion']) : '' ?><?= $djCm['nro_formulario'] ? ' · formulario ' . h($djCm['nro_formulario']) : '' ?></p>
+    <table style="font-size:13.5px">
+      <thead><tr><th>Jurisdicción</th><th class="num">Impuesto determinado</th><th class="num">Valores que restan</th><th class="num">Valores que suman</th><th class="num">Saldo</th></tr></thead>
+      <tbody>
+      <?php $totDj = ['determinado' => 0, 'restan' => 0, 'suman' => 0, 'favor_contrib' => 0, 'pagar' => 0, 'favor_fisco' => 0];
+        foreach ($djCm['jurisdicciones'] as $j): foreach ($totDj as $kk => $_) $totDj[$kk] += (float)$j[$kk]; ?>
+        <tr><td><?= h($CMJ[$j['jurisdiccion']] ?? $j['jurisdiccion']) ?> <span class="cuit"><?= h($j['jurisdiccion']) ?></span></td>
+          <td class="num"><?= $fmtCm($j['determinado']) ?></td>
+          <td class="num"><?= (float)$j['restan'] > 0 ? '−' . $fmtCm($j['restan']) : '—' ?></td>
+          <td class="num"><?= (float)$j['suman'] > 0 ? $fmtCm($j['suman']) : '—' ?></td>
+          <td class="num"><?php if ((float)$j['pagar'] > 0.005): ?><b><?= $fmtCm($j['pagar']) ?></b><div class="cuit">a pagar</div>
+            <?php elseif ((float)$j['favor_contrib'] > 0.005): ?><b style="color:#1a7e44"><?= $fmtCm($j['favor_contrib']) ?></b><div class="cuit">a favor del contribuyente</div>
+            <?php elseif ((float)$j['favor_fisco'] > 0.005): ?><b><?= $fmtCm($j['favor_fisco']) ?></b><div class="cuit">a favor del fisco</div><?php else: ?>$ 0,00<?php endif ?></td></tr>
+      <?php endforeach ?>
+      </tbody>
+      <tfoot><tr><td><b>Total</b></td><td class="num"><b><?= $fmtCm($totDj['determinado']) ?></b></td><td class="num"><b><?= $totDj['restan'] > 0 ? '−' . $fmtCm($totDj['restan']) : '—' ?></b></td><td class="num"><b><?= $totDj['suman'] > 0 ? $fmtCm($totDj['suman']) : '—' ?></b></td>
+        <td class="num"><b><?= $fmtCm($djCm['total_pagar'] ?? $totDj['pagar']) ?></b><div class="cuit">a pagar</div><?php if ($totDj['favor_contrib'] > 0.005): ?><div class="cuit" style="color:#1a7e44">+ <?= $fmtCm($totDj['favor_contrib']) ?> a favor</div><?php endif ?></td></tr></tfoot>
+    </table>
+    <p class="nota">Datos de la DDJJ CM03 leída de la carpeta CM. «Valores que restan»: retenciones, percepciones, recaudaciones bancarias y saldo a favor anterior. El saldo a favor de cada jurisdicción se propone como «saldo a favor anterior» del mes siguiente.</p>
+    <details style="margin-bottom:10px"><summary style="font-size:13px;color:var(--acc);cursor:pointer">Ver la estimación con coeficientes y alícuotas</summary>
+  <?php endif ?>
   <p class="cuit" style="white-space:normal;margin:0 0 6px">Base imponible <?= $fmtCm($baseCm) ?><?= !$datPer['guardado'] && $baseCm > 0 ? ' (ventas netas del período según Mis Comprobantes)' : '' ?></p>
   <table style="font-size:13.5px">
     <thead><tr><th>Jurisdicción</th><th class="num">Base atribuible</th><th class="num">Impuesto</th><th class="num">Retenciones, percepciones y bancarias</th><th class="num">Saldo a favor anterior</th><th class="num">Saldo</th></tr></thead>
@@ -868,6 +891,7 @@ if (TM\ConvenioMultilateral::aplica($id)):
       <td class="num"><b><?= $fmtCm($liq['tot']['pagar']) ?></b><div class="cuit">a pagar</div><?php if ($liq['tot']['favor'] > 0.005): ?><div class="cuit" style="color:#1a7e44">+ <?= $fmtCm($liq['tot']['favor']) ?> a favor</div><?php endif ?></td></tr></tfoot>
   </table>
   <p class="nota">Estimado: base × coeficiente × alícuota, menos retenciones, percepciones, recaudaciones bancarias y saldo a favor de cada jurisdicción. Un saldo a favor no compensa otra jurisdicción. El impuesto real sale de la DDJJ CM03.</p>
+  <?php if ($djCm): ?></details><?php endif ?>
   <?php if ($puede): ?>
   <details class="card"<?= !$datPer['guardado'] ? ' open' : '' ?>>
     <summary style="font-weight:600;color:var(--acc)">Cargar base y deducciones de <?= h($MESCM[(int)$dPerCm->format('n')] . ' ' . $dPerCm->format('Y')) ?></summary>
@@ -904,14 +928,14 @@ if (TM\ConvenioMultilateral::aplica($id)):
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;font-size:13px">
       <label>Vigente desde<input type="month" name="cm_desde" required value="<?= h($cmV ? substr($cmV['desde'], 0, 4) . '-' . substr($cmV['desde'], 4, 2) : date('Y-m')) ?>" style="width:100%;padding:6px"></label>
       <label>Régimen<select name="cm_regimen" style="width:100%;padding:6px"><?php foreach (TM\ConvenioMultilateral::REGIMENES as $k => $l): ?><option value="<?= $k ?>"<?= ($cmV['regimen'] ?? 'general') === $k ? ' selected' : '' ?>><?= h($l) ?></option><?php endforeach ?></select></label>
-      <label>Jurisdicción sede<select name="cm_sede" style="width:100%;padding:6px"><option value="">—</option><?php foreach ($CMJ as $k => $l): ?><option value="<?= $k ?>"<?= ($cmV['sede'] ?? '') === $k ? ' selected' : '' ?>><?= $k ?> · <?= h($l) ?></option><?php endforeach ?></select></label>
+      <label>Jurisdicción sede<select name="cm_sede" style="width:100%;padding:6px"><option value="">—</option><?php foreach ($CMJ as $k => $l): ?><option value="<?= $k ?>"<?= ($cmV['sede'] ?? '') === (string)$k ? ' selected' : '' ?>><?= $k ?> · <?= h($l) ?></option><?php endforeach ?></select></label>
       <label>N.º de inscripción CM<input name="cm_insc" value="<?= h($cmV['nro_inscripcion'] ?? '') ?>" style="width:100%;padding:6px"></label>
     </div>
     <table style="font-size:13.5px;margin-top:12px" id="cmTabla">
       <thead><tr><th>Jurisdicción</th><th class="num">Coeficiente unificado</th><th class="num">Alícuota %</th><th></th></tr></thead>
       <tbody>
       <?php foreach ($filasForm as $fj): ?>
-        <tr><td><select name="cm_j[]" style="padding:5px;width:100%"><option value="">— elegir —</option><?php foreach ($CMJ as $k => $l): ?><option value="<?= $k ?>"<?= $fj['jurisdiccion'] === $k ? ' selected' : '' ?>><?= $k ?> · <?= h($l) ?></option><?php endforeach ?></select></td>
+        <tr><td><select name="cm_j[]" style="padding:5px;width:100%"><option value="">— elegir —</option><?php foreach ($CMJ as $k => $l): ?><option value="<?= $k ?>"<?= (string)$fj['jurisdiccion'] === (string)$k ? ' selected' : '' ?>><?= $k ?> · <?= h($l) ?></option><?php endforeach ?></select></td>
           <td class="num"><input name="cm_coef[]" class="cm-coef" inputmode="decimal" placeholder="0,0000" value="<?= $fj['coeficiente'] !== '' ? h(number_format((float)$fj['coeficiente'], 4, ',', '')) : '' ?>" style="width:110px;padding:5px;text-align:right"></td>
           <td class="num"><input name="cm_alic[]" inputmode="decimal" placeholder="3,5" value="<?= $fj['alicuota'] !== null ? h(rtrim(rtrim(number_format((float)$fj['alicuota'], 4, ',', ''), '0'), ',')) : '' ?>" style="width:80px;padding:5px;text-align:right"></td>
           <td><button type="button" class="x" title="Quitar" onclick="const tr=this.closest('tr');tr.querySelectorAll('input').forEach(i=>i.value='');tr.querySelector('select').value='';cmSuma()">×</button></td></tr>

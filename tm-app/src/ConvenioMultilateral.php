@@ -52,6 +52,103 @@ final class ConvenioMultilateral
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     }
 
+    // ---------- DDJJ mensual CM03 (SIFERE) ----------
+
+    public static function asegurarTablasDdjj(): void
+    {
+        static $ok = false; if ($ok) return; $ok = true;
+        self::asegurarTablas();
+        Db::exec("CREATE TABLE IF NOT EXISTS cm_ddjj (
+            cliente_id INT NOT NULL, periodo CHAR(6) NOT NULL, secuencia VARCHAR(30) NULL, estado VARCHAR(30) NULL,
+            sede CHAR(3) NULL, nro_formulario VARCHAR(20) NULL, verificador VARCHAR(20) NULL, transaccion VARCHAR(20) NULL,
+            presentada DATETIME NULL, total_pagar DECIMAL(16,2) NULL, archivo VARCHAR(300) NULL, leido DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (cliente_id, periodo)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        Db::exec("CREATE TABLE IF NOT EXISTS cm_ddjj_jur (
+            cliente_id INT NOT NULL, periodo CHAR(6) NOT NULL, jurisdiccion CHAR(3) NOT NULL,
+            determinado DECIMAL(16,2) NOT NULL DEFAULT 0, restan DECIMAL(16,2) NOT NULL DEFAULT 0, suman DECIMAL(16,2) NOT NULL DEFAULT 0,
+            favor_contrib DECIMAL(16,2) NOT NULL DEFAULT 0, favor_fisco DECIMAL(16,2) NOT NULL DEFAULT 0, pagar DECIMAL(16,2) NOT NULL DEFAULT 0,
+            PRIMARY KEY (cliente_id, periodo, jurisdiccion)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    }
+
+    /** Código de jurisdicción a partir del nombre que trae la DDJJ ("BUENOS AIRES", "CABA", "SANTA FE"…). */
+    public static function codigoJurisdiccion(string $nombre): ?string
+    {
+        $n = fn(string $x) => preg_replace('/[^A-Z]/', '', strtoupper((string)iconv('UTF-8', 'ASCII//TRANSLIT', $x)));
+        $k = $n($nombre);
+        $alias = ['CIUDADAUTONOMADEBUENOSAIRES' => '901', 'CAPITALFEDERAL' => '901', 'CIUDADDEBUENOSAIRES' => '901', 'PROVINCIADEBUENOSAIRES' => '902',
+                  'TIERRADELFUEGOANTARTIDAEISLASDELATLANTICOSUR' => '923', 'SGODELESTERO' => '922'];
+        if (isset($alias[$k])) return $alias[$k];
+        foreach (self::JURISDICCIONES as $cod => $nom) if ($n($nom) === $k) return (string)$cod;
+        return null;
+    }
+
+    public static function esCm03(string $texto): bool
+    {
+        return (bool)preg_match('/CONVENIO\s+MULTILATERAL/i', $texto) && (bool)preg_match('/\bCM\s*03\b/i', $texto) && str_contains(strtoupper($texto), 'JURISDICCI');
+    }
+
+    /** Lee la DDJJ CM03: cabecera y, por jurisdicción, determinado, restan, suman, a favor contribuyente, a favor fisco y a pagar. */
+    public static function leerCm03(string $t): ?array
+    {
+        if (!self::esCm03($t)) return null;
+        $num = fn(string $v) => (float)str_replace(',', '.', str_replace('.', '', $v));
+        $g = fn(string $re) => preg_match($re, $t, $m) ? trim($m[1]) : null;
+        $out = [
+            'cuit' => ($c = $g('/CUIT:\s*([\d-]{11,13})/')) ? preg_replace('/\D/', '', $c) : null,
+            'periodo' => $g('/Anticipo:\s*(\d{6})/'),
+            'sede' => $g('/Sede:\s*(\d{3})/'),
+            'secuencia' => $g('/Secuencia:\s*([^\n]+?)\s*(?:\n|$)/'),
+            'estado' => $g('/Estado:\s*([A-ZÁÉÍÓÚ ]+?)\s*(?:\n|$)/u'),
+            'nro_formulario' => $g('/N.\s*Formulario:\s*(\d+)/u'),
+            'verificador' => $g('/Verificador:\s*(\d+)/'),
+            'transaccion' => $g('/Transacci[oó]n:\s*(\d+)/u'),
+            'presentada' => preg_match('#presentada el (\d{2})/(\d{2})/(\d{4})(?:\s*-\s*(\d{2}:\d{2}(?::\d{2})?))?#i', $t, $m) ? "{$m[3]}-{$m[2]}-{$m[1]}" . (!empty($m[4]) ? ' ' . $m[4] : '') : null,
+            'total_pagar' => ($v = $g('/Total a pagar:\s*\$?\s*([\d.]+,\d{2})/i')) !== null ? $num($v) : null,
+            'jurisdicciones' => [], 'sin_codigo' => [],
+        ];
+        $m6 = '\$?\s*(-?[\d.]+,\d{2})';
+        if (preg_match_all('/^\s*([A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ .]+?)\s+' . implode('\s+', array_fill(0, 6, $m6)) . '\s*$/mu', $t, $rows, PREG_SET_ORDER)) {
+            foreach ($rows as $r) {
+                $nom = trim($r[1]);
+                if (preg_match('/^TOTAL/i', $nom)) continue;
+                $cod = self::codigoJurisdiccion($nom);
+                if (!$cod) { $out['sin_codigo'][] = $nom; continue; }
+                $out['jurisdicciones'][$cod] = ['nombre' => $nom, 'determinado' => $num($r[2]), 'restan' => $num($r[3]), 'suman' => $num($r[4]),
+                    'favor_contrib' => $num($r[5]), 'favor_fisco' => $num($r[6]), 'pagar' => $num($r[7])];
+            }
+        }
+        return $out['periodo'] && $out['jurisdicciones'] ? $out : null;
+    }
+
+    public static function importarCm03(int $cid, array $d, string $archivo): void
+    {
+        self::asegurarTablasDdjj();
+        Db::exec('REPLACE INTO cm_ddjj (cliente_id, periodo, secuencia, estado, sede, nro_formulario, verificador, transaccion, presentada, total_pagar, archivo) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+            [$cid, $d['periodo'], $d['secuencia'], $d['estado'], $d['sede'], $d['nro_formulario'], $d['verificador'], $d['transaccion'], $d['presentada'], $d['total_pagar'], mb_substr($archivo, 0, 300)]);
+        // Sin jurisdicciones cargadas: se arman con las de la DDJJ (coeficientes y alícuotas quedan para completar)
+        if (!Db::one('SELECT 1 FROM cm_config WHERE cliente_id=? LIMIT 1', [$cid])) {
+            Db::exec('INSERT INTO cm_config (cliente_id, desde, regimen, sede, nota, usuario) VALUES (?,?,?,?,?,?)',
+                [$cid, $d['periodo'], 'general', $d['sede'] && isset(self::JURISDICCIONES[$d['sede']]) ? $d['sede'] : null, 'Jurisdicciones tomadas de la CM03: completá coeficientes y alícuotas', 'CM03']);
+            foreach (array_keys($d['jurisdicciones']) as $cod) Db::exec('INSERT INTO cm_jurisdicciones (cliente_id, desde, jurisdiccion, coeficiente, alicuota) VALUES (?,?,?,0,NULL)', [$cid, $d['periodo'], (string)$cod]);
+        }
+        Db::exec('DELETE FROM cm_ddjj_jur WHERE cliente_id=? AND periodo=?', [$cid, $d['periodo']]);
+        foreach ($d['jurisdicciones'] as $cod => $j)
+            Db::exec('INSERT INTO cm_ddjj_jur (cliente_id, periodo, jurisdiccion, determinado, restan, suman, favor_contrib, favor_fisco, pagar) VALUES (?,?,?,?,?,?,?,?,?)',
+                [$cid, $d['periodo'], $cod, $j['determinado'], $j['restan'], $j['suman'], $j['favor_contrib'], $j['favor_fisco'], $j['pagar']]);
+    }
+
+    /** DDJJ CM03 guardada de un período (cabecera + jurisdicciones), o null. */
+    public static function ddjj(int $cid, string $per): ?array
+    {
+        self::asegurarTablasDdjj();
+        $c = Db::one('SELECT * FROM cm_ddjj WHERE cliente_id=? AND periodo=?', [$cid, $per]);
+        if (!$c) return null;
+        $c['jurisdicciones'] = Db::all('SELECT * FROM cm_ddjj_jur WHERE cliente_id=? AND periodo=? ORDER BY determinado DESC, jurisdiccion', [$cid, $per]);
+        return $c;
+    }
+
     public const DEDUCCIONES = ['retenciones' => 'Retenciones', 'percepciones' => 'Percepciones', 'bancarias' => 'Bancarias (SIRCREB)', 'saldo_favor' => 'Saldo a favor anterior'];
 
     /** Datos guardados de un período: ['base' => float|null, 'ded' => [jur => [retenciones, percepciones, bancarias, saldo_favor]]] */
@@ -88,6 +185,11 @@ final class ConvenioMultilateral
     /** Saldo a favor que deja un período en cada jurisdicción (para proponerlo como "saldo a favor anterior" del siguiente). */
     public static function favorQueDeja(int $cid, string $per): array
     {
+        if ($dj = self::ddjj($cid, $per)) {
+            $out = [];
+            foreach ($dj['jurisdicciones'] as $j) if ((float)$j['favor_contrib'] > 0.005) $out[$j['jurisdiccion']] = (float)$j['favor_contrib'];
+            return $out;
+        }
         $p = self::periodo($cid, $per);
         $cfg = self::vigente($cid, $per);
         if (!$p['guardado'] || !$cfg) return [];

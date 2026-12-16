@@ -14,7 +14,7 @@ final class Drive
     private const API = 'https://www.googleapis.com/drive/v3';
     private static ?string $token = null;
     /** Versión del lector: al subirla, los archivos que antes quedaron ignorados o con error se vuelven a intentar. */
-    private const LECTOR = 5;   // 5: VEP guardados sin importe se releen; 4: recibos y mon-CUIT-MMAA.pdf; 3: pago electrónico ARBA
+    private const LECTOR = 6;   // 6: CMM/CMA de Convenio Multilateral (CM03); 5: VEP sin importe; 4: recibos y mon-CUIT-MMAA.pdf; 3: pago electrónico ARBA
 
     public static function asegurarTablas(): void
     {
