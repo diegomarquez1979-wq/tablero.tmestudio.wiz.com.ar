@@ -38,6 +38,77 @@ final class ConvenioMultilateral
             coeficiente DECIMAL(10,6) NOT NULL DEFAULT 0, alicuota DECIMAL(7,4) NULL,
             PRIMARY KEY (cliente_id, desde, jurisdiccion)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        // Liquidación mensual estimada: base imponible del período y deducciones por jurisdicción
+        Db::exec("CREATE TABLE IF NOT EXISTS cm_periodos (
+            cliente_id INT NOT NULL, periodo CHAR(6) NOT NULL, base DECIMAL(16,2) NOT NULL DEFAULT 0,
+            usuario VARCHAR(120) NULL, actualizado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (cliente_id, periodo)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        Db::exec("CREATE TABLE IF NOT EXISTS cm_deducciones (
+            cliente_id INT NOT NULL, periodo CHAR(6) NOT NULL, jurisdiccion CHAR(3) NOT NULL,
+            retenciones DECIMAL(16,2) NOT NULL DEFAULT 0, percepciones DECIMAL(16,2) NOT NULL DEFAULT 0,
+            bancarias DECIMAL(16,2) NOT NULL DEFAULT 0, saldo_favor DECIMAL(16,2) NOT NULL DEFAULT 0,
+            PRIMARY KEY (cliente_id, periodo, jurisdiccion)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    }
+
+    public const DEDUCCIONES = ['retenciones' => 'Retenciones', 'percepciones' => 'Percepciones', 'bancarias' => 'Bancarias (SIRCREB)', 'saldo_favor' => 'Saldo a favor anterior'];
+
+    /** Datos guardados de un período: ['base' => float|null, 'ded' => [jur => [retenciones, percepciones, bancarias, saldo_favor]]] */
+    public static function periodo(int $cid, string $per): array
+    {
+        self::asegurarTablas();
+        $p = Db::one('SELECT base FROM cm_periodos WHERE cliente_id=? AND periodo=?', [$cid, $per]);
+        $ded = [];
+        foreach (Db::all('SELECT * FROM cm_deducciones WHERE cliente_id=? AND periodo=?', [$cid, $per]) as $d) $ded[$d['jurisdiccion']] = $d;
+        return ['base' => $p ? (float)$p['base'] : null, 'ded' => $ded, 'guardado' => (bool)$p];
+    }
+
+    /**
+     * Liquidación estimada por jurisdicción: impuesto = base × coeficiente × alícuota;
+     * saldo = impuesto − retenciones − percepciones − bancarias − saldo a favor anterior (positivo: a pagar; negativo: a favor).
+     */
+    public static function liquidar(array $config, float $base, array $ded): array
+    {
+        $d = self::distribuir($config, $base);
+        $tot = ['base' => 0, 'impuesto' => 0, 'deducciones' => 0, 'pagar' => 0, 'favor' => 0];
+        foreach ($d['filas'] as &$f) {
+            $x = $ded[$f['jurisdiccion']] ?? [];
+            $f['retenciones'] = (float)($x['retenciones'] ?? 0); $f['percepciones'] = (float)($x['percepciones'] ?? 0);
+            $f['bancarias'] = (float)($x['bancarias'] ?? 0); $f['saldo_favor'] = (float)($x['saldo_favor'] ?? 0);
+            $f['deducciones'] = round($f['retenciones'] + $f['percepciones'] + $f['bancarias'] + $f['saldo_favor'], 2);
+            $f['saldo'] = round((float)$f['impuesto'] - $f['deducciones'], 2);
+            $tot['base'] += $f['base']; $tot['impuesto'] += (float)$f['impuesto']; $tot['deducciones'] += $f['deducciones'];
+            if ($f['saldo'] > 0) $tot['pagar'] += $f['saldo']; else $tot['favor'] += -$f['saldo'];
+        }
+        unset($f);
+        return ['filas' => $d['filas'], 'tot' => array_map(fn($v) => round($v, 2), $tot)];
+    }
+
+    /** Saldo a favor que deja un período en cada jurisdicción (para proponerlo como "saldo a favor anterior" del siguiente). */
+    public static function favorQueDeja(int $cid, string $per): array
+    {
+        $p = self::periodo($cid, $per);
+        $cfg = self::vigente($cid, $per);
+        if (!$p['guardado'] || !$cfg) return [];
+        $out = [];
+        foreach (self::liquidar($cfg, (float)$p['base'], $p['ded'])['filas'] as $f) if ($f['saldo'] < -0.005) $out[$f['jurisdiccion']] = -$f['saldo'];
+        return $out;
+    }
+
+    public static function guardarPeriodo(int $cid, string $per, float $base, array $ded, string $usuario): void
+    {
+        self::asegurarTablas();
+        if (!preg_match('/^\d{6}$/', $per)) throw new \RuntimeException('Período inválido.');
+        if ($base < 0) throw new \RuntimeException('La base imponible no puede ser negativa.');
+        Db::exec('INSERT INTO cm_periodos (cliente_id, periodo, base, usuario) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE base=VALUES(base), usuario=VALUES(usuario), actualizado=NOW()', [$cid, $per, $base, $usuario]);
+        Db::exec('DELETE FROM cm_deducciones WHERE cliente_id=? AND periodo=?', [$cid, $per]);
+        foreach ($ded as $j => $x) {
+            if (!isset(self::JURISDICCIONES[$j])) continue;
+            $v = array_map(fn($k) => max(0, (float)($x[$k] ?? 0)), array_keys(self::DEDUCCIONES));
+            if (array_sum($v) <= 0) continue;
+            Db::exec('INSERT INTO cm_deducciones (cliente_id, periodo, jurisdiccion, retenciones, percepciones, bancarias, saldo_favor) VALUES (?,?,?,?,?,?,?)', array_merge([$cid, $per, $j], $v));
+        }
     }
 
     public static function aplica(int $cid): bool

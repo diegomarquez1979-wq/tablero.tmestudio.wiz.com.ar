@@ -11,6 +11,10 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.33', '2026-12-16', 'Convenio Multilateral: retenciones y saldo a favor', [
+            'Liquidación estimada por período: base imponible y, por jurisdicción, retenciones, percepciones, bancarias (SIRCREB) y saldo a favor anterior.',
+            'Calcula el saldo a pagar o a favor de cada jurisdicción y lo guarda por mes; el saldo a favor que queda se propone solo en el mes siguiente.',
+        ]],
         ['1.32', '2026-12-16', 'Convenio Multilateral en la ficha', [
             'Nueva sección "Convenio Multilateral" en la ficha de los clientes con IIBB CM o CM05.',
             'Se cargan régimen, jurisdicción sede, n.º de inscripción y, por jurisdicción, coeficiente unificado y alícuota, con control de que los coeficientes sumen 1.',

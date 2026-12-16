@@ -85,7 +85,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $puede) {
             : (($_POST['volver'] ?? '') === 'mes' ? 'cliente.php?id=' . $id . '&mes=' . urlencode((string)($_POST['mes'] ?? '')) . '#mes' : 'cliente.php?id=' . $id . '#impuestos');
         header('Location: ' . $volver); exit;
     }
-    if (($acc === 'cm_guardar' || $acc === 'cm_borrar') && $puede) {
+    if (in_array($acc, ['cm_guardar', 'cm_borrar', 'cm_periodo'], true) && $puede) {
         try {
             if ($acc === 'cm_guardar') {
                 $desdeCm = str_replace('-', '', (string)($_POST['cm_desde'] ?? ''));
@@ -94,6 +94,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $puede) {
                 $r = TM\ConvenioMultilateral::guardar($id, $desdeCm, (string)($_POST['cm_regimen'] ?? 'general'), (string)($_POST['cm_sede'] ?? ''), (string)($_POST['cm_insc'] ?? ''), $filasCm, (string)$user['nombre'], (string)($_POST['cm_nota'] ?? ''));
                 $_SESSION['flash_msg'] = 'Convenio Multilateral guardado: ' . $r['jurisdicciones'] . ' jurisdicción(es), coeficientes que suman ' . number_format($r['suma'], 4, ',', '.')
                     . (abs($r['suma'] - 1) > 0.0001 ? ' (ojo: deberían sumar 1).' : '.');
+            } elseif ($acc === 'cm_periodo') {
+                $perCm = str_replace('-', '', (string)($_POST['cm_per'] ?? ''));
+                $nAr = function ($v): float { $t = preg_replace('/[^\d.,-]/', '', (string)$v); if ($t === '') return 0.0; if (str_contains($t, ',')) return (float)str_replace(',', '.', str_replace('.', '', $t)); return preg_match('/^\d+\.\d{1,2}$/', $t) ? (float)$t : (float)str_replace('.', '', $t); };
+                $dedCm = [];
+                foreach ((array)($_POST['cm_ded'] ?? []) as $j => $x) foreach (array_keys(TM\ConvenioMultilateral::DEDUCCIONES) as $k) $dedCm[$j][$k] = $nAr($x[$k] ?? '');
+                TM\ConvenioMultilateral::guardarPeriodo($id, $perCm, $nAr($_POST['cm_base'] ?? ''), $dedCm, (string)$user['nombre']);
+                $_SESSION['flash_msg'] = 'Convenio Multilateral: liquidación estimada de ' . TM\Obligaciones::etiquetaPeriodo($perCm) . ' guardada.';
+                header('Location: cliente.php?id=' . $id . '&cm_per=' . $perCm . '#cm'); exit;
             } else {
                 TM\ConvenioMultilateral::borrar($id, (string)($_POST['cm_desde'] ?? ''));
                 $_SESSION['flash_msg'] = 'Configuración de Convenio Multilateral borrada.';
@@ -802,13 +810,21 @@ if (TM\ConvenioMultilateral::aplica($id)):
   $cmHist = TM\ConvenioMultilateral::historial($id);
   $fmtCm = fn($v) => '$ ' . number_format((float)$v, 2, ',', '.');
   $coefTxt = fn($v) => number_format((float)$v, 4, ',', '.');
+  $perCm = preg_match('/^\d{6}$/', (string)($_GET['cm_per'] ?? '')) ? (string)$_GET['cm_per'] : date('Ym', strtotime('first day of last month'));
+  $dPerCm = new DateTimeImmutable(substr($perCm, 0, 4) . '-' . substr($perCm, 4, 2) . '-01');
+  $perAntCm = $dPerCm->modify('-1 month')->format('Ym');
+  $datPer = !$esCli ? TM\ConvenioMultilateral::periodo($id, $perCm) : ['base' => null, 'ded' => [], 'guardado' => false];
   $sug = !$esCli ? TM\ConvenioMultilateral::baseSugerida($id) : null;
-  $baseCm = isset($_GET['cm_base']) && $_GET['cm_base'] !== '' ? (float)str_replace(',', '.', str_replace('.', '', (string)$_GET['cm_base'])) : ($sug['neto'] ?? 0.0);
+  $baseCm = $datPer['base'] ?? ($sug && $sug['periodo'] === $perCm ? $sug['neto'] : (Db::one("SELECT SUM(signo*neto_gravado) n FROM mc_comprobantes WHERE cliente_id=? AND origen='emitido' AND DATE_FORMAT(fecha,'%Y%m')=?", [$id, $perCm])['n'] ?? 0));
+  $baseCm = (float)$baseCm;
+  // Saldo a favor anterior: si el período no está guardado, se propone el que dejó el mes anterior
+  $dedCm = $datPer['ded'];
+  if (!$datPer['guardado'] && !$esCli) foreach (TM\ConvenioMultilateral::favorQueDeja($id, $perAntCm) as $j => $v) $dedCm[$j]['saldo_favor'] = $v;
 ?>
 <h2 id="cm">Convenio Multilateral<?php if ($cmV): ?> <span class="stamp">vigente desde <?= h(TM\Obligaciones::etiquetaPeriodo($cmV['desde'])) ?></span><?php endif ?></h2>
 <?php if (!$cmV): ?>
   <p style="color:var(--mut)">Todavía no hay jurisdicciones cargadas.<?= $puede && !$esCli ? ' Cargalas abajo con su coeficiente unificado y su alícuota.' : '' ?></p>
-<?php else: $okSuma = abs($cmV['suma'] - 1) <= 0.0001; $dist = TM\ConvenioMultilateral::distribuir($cmV, $baseCm); ?>
+<?php else: $okSuma = abs($cmV['suma'] - 1) <= 0.0001; $dist = TM\ConvenioMultilateral::distribuir($cmV, 0); ?>
   <p style="margin:0 0 10px;font-size:14px">
     <b><?= h(TM\ConvenioMultilateral::REGIMENES[$cmV['regimen']] ?? $cmV['regimen']) ?></b>
     <?php if ($cmV['sede']): ?> · Sede: <?= h($CMJ[$cmV['sede']] ?? $cmV['sede']) ?><?php endif ?>
@@ -816,27 +832,61 @@ if (TM\ConvenioMultilateral::aplica($id)):
     · Coeficientes: <span class="tag <?= $okSuma ? 't-ok' : 't-amb' ?>">suman <?= $coefTxt($cmV['suma']) ?></span><?= $okSuma ? '' : ' <span style="color:#b54708;font-size:13px">deberían sumar 1</span>' ?>
     <?php if ($cmV['nota']): ?><br><span class="cuit"><?= h($cmV['nota']) ?></span><?php endif ?>
   </p>
-  <?php if (!$esCli): ?>
-  <form method="get" action="cliente.php#cm" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 8px;font-size:13.5px">
-    <input type="hidden" name="id" value="<?= $id ?>">
-    <label>Base imponible para calcular <input name="cm_base" inputmode="decimal" value="<?= h(number_format($baseCm, 2, ',', '.')) ?>" style="width:150px;padding:5px;text-align:right"></label>
-    <button class="btn-sec" style="height:32px">Calcular</button>
-    <?php if ($sug): ?><span class="cuit">sugerida: ventas netas de <?= h(TM\Obligaciones::etiquetaPeriodo($sug['periodo'])) ?> según Mis Comprobantes</span><?php endif ?>
-  </form>
-  <?php endif ?>
   <table style="font-size:13.5px">
-    <thead><tr><th>Jurisdicción</th><th class="num">Coeficiente</th><th class="num">Alícuota</th><?php if (!$esCli): ?><th class="num">Base atribuible</th><th class="num">Impuesto estimado</th><?php endif ?></tr></thead>
+    <thead><tr><th>Jurisdicción</th><th class="num">Coeficiente</th><th class="num">Alícuota</th></tr></thead>
     <tbody>
     <?php foreach ($dist['filas'] as $j): ?>
       <tr><td><?= h($j['nombre']) ?> <span class="cuit"><?= h($j['jurisdiccion']) ?></span><?= $j['jurisdiccion'] === $cmV['sede'] ? ' <span class="tag t-blue">sede</span>' : '' ?></td>
         <td class="num"><?= $coefTxt($j['coeficiente']) ?></td>
         <td class="num"><?= $j['alicuota'] !== null ? number_format((float)$j['alicuota'], 2, ',', '.') . ' %' : '<span class="cuit">sin cargar</span>' ?></td>
-        <?php if (!$esCli): ?><td class="num"><?= $fmtCm($j['base']) ?></td><td class="num"><?= $j['impuesto'] !== null ? $fmtCm($j['impuesto']) : '—' ?></td><?php endif ?></tr>
+</tr>
     <?php endforeach ?>
     </tbody>
-    <?php if (!$esCli): ?><tfoot><tr><td><b>Total</b></td><td class="num"><b><?= $coefTxt($cmV['suma']) ?></b></td><td></td><td class="num"><b><?= $fmtCm(array_sum(array_column($dist['filas'], 'base'))) ?></b></td><td class="num"><b><?= $fmtCm($dist['total']) ?></b></td></tr></tfoot><?php endif ?>
   </table>
-  <?php if (!$esCli): ?><p class="nota">Estimado: base × coeficiente × alícuota, sin deducir retenciones, percepciones (SIRCREB, SIRCAR) ni saldos a favor. El impuesto real sale de la DDJJ CM03.</p><?php endif ?>
+  <?php if (!$esCli): $liq = TM\ConvenioMultilateral::liquidar($cmV, $baseCm, $dedCm); $MESCM = ['', 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']; ?>
+  <h3 style="margin:18px 0 6px;font-size:15px">Liquidación estimada · <?= h(ucfirst($MESCM[(int)$dPerCm->format('n')]) . ' ' . $dPerCm->format('Y')) ?>
+    <span style="font-weight:400;font-size:13px;margin-left:8px"><a href="?id=<?= $id ?>&amp;cm_per=<?= $perAntCm ?>#cm">‹ anterior</a> · <a href="?id=<?= $id ?>&amp;cm_per=<?= $dPerCm->modify('+1 month')->format('Ym') ?>#cm">siguiente ›</a></span>
+    <?php if (!$datPer['guardado']): ?><span class="tag t-mut" style="margin-left:6px">sin guardar</span><?php endif ?></h3>
+  <p class="cuit" style="white-space:normal;margin:0 0 6px">Base imponible <?= $fmtCm($baseCm) ?><?= !$datPer['guardado'] && $baseCm > 0 ? ' (ventas netas del período según Mis Comprobantes)' : '' ?></p>
+  <table style="font-size:13.5px">
+    <thead><tr><th>Jurisdicción</th><th class="num">Base atribuible</th><th class="num">Impuesto</th><th class="num">Retenciones, percepciones y bancarias</th><th class="num">Saldo a favor anterior</th><th class="num">Saldo</th></tr></thead>
+    <tbody>
+    <?php foreach ($liq['filas'] as $j): $rpb = $j['retenciones'] + $j['percepciones'] + $j['bancarias']; ?>
+      <tr><td><?= h($j['nombre']) ?></td>
+        <td class="num"><?= $fmtCm($j['base']) ?><div class="cuit"><?= $coefTxt($j['coeficiente']) ?> × <?= $j['alicuota'] !== null ? number_format((float)$j['alicuota'], 2, ',', '.') . ' %' : '—' ?></div></td>
+        <td class="num"><?= $j['impuesto'] !== null ? $fmtCm($j['impuesto']) : '<span class="cuit">sin alícuota</span>' ?></td>
+        <td class="num"><?= $rpb > 0 ? '−' . $fmtCm($rpb) : '—' ?><?php if ($rpb > 0): ?><div class="cuit"><?= h(implode(' · ', array_filter([$j['retenciones'] > 0 ? 'ret. ' . $fmtCm($j['retenciones']) : null, $j['percepciones'] > 0 ? 'perc. ' . $fmtCm($j['percepciones']) : null, $j['bancarias'] > 0 ? 'banc. ' . $fmtCm($j['bancarias']) : null]))) ?></div><?php endif ?></td>
+        <td class="num"><?= $j['saldo_favor'] > 0 ? '−' . $fmtCm($j['saldo_favor']) : '—' ?></td>
+        <td class="num"><?php if ($j['saldo'] > 0.005): ?><b><?= $fmtCm($j['saldo']) ?></b><div class="cuit">a pagar</div><?php elseif ($j['saldo'] < -0.005): ?><b style="color:#1a7e44"><?= $fmtCm(-$j['saldo']) ?></b><div class="cuit">a favor</div><?php else: ?>$ 0,00<?php endif ?></td></tr>
+    <?php endforeach ?>
+    </tbody>
+    <tfoot><tr><td><b>Total</b></td><td class="num"><b><?= $fmtCm($liq['tot']['base']) ?></b></td><td class="num"><b><?= $fmtCm($liq['tot']['impuesto']) ?></b></td><td></td><td></td>
+      <td class="num"><b><?= $fmtCm($liq['tot']['pagar']) ?></b><div class="cuit">a pagar</div><?php if ($liq['tot']['favor'] > 0.005): ?><div class="cuit" style="color:#1a7e44">+ <?= $fmtCm($liq['tot']['favor']) ?> a favor</div><?php endif ?></td></tr></tfoot>
+  </table>
+  <p class="nota">Estimado: base × coeficiente × alícuota, menos retenciones, percepciones, recaudaciones bancarias y saldo a favor de cada jurisdicción. Un saldo a favor no compensa otra jurisdicción. El impuesto real sale de la DDJJ CM03.</p>
+  <?php if ($puede): ?>
+  <details class="card"<?= !$datPer['guardado'] ? ' open' : '' ?>>
+    <summary style="font-weight:600;color:var(--acc)">Cargar base y deducciones de <?= h($MESCM[(int)$dPerCm->format('n')] . ' ' . $dPerCm->format('Y')) ?></summary>
+    <form method="post" style="margin-top:12px">
+      <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><input type="hidden" name="accion" value="cm_periodo"><input type="hidden" name="cm_per" value="<?= h($perCm) ?>">
+      <label style="font-size:13px">Base imponible del período <input name="cm_base" inputmode="decimal" value="<?= h(number_format($baseCm, 2, ',', '.')) ?>" style="width:170px;padding:6px;text-align:right;margin-left:6px"></label>
+      <table style="font-size:13px;margin-top:10px">
+        <thead><tr><th>Jurisdicción</th><?php foreach (TM\ConvenioMultilateral::DEDUCCIONES as $lbl): ?><th class="num"><?= h($lbl) ?></th><?php endforeach ?></tr></thead>
+        <tbody>
+        <?php foreach ($cmV['jurisdicciones'] as $j): $x = $dedCm[$j['jurisdiccion']] ?? []; ?>
+          <tr><td><?= h($CMJ[$j['jurisdiccion']] ?? $j['jurisdiccion']) ?></td>
+          <?php foreach (array_keys(TM\ConvenioMultilateral::DEDUCCIONES) as $k): $vv = (float)($x[$k] ?? 0); ?>
+            <td class="num"><input name="cm_ded[<?= h($j['jurisdiccion']) ?>][<?= $k ?>]" inputmode="decimal" value="<?= $vv > 0 ? h(number_format($vv, 2, ',', '.')) : '' ?>" placeholder="0,00" style="width:110px;padding:5px;text-align:right"></td>
+          <?php endforeach ?></tr>
+        <?php endforeach ?>
+        </tbody>
+      </table>
+      <p class="nota" style="margin:8px 0">Bancarias: SIRCREB. El saldo a favor anterior se propone con el que quedó en el mes anterior; revisalo contra la CM03.</p>
+      <button type="submit">Guardar liquidación de <?= h($MESCM[(int)$dPerCm->format('n')]) ?></button>
+    </form>
+  </details>
+  <?php endif ?>
+  <?php endif ?>
 <?php endif ?>
 
 <?php if ($puede && !$esCli):
