@@ -11,6 +11,12 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.24', '2026-12-16', 'Emails de clientes sin trabas', [
+            'En Clientes, el email se puede cambiar libremente: vacío y ✓ le saca el email (deja de recibir mails y pierde su acceso propio).',
+            'Se pueden poner varios emails separados por coma: el primero es el acceso al portal y todos reciben los mails.',
+            'Un email que usó otro cliente antes se reasigna sin aviso de "ya existe".',
+            'Si el email es el acceso vigente de otro cliente, se comparte: con ese email ve los dos clientes en su portal. Si es de un usuario del estudio, queda sólo para los mails.',
+        ]],
         ['1.23', '2026-12-16', 'Corrección', [
             'Se corrigió la ficha del cliente que se cortaba y el error 500 de "Envíos del mes" después de la actualización 1.22 (faltaba crear una columna nueva en la base).',
         ]],

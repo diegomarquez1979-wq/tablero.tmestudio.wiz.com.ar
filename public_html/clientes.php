@@ -50,13 +50,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $esAdmin) {
         $razon = trim($_POST['razon_social'] ?? '');
         $resp = (int)($_POST['responsable_id'] ?? 0) ?: null;
         $emailCli = strtolower(trim($_POST['email_cliente'] ?? ''));
-        $choque = $emailCli ? Db::one("SELECT u.rol, u.cliente_id, c.cuit FROM usuarios u LEFT JOIN clientes c ON c.id=u.cliente_id WHERE LOWER(u.email)=? AND u.activo=1", [$emailCli]) : null;
+        $malMail = array_filter(array_map('trim', preg_split('/[,;\s]+/', $emailCli) ?: []), fn($m) => $m !== '' && !filter_var($m, FILTER_VALIDATE_EMAIL));
         if (!Padron::cuitValida($cuitForm) || $razon === '') {
             $err = 'Revisá la CUIT (dígito verificador) y la razón social.';
-        } elseif ($emailCli !== '' && !filter_var($emailCli, FILTER_VALIDATE_EMAIL)) {
-            $err = 'El email no es válido.';
-        } elseif ($choque && ($choque['rol'] !== 'cliente' || $choque['cuit'] !== $cuitForm)) {
-            $err = 'Ese email ya lo usa ' . ($choque['rol'] !== 'cliente' ? 'un usuario del estudio' : 'otro cliente') . '. Usá otro.';
+        } elseif ($malMail) {
+            $err = 'El email «' . reset($malMail) . '» no es válido.';
         } else {
             Db::exec('INSERT INTO clientes (cuit, razon_social, responsable_id, activo) VALUES (?,?,?,1)
                       ON DUPLICATE KEY UPDATE razon_social=VALUES(razon_social), responsable_id=VALUES(responsable_id), activo=1',
@@ -74,13 +72,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $esAdmin) {
                 unset($_SESSION['padron'][$cuitForm]);
             }
             if ($emailCli !== '') {
-                TM\Acceso::guardarUsuarioCliente($id, $emailCli, $razon);
-                $msg = "Cliente $razon guardado con acceso para $emailCli.";
+                $msg = "Cliente $razon guardado. " . TM\Acceso::guardarUsuarioCliente($id, $emailCli, $razon);
             } else {
                 $msg = "Cliente $razon guardado sin email propio. Si es una sociedad, vinculá a su administrador desde la ficha para que la vea en su portal.";
             }
-            if ($emailCli !== '' && !empty($_POST['invitar'])) {
-                try { TM\Acceso::enviarLink($emailCli, true); $msg .= ' Se le envió la invitación por mail.'; }
+            if ($emailCli !== '' && !empty($_POST['invitar']) && ($mailAcc = TM\Acceso::emailAcceso($id))) {
+                try { TM\Acceso::enviarLink($mailAcc, true); $msg .= ' Se le envió la invitación por mail.'; }
                 catch (Throwable $e) { $err = 'El cliente se guardó, pero no se pudo enviar la invitación: ' . $e->getMessage(); }
             }
             if ($volver === 'drive' && !$err) {
@@ -110,16 +107,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $esAdmin) {
         $cl = Db::one('SELECT id, razon_social FROM clientes WHERE id=?', [(int)($_POST['id'] ?? 0)]);
         try {
             if (!$cl) throw new RuntimeException('Cliente inexistente.');
-            TM\Acceso::guardarUsuarioCliente((int)$cl['id'], (string)($_POST['email_cliente'] ?? ''), $cl['razon_social']);
-            $msg = "Email de acceso de {$cl['razon_social']} actualizado.";
+            $msg = $cl['razon_social'] . ': ' . TM\Acceso::guardarUsuarioCliente((int)$cl['id'], (string)($_POST['email_cliente'] ?? ''), $cl['razon_social']);
         } catch (Throwable $e) { $err = $e->getMessage(); }
     }
 
     if ($accion === 'invitar' || $accion === 'link') {
-        $cl = Db::one('SELECT razon_social, email FROM clientes WHERE id=?', [(int)($_POST['id'] ?? 0)]);
+        $cl = Db::one('SELECT id, razon_social FROM clientes WHERE id=?', [(int)($_POST['id'] ?? 0)]);
         try {
-            if (!$cl || !$cl['email']) throw new RuntimeException('El cliente no tiene email de acceso.');
-            $l = TM\Acceso::generarLink($cl['email'], true, 2880, false);
+            $mailAcc = $cl ? TM\Acceso::emailAcceso((int)$cl['id']) : null;
+            if (!$mailAcc) throw new RuntimeException('El cliente no tiene email de acceso propio al portal.');
+            $l = TM\Acceso::generarLink($mailAcc, true, 2880, false);
             if (!$l) throw new RuntimeException('No se pudo generar el link: revisá que el cliente esté activo.');
             $linkGen = ['cliente' => $cl['razon_social'], 'email' => $l['email'], 'link' => $l['link']];
             if ($accion === 'invitar') {
@@ -264,7 +261,7 @@ layout_top('Clientes y usuarios', $user); ?>
     <?php endif ?>
     <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end">
       <label>Razón social<br><input name="razon_social" required value="<?= h($_POST['razon_social'] ?? $previa['razon_social'] ?? $nombreSugerido) ?>" style="padding:7px;min-width:320px"></label>
-      <label>Email (acceso y reportes; opcional en sociedades)<br><input name="email_cliente" type="email" value="<?= h($_POST['email_cliente'] ?? '') ?>" style="padding:7px;min-width:240px"></label>
+      <label>Email (acceso y reportes; opcional en sociedades)<br><input name="email_cliente" type="text" inputmode="email" value="<?= h($_POST['email_cliente'] ?? '') ?>" placeholder="uno o varios, separados por coma" style="padding:7px;min-width:240px"></label>
       <label>Responsable<br><select name="responsable_id" style="padding:7px"><option value="">—</option>
         <?php foreach ($usuarios as $u): ?><option value="<?= (int)$u['id'] ?>"><?= h($u['nombre']) ?></option><?php endforeach ?></select></label>
       <label title="Cierre de ejercicio. Para SRL, SAS y SA: los estados contables (PUB) vencen 6 meses después">Fecha de balance (cierre de ejercicio)<br><input name="fecha_balance" type="date" value="<?= h($_POST['fecha_balance'] ?? '') ?>" style="padding:7px"></label>
@@ -309,8 +306,8 @@ layout_top('Clientes y usuarios', $user); ?>
       <td><?= h($c['condicion_iva'] ?? '—') ?></td>
       <td style="font-size:13px;white-space:nowrap"><?php if ($esAdmin): ?><form method="post" style="display:flex;gap:4px">
         <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="id" value="<?= (int)$c['id'] ?>">
-        <input name="email_cliente" type="email" value="<?= h($c['email'] ?? '') ?>" placeholder="<?= $c['admins'] ? 'acceso vía administrador' : 'sin email' ?>" style="padding:5px;width:190px">
-        <button name="accion" value="email_cliente" class="btn-sec" title="Guardar email">✓</button>
+        <input name="email_cliente" type="text" inputmode="email" value="<?= h($c['email'] ?? '') ?>" placeholder="<?= $c['admins'] ? 'acceso vía administrador' : 'sin email' ?>" style="padding:5px;width:210px" title="Uno o varios separados por coma. Vacío y ✓ le saca el email.">
+        <button name="accion" value="email_cliente" class="btn-sec" title="Guardar (vacío = sacarle el email)"<?= !empty($c['email']) ? ' onclick="if(this.form.email_cliente.value.trim()===\'\')return confirm(\'¿Sacarle el email a ' . h(addslashes($c['razon_social'])) . '? Deja de recibir mails y pierde su acceso propio al portal.\')"' : '' ?>>✓</button>
         <?php if (!empty($c['email'])): ?><button name="accion" value="invitar" class="btn-sec" onclick="return confirm('¿Enviar link de acceso a <?= h($c['email']) ?>?')">Invitar</button>
           <button name="accion" value="link" class="btn-sec" title="Genera un link de ingreso para copiar y mandar por WhatsApp (vale 2 días)">Link</button><?php endif ?>
       </form><?php if (empty($c['email']) && $c['admins']): ?><div class="cuit" style="margin-top:4px">Lo ve: <?= h($c['admins']) ?></div><?php endif ?><?php else: ?><?= h($c['email'] ?? '—') ?><?php endif ?></td>

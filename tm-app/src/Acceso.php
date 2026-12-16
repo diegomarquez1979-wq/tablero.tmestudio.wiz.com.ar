@@ -118,29 +118,54 @@ final class Acceso
     }
 
     /** Crea o actualiza el usuario de acceso del cliente. Un email no puede pertenecer al personal del estudio. */
-    public static function guardarUsuarioCliente(int $clienteId, string $email, string $nombre): void
+    /**
+     * Guarda el o los emails del cliente (separados por coma) sin trabas:
+     *  - vacío: se le saca el email y el acceso propio al portal;
+     *  - el primero es el usuario del portal; todos reciben los mails;
+     *  - un email que usó otro cliente antes (dado de baja) se reasigna;
+     *  - si es el acceso vigente de otro cliente, se comparte: con ese mismo email ve los dos clientes en su portal;
+     *  - si es de un usuario del estudio, queda sólo para los mails (no puede ser acceso de cliente).
+     * Devuelve un mensaje para mostrar.
+     */
+    public static function guardarUsuarioCliente(int $clienteId, string $email, string $nombre): string
     {
-        $email = strtolower(trim($email));
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) throw new RuntimeException('El email del cliente no es válido.');
+        $mails = array_values(array_unique(array_filter(array_map(fn($m) => strtolower(trim($m)), preg_split('/[,;\s]+/', $email) ?: []))));
+        foreach ($mails as $m) if (!filter_var($m, FILTER_VALIDATE_EMAIL)) throw new RuntimeException("El email «{$m}» no es válido.");
+        // El vínculo automático por email compartido se rehace cada vez
+        Db::exec("DELETE FROM cliente_vinculos WHERE sociedad_id=? AND rol='Mismo email'", [$clienteId]);
 
-        $existe = Db::one('SELECT id, rol, cliente_id FROM usuarios WHERE LOWER(email)=?', [$email]);
+        if (!$mails) {
+            Db::exec("UPDATE usuarios SET activo=0 WHERE rol='cliente' AND cliente_id=?", [$clienteId]);
+            Db::exec('UPDATE clientes SET email=NULL WHERE id=?', [$clienteId]);
+            return 'Se le sacó el email: ya no recibe mails ni tiene acceso propio al portal.';
+        }
+        $acceso = $mails[0];
+        $nota = '';
+        $existe = Db::one('SELECT id, rol, cliente_id, activo FROM usuarios WHERE LOWER(email)=?', [$acceso]);
+        // Los accesos anteriores de este cliente con otro email se dan de baja
+        Db::exec("UPDATE usuarios SET activo=0 WHERE rol='cliente' AND cliente_id=? AND LOWER(email)<>?", [$clienteId, $acceso]);
         if ($existe && $existe['rol'] !== 'cliente') {
-            throw new RuntimeException("El email $email ya es de un usuario del estudio: usá otro para el acceso del cliente.");
-        }
-        if ($existe && (int)$existe['cliente_id'] !== $clienteId) {
-            throw new RuntimeException("El email $email ya está asociado a otro cliente.");
-        }
-
-        // Si el cliente tenía otro email de acceso, se desactiva el anterior
-        Db::exec("UPDATE usuarios SET activo=0 WHERE rol='cliente' AND cliente_id=? AND LOWER(email)<>?", [$clienteId, $email]);
-
-        if ($existe) {
-            Db::exec('UPDATE usuarios SET nombre=?, activo=1 WHERE id=?', [$nombre, $existe['id']]);
+            $nota = " $acceso es de un usuario del estudio: queda para los mails, sin acceso al portal.";
+        } elseif ($existe && (int)$existe['cliente_id'] !== $clienteId && (int)$existe['activo'] === 1 && $existe['cliente_id']) {
+            // Mismo email que el acceso vigente de otro cliente: comparte el ingreso y ve los dos
+            $otro = Db::one('SELECT razon_social FROM clientes WHERE id=?', [(int)$existe['cliente_id']]);
+            Db::exec("INSERT INTO cliente_vinculos (sociedad_id, persona_id, rol, acceso) VALUES (?, ?, 'Mismo email', 1) ON DUPLICATE KEY UPDATE acceso=1", [$clienteId, (int)$existe['cliente_id']]);
+            $nota = " $acceso también es el acceso de " . ($otro['razon_social'] ?? 'otro cliente') . ': con ese email ve los dos clientes en su portal.';
+        } elseif ($existe) {
+            // Era de este cliente, o de otro que ya no lo usa: se reasigna
+            Db::exec('UPDATE usuarios SET cliente_id=?, nombre=?, activo=1 WHERE id=?', [$clienteId, $nombre, $existe['id']]);
         } else {
             Db::exec("INSERT INTO usuarios (email, nombre, password_hash, rol, metodo_ingreso, cliente_id) VALUES (?,?,?,'cliente','google',?)",
-                [$email, $nombre, password_hash(bin2hex(random_bytes(24)), PASSWORD_DEFAULT), $clienteId]);
+                [$acceso, $nombre, password_hash(bin2hex(random_bytes(24)), PASSWORD_DEFAULT), $clienteId]);
         }
-        Db::exec('UPDATE clientes SET email=? WHERE id=?', [$email, $clienteId]);
+        Db::exec('UPDATE clientes SET email=? WHERE id=?', [implode(', ', $mails), $clienteId]);
+        return 'Email guardado: ' . implode(', ', $mails) . (count($mails) > 1 ? " (el acceso al portal es $acceso; todos reciben los mails)" : '') . '.' . $nota;
+    }
+
+    /** Email con el que el cliente entra al portal (su usuario activo), o null. */
+    public static function emailAcceso(int $clienteId): ?string
+    {
+        return Db::one("SELECT email FROM usuarios WHERE rol='cliente' AND cliente_id=? AND activo=1 ORDER BY id DESC LIMIT 1", [$clienteId])['email'] ?? null;
     }
 
     public static function remitente(): string
