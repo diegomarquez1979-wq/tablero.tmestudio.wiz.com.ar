@@ -277,10 +277,11 @@ Tablado Marquez · Estudio Contable</textarea></label>
 if (!$esCli):
   $mesW = preg_match('/^\d{4}-\d{2}$/', (string)($_GET['mes'] ?? '')) ? (string)$_GET['mes'] : date('Y-m');
   $dW = new DateTimeImmutable($mesW . '-01');
-  $tandasW = TM\Tandas::delCliente($id, $mesW);
+  try { $tandasW = TM\Tandas::delCliente($id, $mesW); }
+  catch (Throwable $e) { $tandasW = null; error_log('Liquidación del mes: ' . $e->getMessage()); }
   $MES_L = ['', 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   $perW = TM\Tandas::periodoLiquidado($mesW);
-  $hayAlgo = array_filter($tandasW, fn($t) => $t['estado'] !== 'nada');
+  $hayAlgo = $tandasW ? array_filter($tandasW, fn($t) => $t['estado'] !== 'nada') : [];
   $fmt = fn($v) => $v === null ? '—' : '$ ' . number_format((float)$v, 2, ',', '.');
 ?>
 <style>
@@ -310,7 +311,9 @@ if (!$esCli):
     <a href="?id=<?= $id ?>&amp;mes=<?= $dW->modify('+1 month')->format('Y-m') ?>#mes">›</a>
     <span style="color:var(--mut);margin-left:6px">· liquidación de <?= h($MES_L[(int)substr($perW, 4, 2)] . ' ' . substr($perW, 0, 4)) ?></span>
   </span></h2>
-<?php if (!$hayAlgo): ?>
+<?php if ($tandasW === null): ?>
+  <div class="aviso error">No se pudo armar la liquidación del mes (el detalle quedó en el registro de errores del servidor). El resto de la ficha funciona normal.</div>
+<?php elseif (!$hayAlgo): ?>
   <p style="color:var(--mut)">No hay vencimientos este mes para este cliente.</p>
 <?php else: ?>
 <div class="pasos-mes">

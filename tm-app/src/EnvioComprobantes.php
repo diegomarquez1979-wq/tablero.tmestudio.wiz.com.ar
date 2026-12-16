@@ -14,6 +14,7 @@ final class EnvioComprobantes
     /** Filas por impuesto y período con sus comprobantes y el importe a pagar del VEP. */
     public static function filas(int $cid): array
     {
+        Liquidaciones::asegurarTablas();
         $veps = [];
         foreach (Db::all('SELECT codigo, periodo, fecha, vencimiento, importe, nro_vep FROM obligacion_pagos WHERE cliente_id=?', [$cid]) as $v) $veps[$v['codigo'] . '|' . $v['periodo']] = $v;
         $filas = [];

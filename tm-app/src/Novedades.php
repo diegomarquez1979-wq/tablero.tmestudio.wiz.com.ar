@@ -11,6 +11,9 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.23', '2026-12-16', 'Corrección', [
+            'Se corrigió la ficha del cliente que se cortaba y el error 500 de "Envíos del mes" después de la actualización 1.22 (faltaba crear una columna nueva en la base).',
+        ]],
         ['1.22', '2026-12-15', 'Liquidación del mes por tandas', [
             'Ficha del cliente → "Liquidación del mes": paso a paso con 4 tandas. 1 Personales y sueldos (días 1 al 3), 2 Seguridad social y agentes (3 al 8), 3 IVA e IIBB (8 al 20) y 4 Cierre.',
             'Cada tanda muestra sus impuestos (liquidado, DDJJ, acuse, VEP e importe), el total a pagar y el botón "Enviar tanda", que abre el envío con todo tildado y el asunto armado.',

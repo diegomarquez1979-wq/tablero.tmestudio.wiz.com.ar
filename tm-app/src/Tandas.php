@@ -33,6 +33,7 @@ final class Tandas
     public static function asegurarTablas(): void
     {
         static $ok = false; if ($ok) return; $ok = true;
+        Liquidaciones::asegurarTablas();   // obligacion_pagos.vencimiento y demás columnas que se leen acá
         Db::exec("CREATE TABLE IF NOT EXISTS tanda_impuesto (codigo VARCHAR(20) PRIMARY KEY, tanda TINYINT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         Db::exec("CREATE TABLE IF NOT EXISTS tanda_envios (
             id INT AUTO_INCREMENT PRIMARY KEY,
