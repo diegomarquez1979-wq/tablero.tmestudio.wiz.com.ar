@@ -211,7 +211,8 @@ final class Honorarios
             $fee = self::fee($cid, $mes);
             $hon = (float)(Db::one("SELECT COALESCE(SUM(importe),0) s FROM hon_movimientos WHERE cliente_id=? AND mes=? AND tipo='honorario'", [$cid, $mes])['s']);
             if ($mes > date('Y-m') && $fee) $hon = $fee;   // proyectado
-            $extra = (float)(Db::one("SELECT COALESCE(SUM(importe),0) s FROM hon_movimientos WHERE cliente_id=? AND mes=? AND tipo='cargo'", [$cid, $mes])['s']);
+            $extras = Db::all("SELECT concepto, importe FROM hon_movimientos WHERE cliente_id=? AND mes=? AND tipo='cargo' AND importe>0 ORDER BY fecha", [$cid, $mes]);
+            $extra = array_sum(array_map(fn($x) => (float)$x['importe'], $extras));
             $pag = (float)(Db::one("SELECT COALESCE(SUM(importe),0) s FROM hon_movimientos WHERE cliente_id=? AND tipo='pago' AND fecha BETWEEN ? AND ?", [$cid, $mes . '-01', $finMes])['s']);
             $ult = Db::one("SELECT fecha, importe FROM hon_movimientos WHERE cliente_id=? AND tipo='pago' ORDER BY fecha DESC, id DESC LIMIT 1", [$cid]);
             $saldo = self::saldo($cid, $finMes);
@@ -223,7 +224,7 @@ final class Honorarios
             elseif ($saldo <= $hon + $extra + 0.5) $estado = 'debe_mes';
             else $estado = 'atrasado';
             $out[] = $c + ['fee' => $fee, 'honorario' => $hon, 'extra' => $extra, 'pagado' => $pag, 'saldo' => $saldo, 'meses' => $meses,
-                'estado' => $estado, 'ultimo_pago' => $ult, 'incluido_en' => $en[$cid] ?? null, 'incluye' => $inc[$cid] ?? []];
+                'estado' => $estado, 'ultimo_pago' => $ult, 'incluido_en' => $en[$cid] ?? null, 'incluye' => $inc[$cid] ?? [], 'extras_det' => array_column($extras, 'concepto')];
         }
         return $out;
     }
