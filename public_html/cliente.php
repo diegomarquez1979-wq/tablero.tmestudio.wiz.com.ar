@@ -874,6 +874,24 @@ if (TM\ConvenioMultilateral::aplica($id)):
     </tbody>
   </table>
   </div>
+  <?php // Archivos CMM-…-DDJJ que pasaron por el sync pero no están en el cuadro: qué dijo el lector
+    $leidosCm = array_flip(array_column(Db::all('SELECT periodo FROM cm_ddjj WHERE cliente_id=?', [$id]), 'periodo'));
+    $faltanCm = [];
+    try {
+      foreach (Db::all("SELECT nombre, estado, detalle, procesado FROM drive_archivos WHERE nombre LIKE ? ORDER BY nombre", ['CMM-' . $c['cuit'] . '-DDJJ-%']) as $fa) {
+        $nn = TM\Liquidaciones::nombre($fa['nombre']);
+        if ($nn && !isset($leidosCm[$nn['periodo']])) $faltanCm[$nn['periodo']] = $fa;
+      }
+    } catch (\Throwable) {}
+    krsort($faltanCm);
+    if ($faltanCm): ?>
+    <div class="nota" style="margin:8px 0;font-size:13px;white-space:normal">
+      <b>DDJJ de la carpeta CM que no entraron al cuadro</b> (se vuelven a leer en la próxima sincronización):
+      <ul style="margin:4px 0 0 18px;padding:0">
+        <?php foreach ($faltanCm as $fa): ?><li><?= h($fa['nombre']) ?> · <?= h(strtoupper($fa['estado'])) ?> · <?= h(mb_strimwidth((string)$fa['detalle'], 0, 220, '…')) ?></li><?php endforeach ?>
+      </ul>
+    </div>
+  <?php endif ?>
   <p style="color:var(--mut);font-size:13px">Datos de la DDJJ CM03. «Valores que restan»: retenciones, percepciones, recaudaciones bancarias y saldo a favor anterior. El saldo a favor de cada jurisdicción se propone como saldo a favor anterior del mes siguiente.</p>
   <?php if (!$esCli): $liq = TM\ConvenioMultilateral::liquidar($cmV, $baseCm, $dedCm); $MESCM = ['', 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']; ?>
   <?php $djCm = TM\ConvenioMultilateral::ddjj($id, $perCm); ?>

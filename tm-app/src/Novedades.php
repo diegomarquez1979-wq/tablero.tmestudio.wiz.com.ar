@@ -11,6 +11,12 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.37', '2026-12-16', 'CM03 con formato viejo', [
+            'Convenio Multilateral: ahora se leen también las CM03 con el formato anterior del aplicativo (código de jurisdicción al principio de la fila, como las de enero a abril de 2026).',
+            'Las DDJJ CMM que ya se habían cargado antes de existir el lector de CM03 se vuelven a leer en la próxima sincronización, para que entren al cuadro.',
+            'En la ficha, debajo del cuadro, se listan las DDJJ de la carpeta CM que no entraron y el motivo.',
+            'La fecha de presentación se toma de la CM03 (antes podía quedar la fecha del archivo).',
+        ]],
         ['1.36', '2026-12-16', 'Cuadro de DDJJ CM03', [
             'Convenio Multilateral: cuadro "DDJJ CM03 presentadas" por período (como el de IVA), con determinado, valores que restan y suman, a favor, a pagar, comprobantes y el detalle por jurisdicción.',
             'La liquidación estimada aparece sólo en los meses que todavía no tienen la CM03; por defecto, el mes siguiente a la última presentada.',

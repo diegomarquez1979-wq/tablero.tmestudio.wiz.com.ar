@@ -14,7 +14,7 @@ final class Drive
     private const API = 'https://www.googleapis.com/drive/v3';
     private static ?string $token = null;
     /** Versión del lector: al subirla, los archivos que antes quedaron ignorados o con error se vuelven a intentar. */
-    private const LECTOR = 6;   // 6: CMM/CMA de Convenio Multilateral (CM03); 5: VEP sin importe; 4: recibos y mon-CUIT-MMAA.pdf; 3: pago electrónico ARBA
+    private const LECTOR = 7;   // 7: CM03 formato viejo y relectura de las CMM ya cargadas; 6: CMM/CMA de Convenio Multilateral (CM03); 5: VEP sin importe; 4: recibos y mon-CUIT-MMAA.pdf; 3: pago electrónico ARBA
 
     public static function asegurarTablas(): void
     {
@@ -269,7 +269,7 @@ final class Drive
         }
         $hechos = [];
         // Se saltean los ya cargados; los ignorados o con error se reintentan si el lector se actualizó desde entonces
-        foreach (Db::all("SELECT file_id, modificado FROM drive_archivos WHERE (estado='ok' AND NOT (COALESCE(lector,0) < 3 AND nombre REGEXP '^IIBB-[0-9]{11}-(VEP|PAGO)')) OR lector >= ?", [self::LECTOR]) as $r) $hechos[$r['file_id'] . '|' . $r['modificado']] = true;
+        foreach (Db::all("SELECT file_id, modificado FROM drive_archivos WHERE (estado='ok' AND NOT (COALESCE(lector,0) < 3 AND nombre REGEXP '^IIBB-[0-9]{11}-(VEP|PAGO)') AND NOT (COALESCE(lector,0) < 7 AND nombre REGEXP '^[Cc][Mm][Mm]-[0-9]{11}-[Dd][Dd][Jj][Jj]')) OR lector >= ?", [self::LECTOR]) as $r) $hechos[$r['file_id'] . '|' . $r['modificado']] = true;
         // VEP que quedaron sin importe (leídos con un lector viejo): se vuelven a leer una vez por versión del lector
         foreach (Db::all("SELECT DISTINCT cliente_id FROM obligacion_pagos WHERE importe IS NULL") as $r) {
             $cid = (int)$r['cliente_id'];

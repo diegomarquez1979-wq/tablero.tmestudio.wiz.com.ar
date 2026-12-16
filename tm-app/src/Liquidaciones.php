@@ -303,11 +303,12 @@ final class Liquidaciones
         }
 
         // Convenio Multilateral: la CM03 se guarda por jurisdicción (y sigue con la marca de presentación general)
-        $notaCm = '';
+        $notaCm = ''; $fechaCm = null;
         if ($n['tipo'] === 'DDJJ' && $cod === 'IIBB_CM' && ($cm = ConvenioMultilateral::leerCm03(self::texto($bytes)))) {
             if ($cm['cuit'] && $cm['cuit'] !== $n['cuit']) throw new RuntimeException("La CM03 es de la CUIT {$cm['cuit']} y el archivo dice {$n['cuit']}.");
             ConvenioMultilateral::importarCm03($cid, $cm, $carpeta . ' / ' . $archivo);
             $per = $cm['periodo'];
+            $fechaCm = $cm['presentada'] ? substr($cm['presentada'], 0, 10) : null;
             $etq = Obligaciones::corto($cod) . ' ' . Obligaciones::etiquetaPeriodo($per);
             $notaCm = ' · CM03 por jurisdicción: ' . implode(', ', array_map(fn($k) => ConvenioMultilateral::JURISDICCIONES[$k] ?? $k, array_keys($cm['jurisdicciones'])))
                 . ($cm['sin_codigo'] ? ' · no reconocí: ' . implode(', ', $cm['sin_codigo']) : '');
@@ -323,7 +324,7 @@ final class Liquidaciones
             }
             $t = self::texto($bytes);
             $fechaPdf = self::fecha($t, ['Fecha de presentaci[oó]n', 'Presentaci[oó]n', 'Fecha de recepci[oó]n', 'Fecha']);
-            $fecha = $fechaPdf ?? $fArch;
+            $fecha = $fechaCm ?? $fechaPdf ?? $fArch;
             // primero el n° de transacción; el verificador sólo si no hay transacción
             $nro = preg_match('/Transacci[oó]n[^\d\n]{0,20}(\d{5,})/iu', $t, $m) ? $m[1] : (preg_match('/Verificador[^\d\n]{0,20}(\d{5,})/iu', $t, $m) ? $m[1] : null);
             $imp = $cod === 'F931' ? null : self::importe($t, ['Saldo a (?:pagar|ingresar)', 'Importe a (?:pagar|ingresar)', 'Total a (?:pagar|ingresar)', 'Saldo de impuesto a favor de AFIP', 'Saldo a favor (?:de )?(?:AFIP|ARCA|ARBA)']);

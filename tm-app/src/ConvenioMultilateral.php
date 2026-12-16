@@ -108,17 +108,37 @@ final class ConvenioMultilateral
             'total_pagar' => ($v = $g('/Total a pagar:\s*\$?\s*([\d.]+,\d{2})/i')) !== null ? $num($v) : null,
             'jurisdicciones' => [], 'sin_codigo' => [],
         ];
+        // Formato viejo del aplicativo (etiquetas en una línea y valores en la misma, en orden):
+        //   "CUIT: Contribuyente: Sede: 30-57681193-0 INDACAR SOCIEDAD DE 902" / "Anticipo: Secuencia: Tipo: 202601 Original Resto"
+        if (!$out['cuit'] && preg_match('/\b(\d{2}-\d{8}-\d)\b/', $t, $m)) $out['cuit'] = preg_replace('/\D/', '', $m[1]);
+        if (preg_match('/Anticipo:\s*Secuencia:[^\n]*?(\d{6})\s+(\S+)/u', $t, $m)) { $out['periodo'] ??= $m[1]; $out['secuencia'] = $m[2]; }
+        if (!$out['sede'] && preg_match('/Sede:[^\n]*?\b(9\d{2})\s*$/mu', $t, $m)) $out['sede'] = $m[1];
+        $out['transaccion'] ??= $g('/Transacci[oó]n:?\s*(\d{5,})/u');
+        $out['verificador'] ??= $g('/^\s*(\d{4,})\s+CM\s*03\b/mu');
+        $out['nro_formulario'] ??= $g('/Formulario\s*\n(?:[^\n]*\n)?\s*(\d{3,5})\s*$/mu');
+        if (!$out['estado'] && $out['presentada']) $out['estado'] = 'PRESENTADA';
+
         $m6 = '\$?\s*(-?[\d.]+,\d{2})';
-        if (preg_match_all('/^\s*([A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ .]+?)\s+' . implode('\s+', array_fill(0, 6, $m6)) . '\s*$/mu', $t, $rows, PREG_SET_ORDER)) {
+        $seis = implode('\s+', array_fill(0, 6, $m6));
+        $fila = function (string $nom, array $v, ?string $cod = null) use (&$out, $num) {
+            $nom = trim($nom);
+            if (preg_match('/^TOTAL/i', $nom)) return;
+            $cod ??= self::codigoJurisdiccion($nom);
+            if (!$cod) { $out['sin_codigo'][] = $nom; return; }
+            $out['jurisdicciones'][$cod] = ['nombre' => $nom !== '' ? $nom : (self::JURISDICCIONES[$cod] ?? $cod), 'determinado' => $num($v[0]), 'restan' => $num($v[1]), 'suman' => $num($v[2]),
+                'favor_contrib' => $num($v[3]), 'favor_fisco' => $num($v[4]), 'pagar' => $num($v[5])];
+        };
+        // Formato actual: "CABA $8.566,67 $791.739,91 …"
+        if (preg_match_all('/^\s*([A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ .]+?)\s+' . $seis . '\s*$/mu', $t, $rows, PREG_SET_ORDER))
+            foreach ($rows as $r) $fila($r[1], array_slice($r, 2, 6));
+        // Formato viejo: "901 $0,00 $801.884,72 … CABA" (código primero, nombre al final)
+        if (preg_match_all('/^\s*(9\d{2})\s+' . $seis . '\s*([^\n$]*?)\s*$/mu', $t, $rows, PREG_SET_ORDER))
             foreach ($rows as $r) {
-                $nom = trim($r[1]);
-                if (preg_match('/^TOTAL/i', $nom)) continue;
-                $cod = self::codigoJurisdiccion($nom);
-                if (!$cod) { $out['sin_codigo'][] = $nom; continue; }
-                $out['jurisdicciones'][$cod] = ['nombre' => $nom, 'determinado' => $num($r[2]), 'restan' => $num($r[3]), 'suman' => $num($r[4]),
-                    'favor_contrib' => $num($r[5]), 'favor_fisco' => $num($r[6]), 'pagar' => $num($r[7])];
+                $cod = (string)$r[1];
+                if (!isset(self::JURISDICCIONES[$cod]) || isset($out['jurisdicciones'][$cod])) continue;
+                $fila($r[8] ?? '', array_slice($r, 2, 6), $cod);
             }
-        }
+        if ($out['total_pagar'] === null && $out['jurisdicciones']) $out['total_pagar'] = round(array_sum(array_column($out['jurisdicciones'], 'pagar')), 2);
         return $out['periodo'] && $out['jurisdicciones'] ? $out : null;
     }
 
@@ -132,6 +152,11 @@ final class ConvenioMultilateral
             Db::exec('INSERT INTO cm_config (cliente_id, desde, regimen, sede, nota, usuario) VALUES (?,?,?,?,?,?)',
                 [$cid, $d['periodo'], 'general', $d['sede'] && isset(self::JURISDICCIONES[$d['sede']]) ? $d['sede'] : null, 'Jurisdicciones tomadas de la CM03: completá coeficientes y alícuotas', 'CM03']);
             foreach (array_keys($d['jurisdicciones']) as $cod) Db::exec('INSERT INTO cm_jurisdicciones (cliente_id, desde, jurisdiccion, coeficiente, alicuota) VALUES (?,?,?,0,NULL)', [$cid, $d['periodo'], (string)$cod]);
+        } elseif (($auto = Db::one("SELECT desde FROM cm_config WHERE cliente_id=? AND usuario='CM03' ORDER BY desde LIMIT 1", [$cid])) && $d['periodo'] < $auto['desde']
+                  && !Db::one("SELECT 1 FROM cm_config WHERE cliente_id=? AND usuario<>'CM03' LIMIT 1", [$cid])) {
+            // La configuración la armó otra CM03 más nueva (y nadie la editó): se corre la vigencia hacia atrás
+            Db::exec('UPDATE cm_jurisdicciones SET desde=? WHERE cliente_id=? AND desde=?', [$d['periodo'], $cid, $auto['desde']]);
+            Db::exec('UPDATE cm_config SET desde=? WHERE cliente_id=? AND desde=?', [$d['periodo'], $cid, $auto['desde']]);
         }
         Db::exec('DELETE FROM cm_ddjj_jur WHERE cliente_id=? AND periodo=?', [$cid, $d['periodo']]);
         foreach ($d['jurisdicciones'] as $cod => $j)
