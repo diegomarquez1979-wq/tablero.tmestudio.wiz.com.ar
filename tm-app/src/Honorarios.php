@@ -30,6 +30,47 @@ final class Honorarios
             medio VARCHAR(20) NULL, clave VARCHAR(40) NULL, usuario VARCHAR(120) NULL, creado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             UNIQUE KEY uk_clave (clave), KEY ix_cli (cliente_id, fecha)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        // Clientes cuyo honorario está incluido en el fee de otro (p. ej. el gerente dentro del fee de la sociedad)
+        Db::exec("CREATE TABLE IF NOT EXISTS hon_incluidos (
+            cliente_id INT PRIMARY KEY, incluido_en INT NOT NULL, usuario VARCHAR(120) NULL, creado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY ix_en (incluido_en)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    }
+
+    /** Cliente en cuyo fee está incluido este (id y razón social), o null. */
+    public static function incluidoEn(int $cid): ?array
+    {
+        self::asegurarTablas();
+        return Db::one('SELECT c.id, c.razon_social FROM hon_incluidos i JOIN clientes c ON c.id=i.incluido_en WHERE i.cliente_id=?', [$cid]);
+    }
+
+    /** Clientes incluidos en el fee de este. */
+    public static function incluidos(int $cid): array
+    {
+        self::asegurarTablas();
+        return Db::all('SELECT c.id, c.razon_social FROM hon_incluidos i JOIN clientes c ON c.id=i.cliente_id WHERE i.incluido_en=? ORDER BY c.razon_social', [$cid]);
+    }
+
+    public static function incluir(int $cid, int $en, string $usuario): void
+    {
+        self::asegurarTablas();
+        if ($cid === $en) throw new \RuntimeException('Un cliente no puede estar incluido en su propio fee.');
+        if (self::incluidoEn($en)) throw new \RuntimeException('Ese cliente ya está incluido en el fee de otro: elegí al que tiene el fee.');
+        if (self::incluidos($cid)) throw new \RuntimeException('Este cliente tiene otros incluidos en su fee: sacalos primero.');
+        Db::exec('REPLACE INTO hon_incluidos (cliente_id, incluido_en, usuario) VALUES (?,?,?)', [$cid, $en, $usuario]);
+    }
+
+    public static function quitarInclusion(int $cid): void
+    {
+        self::asegurarTablas();
+        Db::exec('DELETE FROM hon_incluidos WHERE cliente_id=?', [$cid]);
+    }
+
+    /** Sociedades o personas vinculadas (administradores, socios) para sugerir la inclusión. */
+    public static function sugerencias(int $cid): array
+    {
+        return Db::all('SELECT DISTINCT c.id, c.razon_social FROM cliente_vinculos v JOIN clientes c ON c.id = IF(v.persona_id=?, v.sociedad_id, v.persona_id)
+                        WHERE (v.persona_id=? OR v.sociedad_id=?) AND c.activo=1 ORDER BY c.razon_social', [$cid, $cid, $cid]);
     }
 
     /** Fee vigente de un cliente para un mes (AAAA-MM), o null. */
@@ -84,7 +125,8 @@ final class Honorarios
         self::asegurarTablas();
         $hasta ??= date('Y-m');
         $w = $cid ? ' AND f.cliente_id=' . (int)$cid : '';
-        foreach (Db::all("SELECT f.cliente_id, MIN(f.desde) AS desde FROM hon_fees f JOIN clientes c ON c.id=f.cliente_id WHERE c.activo=1$w GROUP BY f.cliente_id") as $r) {
+        foreach (Db::all("SELECT f.cliente_id, MIN(f.desde) AS desde FROM hon_fees f JOIN clientes c ON c.id=f.cliente_id
+                          WHERE c.activo=1 AND f.cliente_id NOT IN (SELECT cliente_id FROM hon_incluidos)$w GROUP BY f.cliente_id") as $r) {
             $m = new \DateTimeImmutable($r['desde'] . '-01');
             $fin = new \DateTimeImmutable($hasta . '-01');
             for ($i = 0; $m <= $fin && $i < 120; $m = $m->modify('+1 month'), $i++) {
@@ -158,6 +200,12 @@ final class Honorarios
         self::generar(null, date('Y-m'));   // los cargos se generan hasta el mes actual; un mes futuro se muestra proyectado
         $finMes = date('Y-m-t', strtotime($mes . '-01'));
         $out = [];
+        $en = []; $inc = [];
+        foreach (Db::all('SELECT i.cliente_id, i.incluido_en, c.razon_social AS en_nombre, d.razon_social AS inc_nombre FROM hon_incluidos i
+                          JOIN clientes c ON c.id=i.incluido_en JOIN clientes d ON d.id=i.cliente_id') as $r) {
+            $en[(int)$r['cliente_id']] = ['id' => (int)$r['incluido_en'], 'razon_social' => $r['en_nombre']];
+            $inc[(int)$r['incluido_en']][] = ['id' => (int)$r['cliente_id'], 'razon_social' => $r['inc_nombre']];
+        }
         foreach (Db::all('SELECT id, cuit, razon_social FROM clientes WHERE activo=1 ORDER BY razon_social') as $c) {
             $cid = (int)$c['id'];
             $fee = self::fee($cid, $mes);
@@ -169,19 +217,20 @@ final class Honorarios
             $saldo = self::saldo($cid, $finMes);
             $tiene = $fee !== null || Db::one('SELECT 1 FROM hon_movimientos WHERE cliente_id=? LIMIT 1', [$cid]);
             $meses = $fee && $fee > 0 && $saldo > 0.5 ? $saldo / $fee : 0;
-            if (!$tiene) $estado = 'sin_fee';
+            if (isset($en[$cid]) && !Db::one('SELECT 1 FROM hon_movimientos WHERE cliente_id=? AND importe>0 LIMIT 1', [$cid])) $estado = 'incluido';
+            elseif (!$tiene) $estado = 'sin_fee';
             elseif ($saldo <= 0.5) $estado = $saldo < -0.5 ? 'a_favor' : 'al_dia';
             elseif ($saldo <= $hon + $extra + 0.5) $estado = 'debe_mes';
             else $estado = 'atrasado';
             $out[] = $c + ['fee' => $fee, 'honorario' => $hon, 'extra' => $extra, 'pagado' => $pag, 'saldo' => $saldo, 'meses' => $meses,
-                'estado' => $estado, 'ultimo_pago' => $ult];
+                'estado' => $estado, 'ultimo_pago' => $ult, 'incluido_en' => $en[$cid] ?? null, 'incluye' => $inc[$cid] ?? []];
         }
         return $out;
     }
 
     public const ESTADOS = [
         'al_dia' => ['Al día', 't-ok'], 'a_favor' => ['Saldo a favor', 't-ok'], 'debe_mes' => ['Debe el mes', 't-amb'],
-        'atrasado' => ['Atrasado', 't-red'], 'sin_fee' => ['Sin fee', 't-mut'],
+        'atrasado' => ['Atrasado', 't-red'], 'sin_fee' => ['Sin fee', 't-mut'], 'incluido' => ['Incluido en otro fee', 't-blue'],
     ];
 
     public static function mesTexto(string $mes): string

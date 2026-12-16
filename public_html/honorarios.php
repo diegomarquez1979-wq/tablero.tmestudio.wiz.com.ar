@@ -48,6 +48,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             H::registrar($cid, $tipo, (string)($_POST['fecha'] ?? date('Y-m-d')), $num($_POST['importe'] ?? 0), (string)($_POST['concepto'] ?? ''),
                 $tipo === 'pago' ? (string)($_POST['medio'] ?? 'transferencia') : null, $u);
             $_SESSION['flash_msg'] = "{$c['razon_social']}: " . mb_strtolower(H::TIPOS[$tipo]) . ' de ' . $fmt($num($_POST['importe'] ?? 0)) . ' registrado.';
+        } elseif ($acc === 'incluir') {
+            $en = (int)($_POST['incluido_en'] ?? 0);
+            $cEn = Db::one('SELECT razon_social FROM clientes WHERE id=?', [$en]);
+            if (!$cEn) throw new RuntimeException('Elegí en qué cliente está incluido.');
+            H::incluir($cid, $en, $u);
+            $_SESSION['flash_msg'] = "{$c['razon_social']} queda incluido en el fee de {$cEn['razon_social']}.";
+        } elseif ($acc === 'quitar_inclusion') {
+            H::quitarInclusion($cid);
+            $_SESSION['flash_msg'] = "{$c['razon_social']} ya no está incluido en otro fee.";
         } elseif ($acc === 'borrar') {
             H::borrar($cid, (int)($_POST['mov_id'] ?? 0));
             $_SESSION['flash_msg'] = 'Movimiento borrado.';
@@ -77,6 +86,7 @@ layout_top('Honorarios', $user); ?>
   .form-mov label { font-size:13px; color:var(--mut) } .form-mov input, .form-mov select { width:100%; padding:7px }
   .x { background:none; border:0; color:#98a2b3; cursor:pointer; font-size:15px; padding:0 4px; height:auto }
   .x:hover { color:var(--red) }
+  .link-btn { background:none; border:0; padding:0; color:var(--acc); font-size:12.5px; cursor:pointer; text-decoration:underline; height:auto; min-height:0; white-space:normal; text-align:right }
 </style>
 <?php if ($msg): ?><div class="aviso ok"><?= h($msg) ?></div><?php endif ?>
 <?php if ($err): ?><div class="aviso error"><?= h($err) ?></div><?php endif ?>
@@ -84,7 +94,7 @@ layout_top('Honorarios', $user); ?>
 <?php if (!$id):
   // ================= Resumen del mes =================
   $filas = H::resumenMes($mes);
-  $conFee = array_filter($filas, fn($f) => $f['estado'] !== 'sin_fee');
+  $conFee = array_filter($filas, fn($f) => !in_array($f['estado'], ['sin_fee', 'incluido'], true));
   $aCobrar = array_sum(array_map(fn($f) => $f['honorario'] + $f['extra'], $conFee));
   $cobrado = array_sum(array_column($filas, 'pagado'));
   $deuda = array_sum(array_map(fn($f) => max(0, $f['saldo']), $filas));
@@ -106,7 +116,7 @@ layout_top('Honorarios', $user); ?>
   <div><span>Clientes atrasados</span><b><?= $atrasados ?></b> <span style="display:inline">de <?= count($conFee) ?> con fee</span></div>
 </div>
 <p style="margin:0 0 10px;font-size:13.5px">Ver:
-  <?php foreach (['' => 'Todos', 'deben' => 'Los que deben', 'atrasado' => 'Atrasados', 'al_dia' => 'Al día', 'sin_fee' => 'Sin fee'] as $k => $l): ?>
+  <?php foreach (['' => 'Todos', 'deben' => 'Los que deben', 'atrasado' => 'Atrasados', 'al_dia' => 'Al día', 'sin_fee' => 'Sin fee', 'incluido' => 'Incluidos en otro fee'] as $k => $l): ?>
     <a href="?m=<?= h($mes) ?><?= $k ? '&amp;f=' . $k : '' ?>" style="margin-right:10px;<?= $filtro === $k ? 'font-weight:700' : '' ?>"><?= $l ?></a>
   <?php endforeach ?></p>
 <div class="tabla"><div class="scroll">
@@ -115,17 +125,25 @@ layout_top('Honorarios', $user); ?>
   <tbody>
   <?php foreach ($filas as $f): [$etq, $cls] = H::ESTADOS[$f['estado']]; ?>
     <tr>
-      <td><a class="fila-link" href="?m=<?= h($mes) ?>&amp;id=<?= (int)$f['id'] ?>"><?= h($f['razon_social']) ?></a><div class="cuit"><?= h(fmt_cuit($f['cuit'])) ?></div></td>
-      <td class="num"><?php if ($f['fee'] !== null): ?><?= $fmt($f['fee']) ?>
+      <td><a class="fila-link" href="?m=<?= h($mes) ?>&amp;id=<?= (int)$f['id'] ?>"><?= h($f['razon_social']) ?></a><div class="cuit"><?= h(fmt_cuit($f['cuit'])) ?></div>
+        <?php if ($f['incluye']): ?><div class="cuit" style="white-space:normal;color:#1f5596">Incluye: <?= h(implode(', ', array_column($f['incluye'], 'razon_social'))) ?></div><?php endif ?></td>
+      <td class="num"><?php if ($f['estado'] === 'incluido'): ?>
+          <span style="color:#1f5596;font-size:13px">En el fee de <a href="?m=<?= h($mes) ?>&amp;id=<?= (int)$f['incluido_en']['id'] ?>"><?= h($f['incluido_en']['razon_social']) ?></a></span>
+        <?php elseif ($f['fee'] !== null): ?><?= $fmt($f['fee']) ?>
         <?php else: ?><form method="post" style="display:flex;gap:4px;justify-content:flex-end"><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="m" value="<?= h($mes) ?>"><input type="hidden" name="volver" value="lista">
           <input type="hidden" name="accion" value="fee"><input type="hidden" name="cliente_id" value="<?= (int)$f['id'] ?>"><input type="hidden" name="desde" value="<?= h($mes) ?>">
-          <input name="importe" class="fee-in" inputmode="decimal" placeholder="Definir fee"><button class="btn-sec" title="Guardar fee desde <?= h(H::mesTexto($mes)) ?>">✓</button></form><?php endif ?></td>
+          <input name="importe" class="fee-in" inputmode="decimal" placeholder="Definir fee"><button class="btn-sec" title="Guardar fee desde <?= h(H::mesTexto($mes)) ?>">✓</button></form>
+          <?php foreach (H::sugerencias((int)$f['id']) as $sg): if (H::incluidoEn((int)$sg['id'])) continue; ?>
+            <form method="post" style="margin-top:4px"><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="m" value="<?= h($mes) ?>"><input type="hidden" name="volver" value="lista">
+              <input type="hidden" name="accion" value="incluir"><input type="hidden" name="cliente_id" value="<?= (int)$f['id'] ?>"><input type="hidden" name="incluido_en" value="<?= (int)$sg['id'] ?>">
+              <button class="link-btn" title="Su honorario está dentro del fee de <?= h($sg['razon_social']) ?>">o incluir en el fee de <?= h($sg['razon_social']) ?></button></form>
+          <?php endforeach ?><?php endif ?></td>
       <td class="num"><?= $f['honorario'] + $f['extra'] > 0 ? $fmt($f['honorario'] + $f['extra']) : '—' ?><?php if ($f['extra'] > 0): ?><div class="cuit">incluye <?= $fmt($f['extra']) ?> de extras</div><?php endif ?></td>
       <td class="num"><?= $f['pagado'] > 0 ? $fmt($f['pagado']) : '—' ?><?php if ($f['ultimo_pago']): ?><div class="cuit">último: <?= h(date('d/m/Y', strtotime($f['ultimo_pago']['fecha']))) ?></div><?php endif ?></td>
-      <td class="num"><b style="color:<?= $f['saldo'] > 0.5 ? 'var(--red)' : ($f['saldo'] < -0.5 ? '#1a7e44' : 'inherit') ?>"><?= $f['saldo'] < -0.5 ? '−' . $fmt(-$f['saldo']) : $fmt(max(0, $f['saldo'])) ?></b>
-        <?php if ($f['meses'] >= 1.5): ?><div class="cuit"><?= number_format($f['meses'], 1, ',', '') ?> meses</div><?php endif ?></td>
+      <td class="num"><?php if ($f['estado'] === 'incluido'): ?><span class="cuit">—</span><?php else: ?><b style="color:<?= $f['saldo'] > 0.5 ? 'var(--red)' : ($f['saldo'] < -0.5 ? '#1a7e44' : 'inherit') ?>"><?= $f['saldo'] < -0.5 ? '−' . $fmt(-$f['saldo']) : $fmt(max(0, $f['saldo'])) ?></b>
+        <?php if ($f['meses'] >= 1.5): ?><div class="cuit"><?= number_format($f['meses'], 1, ',', '') ?> meses</div><?php endif ?><?php endif ?></td>
       <td><span class="tag <?= $cls ?>"><?= $etq ?></span></td>
-      <td><?php if ($f['estado'] !== 'sin_fee'): ?><form method="post" class="pago-rapido"><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="m" value="<?= h($mes) ?>"><input type="hidden" name="volver" value="lista">
+      <td><?php if (!in_array($f['estado'], ['sin_fee', 'incluido'], true)): ?><form method="post" class="pago-rapido"><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="m" value="<?= h($mes) ?>"><input type="hidden" name="volver" value="lista">
           <input type="hidden" name="accion" value="mov"><input type="hidden" name="tipo" value="pago"><input type="hidden" name="cliente_id" value="<?= (int)$f['id'] ?>"><input type="hidden" name="fecha" value="<?= date('Y-m-d') ?>"><input type="hidden" name="medio" value="transferencia">
           <input name="importe" inputmode="decimal" value="<?= $f['saldo'] > 0.5 ? h(number_format($f['saldo'], 2, ',', '.')) : '' ?>" placeholder="Importe">
           <button class="btn-sec" title="Registrar pago de hoy por transferencia (para otro medio o fecha, entrá al cliente)" onclick="return confirm('¿Registrar pago de <?= h(addslashes($f['razon_social'])) ?> por $ ' + this.form.importe.value + ' (transferencia, hoy)?')">Cobrado</button></form><?php endif ?></td>
@@ -195,6 +213,35 @@ layout_top('Honorarios', $user); ?>
       <label style="grid-column:1/-1">Concepto<input name="concepto" placeholder="Ej.: DDJJ Ganancias anual, pago parcial, bonificación…"></label>
       <button type="submit" style="grid-column:1/-1">Registrar</button>
     </form>
+  </div>
+
+  <?php $enW = H::incluidoEn($id); $incW = H::incluidos($id); ?>
+  <div class="card" style="margin-top:14px">
+    <h3 style="margin:0 0 10px">Fee compartido</h3>
+    <?php if ($enW): ?>
+      <p style="margin:0 0 8px">Su honorario está incluido en el fee de <a href="?m=<?= h($mes) ?>&amp;id=<?= (int)$enW['id'] ?>"><b><?= h($enW['razon_social']) ?></b></a>: no genera honorarios propios.</p>
+      <form method="post" onsubmit="return confirm('¿Sacarlo del fee de <?= h(addslashes($enW['razon_social'])) ?>?')"><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="m" value="<?= h($mes) ?>"><input type="hidden" name="id" value="<?= $id ?>">
+        <input type="hidden" name="accion" value="quitar_inclusion"><input type="hidden" name="cliente_id" value="<?= $id ?>"><button class="btn-sec">Sacar del fee compartido</button></form>
+    <?php else: ?>
+      <?php if ($incW): ?>
+        <p style="margin:0 0 6px;font-size:13.5px">Este fee también incluye a:</p>
+        <table style="font-size:13.5px;margin-bottom:10px"><tbody>
+        <?php foreach ($incW as $iw): ?><tr><td><a href="?m=<?= h($mes) ?>&amp;id=<?= (int)$iw['id'] ?>"><?= h($iw['razon_social']) ?></a></td>
+          <td style="width:30px"><form method="post" onsubmit="return confirm('¿Sacar a <?= h(addslashes($iw['razon_social'])) ?> de este fee?')"><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="m" value="<?= h($mes) ?>"><input type="hidden" name="id" value="<?= $id ?>">
+            <input type="hidden" name="accion" value="quitar_inclusion"><input type="hidden" name="cliente_id" value="<?= (int)$iw['id'] ?>"><button class="x" title="Sacar">×</button></form></td></tr><?php endforeach ?>
+        </tbody></table>
+      <?php endif ?>
+      <?php $sugW = array_column(H::sugerencias($id), 'id');
+        $candW = array_filter(Db::all('SELECT id, razon_social FROM clientes WHERE activo=1 AND id<>? ORDER BY razon_social', [$id]), fn($x) => !H::incluidoEn((int)$x['id']) && !H::incluidos((int)$x['id']) && !in_array((int)$x['id'], array_column($incW, 'id'), true));
+        usort($candW, fn($a, $b) => [!in_array((int)$a['id'], $sugW), $a['razon_social']] <=> [!in_array((int)$b['id'], $sugW), $b['razon_social']]); ?>
+      <form method="post" class="form-mov"><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="m" value="<?= h($mes) ?>"><input type="hidden" name="id" value="<?= $id ?>">
+        <input type="hidden" name="accion" value="incluir"><input type="hidden" name="incluido_en" value="<?= $id ?>">
+        <label style="grid-column:1/-1">Incluir en este fee a<select name="cliente_id" required><option value="">Elegí un cliente…</option>
+          <?php foreach ($candW as $cw): ?><option value="<?= (int)$cw['id'] ?>"><?= h($cw['razon_social']) ?><?= in_array((int)$cw['id'], $sugW) ? ' (vinculado)' : '' ?></option><?php endforeach ?></select></label>
+        <button type="submit" class="btn-sec" style="grid-column:1/-1">Incluir</button>
+      </form>
+      <p class="nota" style="margin:8px 0 0">Ej.: el gerente o los socios cuyo honorario está dentro del fee de la sociedad. No generan honorarios propios.</p>
+    <?php endif ?>
   </div>
 
   <div class="card" style="margin-top:14px">

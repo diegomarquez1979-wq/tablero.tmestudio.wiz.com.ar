@@ -11,6 +11,10 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.30', '2026-12-16', 'Fee compartido', [
+            'Honorarios: un cliente puede quedar incluido en el fee de otro (p. ej. el gerente dentro del fee de la sociedad). No genera honorarios propios y figura como "Incluido en otro fee".',
+            'Si el cliente está vinculado a una sociedad o persona, se ofrece "o incluir en el fee de …" con un clic; también se maneja desde la cuenta del cliente.',
+        ]],
         ['1.29', '2026-12-16', 'Honorarios y cuenta corriente (administradores)', [
             'Nueva sección "Honorarios" en el menú de arriba, sólo para administradores.',
             'Fee mensual por cliente con vigencia "desde" (al aumentarlo queda el historial); el honorario de cada mes se genera solo.',
