@@ -11,6 +11,9 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.40', '2026-12-16', 'Evolución de IVA en el reporte detallado', [
+            'Reporte detallado (PDF): se suma el gráfico de evolución de IVA de los últimos 12 meses (débito y crédito fiscal, IVA pagado o a pagar en el año, saldo técnico y de libre disponibilidad), el mismo del resumen, para todos los clientes que presentan IVA. Si no hay DDJJ, la sección aparece con «Sin datos para mostrar».',
+        ]],
         ['1.39', '2026-12-16', 'Convenio Multilateral en el reporte detallado', [
             'Reporte detallado (PDF): para los clientes con Convenio Multilateral, nueva sección con las DDJJ CM03 presentadas (determinado, valores que restan, a favor y a pagar) y el detalle por jurisdicción de la última, con coeficiente y alícuota.',
             'En los vencimientos del reporte, lo que se paga con VEP figura como «VEP emitido»; «Pagado» sólo cuando el pago está verificado.',

@@ -108,6 +108,16 @@ final class ResumenPdf
         $this->grafico($mr['serie'], 'Cómo venís vendiendo y comprando', 'últimos 12 meses', 'Ventas', 'Compras');
     }
 
+    /** Dibuja el gráfico de evolución de IVA en otro PDF (reporte detallado), desde $y; devuelve la nueva altura. */
+    public static function graficoIva(Pdf $pdf, float $y, array $iv): float
+    {
+        $o = new self();
+        $o->pdf = $pdf;
+        $o->y = $y;
+        $o->iva($iv);
+        return $o->y;
+    }
+
     /** Evolución de IVA: barras de débito y crédito fiscal y tres datos del año. */
     private function iva(array $iv): void
     {

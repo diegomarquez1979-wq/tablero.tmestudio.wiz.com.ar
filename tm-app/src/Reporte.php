@@ -292,6 +292,18 @@ final class Reporte
         }
         if (!$res) $this->nota('Sin comprobantes importados.');
 
+        // Evolución de IVA (mismo gráfico que el resumen) - todos los que presentan IVA
+        if (!$mono && !sin_ddjj_iva($c)) {
+            $this->titulo('Evolución de IVA · últimos 12 meses');
+            $iv = Resumen::ivaAnual($c);
+            if ($iv && $iv['hay_evo']) {
+                $this->espacio(200);
+                $this->y = ResumenPdf::graficoIva($this->pdf, $this->y - 14, $iv);
+            } else {
+                $this->nota('Sin datos para mostrar: todavía no hay DDJJ de IVA importadas de los últimos 12 meses.');
+            }
+        }
+
         // DDJJ de IVA (Portal IVA) - solo responsables inscriptos
         if (!$mono && !sin_ddjj_iva($c)) {
             PortalIva::asegurarColumnas();
