@@ -11,6 +11,11 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.41', '2026-12-16', 'Anticipos del año siguiente', [
+            'Anticipos de Ganancias y de Bienes Personales: el período es el año siguiente. El anticipo 3 que vence en diciembre de 2026 es «Anticipo 3° 2027».',
+            'Se corrió un año el calendario y lo que ya estaba cargado de anticipos (presentaciones, importes, liquidador y VEP). Lo leído de archivos AG-nro-VEP-aaaa.pdf ya venía con el año correcto y no cambia.',
+            'La consulta de VEPs de ARCA reconoce el anticipo («GANANT 3/2027» → Anticipo 3° 2027). Admite hasta el anticipo 10 (sociedades).',
+        ]],
         ['1.40', '2026-12-16', 'Evolución de IVA en el reporte detallado', [
             'Reporte detallado (PDF): se suma el gráfico de evolución de IVA de los últimos 12 meses (débito y crédito fiscal, IVA pagado o a pagar en el año, saldo técnico y de libre disponibilidad), el mismo del resumen, para todos los clientes que presentan IVA. Si no hay DDJJ, la sección aparece con «Sin datos para mostrar».',
         ]],
@@ -19,7 +24,7 @@ final class Novedades
             'En los vencimientos del reporte, lo que se paga con VEP figura como «VEP emitido»; «Pagado» sólo cuando el pago está verificado.',
         ]],
         ['1.38', '2026-12-16', 'Anticipos de Ganancias por VEP', [
-            'Anticipos de Ganancias: se leen los VEP con el nombre AG-nro-VEP-aaaa.pdf (n° de anticipo y período fiscal, p. ej. AG-3-VEP-2026.pdf) dentro de la carpeta GPF o GPJ del cliente. La CUIT se toma de la carpeta.',
+            'Anticipos de Ganancias: se leen los VEP con el nombre AG-nro-VEP-aaaa.pdf (n° de anticipo y año del anticipo, p. ej. AG-3-VEP-2027.pdf) dentro de la carpeta GPF o GPJ del cliente. La CUIT se toma de la carpeta.',
             'Los anticipos no llevan DDJJ: con el VEP emitido el anticipo queda liquidado y entra en la Tanda 3 con su importe.',
             'Si el anticipo no está en el calendario general (p. ej. los 10 anticipos de una sociedad), lo crea el mismo VEP, en el mes en que se generó.',
         ]],

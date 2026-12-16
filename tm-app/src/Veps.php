@@ -30,7 +30,7 @@ final class Veps
             importe DECIMAL(16,2) NULL,
             descripcion VARCHAR(60) NULL,
             codigo VARCHAR(20) NULL,
-            periodo VARCHAR(6) NULL,
+            periodo VARCHAR(8) NULL,
             fecha_pago DATETIME NULL,
             importado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             KEY (cliente_id, fecha_pago), KEY (cuit)
@@ -66,6 +66,8 @@ final class Veps
         $claves = array_keys(self::DESCRIPCIONES);
         usort($claves, fn($a, $b) => strlen($b) <=> strlen($a));   // el prefijo más largo primero
         foreach ($claves as $k) if (str_starts_with($pref, $k)) { $cod = self::DESCRIPCIONES[$k]; break; }
+        // Anticipos: «GANANT 3/2027» es el anticipo 3 del período 2027
+        if (in_array($cod, ['ANT_GAN', 'ANT_BP'], true) && $per && strlen($per) === 6) $per = substr($per, 0, 4) . 'A' . (int)substr($per, 4, 2);
         return [$cod, $per];
     }
 

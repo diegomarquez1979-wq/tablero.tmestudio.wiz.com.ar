@@ -219,13 +219,48 @@ final class Obligaciones
         'GAN_PH' => ['2025' => '2026-07-27'],
         'BP' => ['2025' => '2026-07-27'],
         'BP_ACC' => ['2025' => ['2026-06-11', '2026-06-12', '2026-06-15']],
-        'ANT_GAN' => ['2025A3' => ['2025-12-15', '2025-12-16', '2025-12-17'], '2025A4' => ['2026-02-13', '2026-02-16', '2026-02-17'],
-            '2025A5' => ['2026-04-13', '2026-04-14', '2026-04-15'], '2026A1' => ['2026-09-14', '2026-09-15', '2026-09-16'],
-            '2026A2' => ['2026-10-13', '2026-10-14', '2026-10-15'], '2026A3' => ['2026-12-14', '2026-12-15', '2026-12-16']],
-        'ANT_BP' => ['2025A3' => ['2025-12-15', '2025-12-16', '2025-12-17'], '2025A4' => ['2026-02-13', '2026-02-16', '2026-02-17'],
-            '2025A5' => ['2026-04-13', '2026-04-14', '2026-04-15'], '2026A1' => ['2026-08-13', '2026-08-14', '2026-08-17'],
-            '2026A2' => ['2026-10-13', '2026-10-14', '2026-10-15'], '2026A3' => ['2026-12-14', '2026-12-15', '2026-12-16']],
+        // Anticipos: el período es el año siguiente (el anticipo 3 que vence en diciembre 2026 es «Anticipo 3° 2027»)
+        'ANT_GAN' => ['2026A3' => ['2025-12-15', '2025-12-16', '2025-12-17'], '2026A4' => ['2026-02-13', '2026-02-16', '2026-02-17'],
+            '2026A5' => ['2026-04-13', '2026-04-14', '2026-04-15'], '2027A1' => ['2026-09-14', '2026-09-15', '2026-09-16'],
+            '2027A2' => ['2026-10-13', '2026-10-14', '2026-10-15'], '2027A3' => ['2026-12-14', '2026-12-15', '2026-12-16']],
+        'ANT_BP' => ['2026A3' => ['2025-12-15', '2025-12-16', '2025-12-17'], '2026A4' => ['2026-02-13', '2026-02-16', '2026-02-17'],
+            '2026A5' => ['2026-04-13', '2026-04-14', '2026-04-15'], '2027A1' => ['2026-08-13', '2026-08-14', '2026-08-17'],
+            '2027A2' => ['2026-10-13', '2026-10-14', '2026-10-15'], '2027A3' => ['2026-12-14', '2026-12-15', '2026-12-16']],
     ];
+
+    /**
+     * Una sola vez: los anticipos cargados con el año en curso pasan al año siguiente
+     * (calendario, presentaciones, importes, liquidador, VEP). Lo leído de AG-nro-VEP-aaaa.pdf ya trae el año correcto y no se toca.
+     */
+    private static function anticiposAnioSiguiente(): void
+    {
+        if (Db::one("SELECT 1 FROM ajustes WHERE clave='anticipos_anio_siguiente'")) return;
+        // Anticipo 10 de una sociedad («2027A10») necesita 7 caracteres
+        foreach (['vencimientos_calendario' => 'NOT NULL', 'presentaciones' => 'NOT NULL', 'obligacion_importes' => 'NOT NULL', 'obligacion_liquidador' => 'NOT NULL', 'obligacion_pagos' => 'NOT NULL', 'vep_pagos' => 'NULL'] as $t => $nul) {
+            if (!Db::one("SHOW TABLES LIKE '$t'")) continue;
+            $col = Db::one("SHOW COLUMNS FROM $t LIKE 'periodo'");
+            if ($col && preg_match('/\((\d+)\)/', (string)$col['Type'], $m) && (int)$m[1] < 8) Db::exec("ALTER TABLE $t MODIFY periodo VARCHAR(8) $nul");
+        }
+        // Instalación nueva: la semilla ya viene con el año siguiente
+        if (Db::one("SELECT 1 FROM ajustes WHERE clave='semilla_2026'")) {
+            $nuevo = "CONCAT(CAST(LEFT(periodo, 4) AS UNSIGNED) + 1, SUBSTRING(periodo, 5))";
+            $re = "periodo REGEXP '^[0-9]{4}A[0-9]{1,2}$' AND codigo IN ('ANT_GAN', 'ANT_BP')";
+            $excl = [];
+            if (Db::one("SHOW TABLES LIKE 'obligacion_pagos'"))
+                foreach (Db::all("SELECT cliente_id, codigo, periodo FROM obligacion_pagos WHERE origen LIKE 'VEP AG%'") as $x) $excl[] = [(int)$x['cliente_id'], $x['codigo'], $x['periodo']];
+            $sinAg = function (string $tabla) use ($excl): string {
+                if (!$excl || $tabla === 'vencimientos_calendario') return '';
+                return ' AND NOT (' . implode(' OR ', array_map(fn($e) => '(cliente_id=' . $e[0] . " AND codigo='" . $e[1] . "' AND periodo='" . $e[2] . "')", $excl)) . ')';
+            };
+            foreach (['vencimientos_calendario', 'presentaciones', 'obligacion_importes', 'obligacion_liquidador', 'obligacion_pagos', 'vep_pagos'] as $t) {
+                if (!Db::one("SHOW TABLES LIKE '$t'")) continue;
+                $extra = $t === 'obligacion_pagos' ? " AND COALESCE(origen,'') NOT LIKE 'VEP AG%'" : $sinAg($t);
+                // de mayor a menor, para no pisar claves al correr el año
+                Db::exec("UPDATE IGNORE $t SET periodo=$nuevo WHERE $re$extra ORDER BY periodo DESC");
+            }
+        }
+        Db::exec("REPLACE INTO ajustes (clave, valor) VALUES ('anticipos_anio_siguiente', ?)", [date('Y-m-d H:i')]);
+    }
 
     private static function sembrar2026(): void
     {
@@ -344,6 +379,7 @@ final class Obligaciones
 
     private static function sembrar(): void
     {
+        self::anticiposAnioSiguiente();
         self::sembrarArbaAgentes();
         self::sembrarArba2026();
         self::sembrar2026();
@@ -365,7 +401,7 @@ final class Obligaciones
         Db::exec("CREATE TABLE IF NOT EXISTS obligacion_liquidador (
             cliente_id INT NOT NULL,
             codigo VARCHAR(20) NOT NULL,
-            periodo VARCHAR(6) NOT NULL,
+            periodo VARCHAR(8) NOT NULL,
             usuario_id INT NOT NULL,
             asignado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             PRIMARY KEY (cliente_id, codigo, periodo)
@@ -387,7 +423,7 @@ final class Obligaciones
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         Db::exec("CREATE TABLE IF NOT EXISTS vencimientos_calendario (
             codigo VARCHAR(20) NOT NULL,
-            periodo VARCHAR(6) NOT NULL,
+            periodo VARCHAR(8) NOT NULL,
             terminacion TINYINT NOT NULL,
             fecha DATE NOT NULL,
             PRIMARY KEY (codigo, periodo, terminacion),
@@ -396,7 +432,7 @@ final class Obligaciones
         Db::exec("CREATE TABLE IF NOT EXISTS presentaciones (
             cliente_id INT NOT NULL,
             codigo VARCHAR(20) NOT NULL,
-            periodo VARCHAR(6) NOT NULL,
+            periodo VARCHAR(8) NOT NULL,
             fecha DATE NULL,
             nro_transaccion VARCHAR(40) NULL,
             origen VARCHAR(30) NOT NULL DEFAULT 'manual',
@@ -420,7 +456,7 @@ final class Obligaciones
         Db::exec("CREATE TABLE IF NOT EXISTS obligacion_importes (
             cliente_id INT NOT NULL,
             codigo VARCHAR(20) NOT NULL,
-            periodo VARCHAR(6) NOT NULL,
+            periodo VARCHAR(8) NOT NULL,
             importe DECIMAL(16,2) NOT NULL,
             usuario_id INT NULL,
             registrado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,

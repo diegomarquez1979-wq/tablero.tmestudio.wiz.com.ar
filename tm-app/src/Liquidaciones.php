@@ -94,7 +94,7 @@ final class Liquidaciones
         Db::exec("CREATE TABLE IF NOT EXISTS obligacion_pagos (
             cliente_id INT NOT NULL,
             codigo VARCHAR(20) NOT NULL,
-            periodo VARCHAR(6) NOT NULL,
+            periodo VARCHAR(8) NOT NULL,
             fecha DATE NULL,
             importe DECIMAL(16,2) NULL,
             nro_vep VARCHAR(40) NULL,
