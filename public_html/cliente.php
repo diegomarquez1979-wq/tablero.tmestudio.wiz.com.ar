@@ -286,14 +286,14 @@ if (!$esCli):
   $fmt = fn($v) => $v === null ? '—' : '$ ' . number_format((float)$v, 2, ',', '.');
 ?>
 <style>
-  .pasos-mes { display:grid; grid-template-columns:repeat(var(--n, 4), minmax(0,1fr)); gap:12px; margin:6px 0 18px }
-  @media (max-width:1100px) { .pasos-mes { grid-template-columns:repeat(2, minmax(0,1fr)) } }
+  /* las tarjetas pasan a otra fila cuando no entran con al menos 215px (en junio y diciembre son 5) */
+  .pasos-mes { display:grid; grid-template-columns:repeat(auto-fit, minmax(215px, 1fr)); gap:12px; margin:6px 0 18px }
   @media (max-width:640px) { .pasos-mes { grid-template-columns:1fr } }
   .paso { background:#fff; border:1px solid var(--line); border-radius:var(--r); padding:14px; display:flex; flex-direction:column; border-top:4px solid #cfd8e3 }
   .paso.p-lista { border-top-color:#2a65a3 } .paso.p-enviada { border-top-color:#1a7e44; background:#fbfdfb } .paso.p-falta, .paso.p-sin_docs { border-top-color:#d4a017 }
   .paso.p-nada { opacity:.65 } .paso.alerta { border-top-color:#c0392b; box-shadow:0 0 0 1px #f1c4bf inset }
   .paso-cab { display:flex; gap:10px; align-items:flex-start }
-  .paso-cab .num { flex:none; width:26px; height:26px; border-radius:50%; background:#eef2f6; color:#344054; display:inline-flex; align-items:center; justify-content:center; font-weight:700; font-size:13px }
+  .paso-cab .num { flex:none; min-width:26px; height:26px; padding:0 7px; box-sizing:border-box; border-radius:13px; background:#eef2f6; color:#344054; display:inline-flex; align-items:center; justify-content:center; font-weight:700; font-size:13px; white-space:nowrap }
   .paso.p-enviada .num { background:#1a7e44; color:#fff } .paso.p-lista .num { background:#2a65a3; color:#fff }
   .paso .items { list-style:none; margin:0; padding:0; font-size:13.5px; flex:1 }
   .paso .items li { padding:6px 0; border-top:1px solid #f0f2f5 }
