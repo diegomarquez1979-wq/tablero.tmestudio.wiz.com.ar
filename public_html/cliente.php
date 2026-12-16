@@ -302,6 +302,8 @@ if (!$esCli):
   .paso-pie .tot { width:100%; font-weight:700 } .paso-pie .tot.cero { color:var(--ok) }
   .paso-pie .btn { height:34px; font-size:13.5px }
   .alerta-txt { color:#b42318; font-size:12.5px; margin-top:6px; font-weight:600 }
+  .paso .items li.desc-cierre { color:var(--mut); font-size:13px; white-space:normal; line-height:1.45 }
+  .paso-pie .btn { white-space:nowrap }
   .link-btn { background:none; border:0; padding:0; color:var(--acc); font-size:12.5px; cursor:pointer; text-decoration:underline; height:auto; min-height:0 }
 </style>
 <h2 id="mes">Liquidación del mes
@@ -366,8 +368,10 @@ if (!$esCli):
       </div>
     <?php endif ?>
     <?php else: ?>
-      <p class="cuit" style="margin:4px 0 10px">Resumen impositivo de cierre: lo liquidado en el mes, deudas, saldos a favor y planes.</p>
+      <ul class="items"><li class="desc-cierre">Resumen impositivo del mes: lo liquidado, deudas con ARCA y ARBA, saldos a favor y planes de pago.</li>
+        <li class="desc-cierre">Se manda el último día hábil, con el PDF adjunto.</li></ul>
       <div class="paso-pie">
+        <div class="tot<?= $tw['estado'] === 'enviada' ? ' cero' : '' ?>"><?= $tw['estado'] === 'enviada' ? 'Resumen enviado' : 'Se envía el ' . h(date('d/m', strtotime($tw['limite']))) ?></div>
         <a class="btn btn-sec" href="reporte.php?id=<?= $id ?>&amp;p=<?= h($perW) ?>&amp;ver=1" target="_blank" rel="noopener">Ver PDF</a>
         <a class="btn<?= $tw['estado'] === 'enviada' ? ' btn-sec' : '' ?>" href="cierre.php?m=<?= h($mesW) ?>"><?= icono('mail', 15) ?>Cierre del mes</a>
       </div>
