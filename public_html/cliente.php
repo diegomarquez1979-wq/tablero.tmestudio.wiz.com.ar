@@ -814,7 +814,11 @@ if (TM\ConvenioMultilateral::aplica($id)):
   $cmHist = TM\ConvenioMultilateral::historial($id);
   $fmtCm = fn($v) => '$ ' . number_format((float)$v, 2, ',', '.');
   $coefTxt = fn($v) => number_format((float)$v, 4, ',', '.');
-  $perCm = preg_match('/^\d{6}$/', (string)($_GET['cm_per'] ?? '')) ? (string)$_GET['cm_per'] : date('Ym', strtotime('first day of last month'));
+  TM\ConvenioMultilateral::asegurarTablasDdjj();
+  $djLista = Db::all('SELECT * FROM cm_ddjj WHERE cliente_id=? ORDER BY periodo DESC LIMIT 12', [$id]);
+  $perPend = date('Ym', strtotime('first day of last month'));
+  if ($djLista) { $sigDj = (new DateTimeImmutable(substr($djLista[0]['periodo'], 0, 4) . '-' . substr($djLista[0]['periodo'], 4, 2) . '-01'))->modify('+1 month')->format('Ym'); if ($sigDj < $perPend) $perPend = $sigDj; elseif ($sigDj > $perPend) $perPend = $sigDj; }
+  $perCm = preg_match('/^\d{6}$/', (string)($_GET['cm_per'] ?? '')) ? (string)$_GET['cm_per'] : $perPend;
   $dPerCm = new DateTimeImmutable(substr($perCm, 0, 4) . '-' . substr($perCm, 4, 2) . '-01');
   $perAntCm = $dPerCm->modify('-1 month')->format('Ym');
   $datPer = !$esCli ? TM\ConvenioMultilateral::periodo($id, $perCm) : ['base' => null, 'ded' => [], 'guardado' => false];
@@ -847,33 +851,38 @@ if (TM\ConvenioMultilateral::aplica($id)):
     <?php endforeach ?>
     </tbody>
   </table>
+  <h3 style="margin:18px 0 6px;font-size:15px">DDJJ CM03 presentadas</h3>
+  <div style="overflow-x:auto">
+  <table style="font-size:13.5px">
+    <thead><tr><th>Período</th><th>Estado</th><th>Presentada</th><th class="num">Imp. determinado</th><th class="num">Valores que restan</th><th class="num">Valores que suman</th><th class="num">A favor</th><th class="num">A pagar</th><th>Comprobantes</th></tr></thead>
+    <tbody>
+    <?php foreach ($djLista as $dj): $jj = Db::all('SELECT * FROM cm_ddjj_jur WHERE cliente_id=? AND periodo=? ORDER BY jurisdiccion', [$id, $dj['periodo']]);
+      $sum = fn($k) => array_sum(array_map(fn($x) => (float)$x[$k], $jj)); $fav = $sum('favor_contrib'); $pag = $dj['total_pagar'] !== null ? (float)$dj['total_pagar'] : $sum('pagar'); ?>
+      <tr><td><?= h(TM\Obligaciones::etiquetaPeriodo($dj['periodo'])) ?></td>
+        <td><span class="tag <?= stripos((string)$dj['secuencia'], 'rect') !== false ? 't-amb' : 't-ok' ?>"><?= h($dj['secuencia'] ?: 'Original') ?></span></td>
+        <td><?= $dj['presentada'] ? h(date('d/m/Y', strtotime($dj['presentada']))) : '—' ?><?php if ($dj['transaccion']): ?><div class="cuit">trans. <?= h($dj['transaccion']) ?></div><?php endif ?></td>
+        <td class="num"><?= $fmtCm($sum('determinado')) ?></td>
+        <td class="num"><?= $sum('restan') > 0 ? '−' . $fmtCm($sum('restan')) : '—' ?></td>
+        <td class="num"><?= $sum('suman') > 0 ? $fmtCm($sum('suman')) : '—' ?></td>
+        <td class="num"><?= $fav > 0.005 ? '<span style="color:var(--ok)">' . $fmtCm($fav) . '</span>' : '—' ?></td>
+        <td class="num"><?= $pag > 0.005 ? '<b style="color:var(--red)">' . $fmtCm($pag) . '</b>' : '—' ?></td>
+        <td><?= $linksComp('IIBB_CM', $dj['periodo']) ?></td></tr>
+      <tr><td></td><td colspan="8" class="cuit" style="white-space:normal;padding-top:0">
+        <?= implode(' · ', array_map(fn($x) => h($CMJ[$x['jurisdiccion']] ?? $x['jurisdiccion']) . ': ' . ((float)$x['pagar'] > 0.005 ? 'a pagar ' . $fmtCm($x['pagar']) : ((float)$x['favor_contrib'] > 0.005 ? 'a favor ' . $fmtCm($x['favor_contrib']) : 'sin saldo')), $jj)) ?></td></tr>
+    <?php endforeach ?>
+    <?php if (!$djLista): ?><tr><td colspan="9" style="color:var(--mut)">Sin DDJJ CM03 leídas. Se toman de la carpeta CM (CMM-CUIT-DDJJ-MMAA.pdf) al sincronizar.</td></tr><?php endif ?>
+    </tbody>
+  </table>
+  </div>
+  <p style="color:var(--mut);font-size:13px">Datos de la DDJJ CM03. «Valores que restan»: retenciones, percepciones, recaudaciones bancarias y saldo a favor anterior. El saldo a favor de cada jurisdicción se propone como saldo a favor anterior del mes siguiente.</p>
   <?php if (!$esCli): $liq = TM\ConvenioMultilateral::liquidar($cmV, $baseCm, $dedCm); $MESCM = ['', 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']; ?>
   <?php $djCm = TM\ConvenioMultilateral::ddjj($id, $perCm); ?>
-  <h3 style="margin:18px 0 6px;font-size:15px"><?= $djCm ? 'DDJJ CM03' : 'Liquidación estimada' ?> · <?= h(ucfirst($MESCM[(int)$dPerCm->format('n')]) . ' ' . $dPerCm->format('Y')) ?>
+ <h3 style="margin:18px 0 6px;font-size:15px">Liquidación estimada · <?= h(ucfirst($MESCM[(int)$dPerCm->format('n')]) . ' ' . $dPerCm->format('Y')) ?>
     <span style="font-weight:400;font-size:13px;margin-left:8px"><a href="?id=<?= $id ?>&amp;cm_per=<?= $perAntCm ?>#cm">‹ anterior</a> · <a href="?id=<?= $id ?>&amp;cm_per=<?= $dPerCm->modify('+1 month')->format('Ym') ?>#cm">siguiente ›</a></span>
     <?php if ($djCm): ?><span class="tag t-ok" style="margin-left:6px">presentada</span><?php elseif (!$datPer['guardado']): ?><span class="tag t-mut" style="margin-left:6px">sin guardar</span><?php endif ?></h3>
   <?php if ($djCm): ?>
-    <p class="cuit" style="white-space:normal;margin:0 0 6px"><?= h($djCm['secuencia'] ?: 'Original') ?><?= $djCm['presentada'] ? ' · presentada el ' . h(date('d/m/Y H:i', strtotime($djCm['presentada']))) : '' ?><?= $djCm['transaccion'] ? ' · transacción ' . h($djCm['transaccion']) : '' ?><?= $djCm['nro_formulario'] ? ' · formulario ' . h($djCm['nro_formulario']) : '' ?></p>
-    <table style="font-size:13.5px">
-      <thead><tr><th>Jurisdicción</th><th class="num">Impuesto determinado</th><th class="num">Valores que restan</th><th class="num">Valores que suman</th><th class="num">Saldo</th></tr></thead>
-      <tbody>
-      <?php $totDj = ['determinado' => 0, 'restan' => 0, 'suman' => 0, 'favor_contrib' => 0, 'pagar' => 0, 'favor_fisco' => 0];
-        foreach ($djCm['jurisdicciones'] as $j): foreach ($totDj as $kk => $_) $totDj[$kk] += (float)$j[$kk]; ?>
-        <tr><td><?= h($CMJ[$j['jurisdiccion']] ?? $j['jurisdiccion']) ?> <span class="cuit"><?= h($j['jurisdiccion']) ?></span></td>
-          <td class="num"><?= $fmtCm($j['determinado']) ?></td>
-          <td class="num"><?= (float)$j['restan'] > 0 ? '−' . $fmtCm($j['restan']) : '—' ?></td>
-          <td class="num"><?= (float)$j['suman'] > 0 ? $fmtCm($j['suman']) : '—' ?></td>
-          <td class="num"><?php if ((float)$j['pagar'] > 0.005): ?><b><?= $fmtCm($j['pagar']) ?></b><div class="cuit">a pagar</div>
-            <?php elseif ((float)$j['favor_contrib'] > 0.005): ?><b style="color:#1a7e44"><?= $fmtCm($j['favor_contrib']) ?></b><div class="cuit">a favor del contribuyente</div>
-            <?php elseif ((float)$j['favor_fisco'] > 0.005): ?><b><?= $fmtCm($j['favor_fisco']) ?></b><div class="cuit">a favor del fisco</div><?php else: ?>$ 0,00<?php endif ?></td></tr>
-      <?php endforeach ?>
-      </tbody>
-      <tfoot><tr><td><b>Total</b></td><td class="num"><b><?= $fmtCm($totDj['determinado']) ?></b></td><td class="num"><b><?= $totDj['restan'] > 0 ? '−' . $fmtCm($totDj['restan']) : '—' ?></b></td><td class="num"><b><?= $totDj['suman'] > 0 ? $fmtCm($totDj['suman']) : '—' ?></b></td>
-        <td class="num"><b><?= $fmtCm($djCm['total_pagar'] ?? $totDj['pagar']) ?></b><div class="cuit">a pagar</div><?php if ($totDj['favor_contrib'] > 0.005): ?><div class="cuit" style="color:#1a7e44">+ <?= $fmtCm($totDj['favor_contrib']) ?> a favor</div><?php endif ?></td></tr></tfoot>
-    </table>
-    <p class="nota">Datos de la DDJJ CM03 leída de la carpeta CM. «Valores que restan»: retenciones, percepciones, recaudaciones bancarias y saldo a favor anterior. El saldo a favor de cada jurisdicción se propone como «saldo a favor anterior» del mes siguiente.</p>
-    <details style="margin-bottom:10px"><summary style="font-size:13px;color:var(--acc);cursor:pointer">Ver la estimación con coeficientes y alícuotas</summary>
-  <?php endif ?>
+    <p style="margin:0 0 10px;font-size:13.5px;color:var(--mut)">La CM03 de este período ya está presentada: está en el cuadro «DDJJ CM03 presentadas» de arriba.</p>
+  <?php else: ?>
   <p class="cuit" style="white-space:normal;margin:0 0 6px">Base imponible <?= $fmtCm($baseCm) ?><?= !$datPer['guardado'] && $baseCm > 0 ? ' (ventas netas del período según Mis Comprobantes)' : '' ?></p>
   <table style="font-size:13.5px">
     <thead><tr><th>Jurisdicción</th><th class="num">Base atribuible</th><th class="num">Impuesto</th><th class="num">Retenciones, percepciones y bancarias</th><th class="num">Saldo a favor anterior</th><th class="num">Saldo</th></tr></thead>
@@ -891,8 +900,8 @@ if (TM\ConvenioMultilateral::aplica($id)):
       <td class="num"><b><?= $fmtCm($liq['tot']['pagar']) ?></b><div class="cuit">a pagar</div><?php if ($liq['tot']['favor'] > 0.005): ?><div class="cuit" style="color:#1a7e44">+ <?= $fmtCm($liq['tot']['favor']) ?> a favor</div><?php endif ?></td></tr></tfoot>
   </table>
   <p class="nota">Estimado: base × coeficiente × alícuota, menos retenciones, percepciones, recaudaciones bancarias y saldo a favor de cada jurisdicción. Un saldo a favor no compensa otra jurisdicción. El impuesto real sale de la DDJJ CM03.</p>
-  <?php if ($djCm): ?></details><?php endif ?>
-  <?php if ($puede): ?>
+  <?php endif ?>
+  <?php if ($puede && !$djCm): ?>
   <details class="card"<?= !$datPer['guardado'] ? ' open' : '' ?>>
     <summary style="font-weight:600;color:var(--acc)">Cargar base y deducciones de <?= h($MESCM[(int)$dPerCm->format('n')] . ' ' . $dPerCm->format('Y')) ?></summary>
     <form method="post" style="margin-top:12px">

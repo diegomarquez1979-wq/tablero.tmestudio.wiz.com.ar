@@ -11,6 +11,10 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.36', '2026-12-16', 'Cuadro de DDJJ CM03', [
+            'Convenio Multilateral: cuadro "DDJJ CM03 presentadas" por período (como el de IVA), con determinado, valores que restan y suman, a favor, a pagar, comprobantes y el detalle por jurisdicción.',
+            'La liquidación estimada aparece sólo en los meses que todavía no tienen la CM03; por defecto, el mes siguiente a la última presentada.',
+        ]],
         ['1.35', '2026-12-16', 'Lectura de la DDJJ CM03', [
             'La CM03 (CMM-CUIT-DDJJ-MMAA.pdf en la carpeta CM) se lee por jurisdicción: impuesto determinado, valores que restan y suman, saldo a favor y a pagar, con fecha y n.º de transacción.',
             'En la ficha, Convenio Multilateral muestra la DDJJ real del período; la estimación queda como detalle.',
