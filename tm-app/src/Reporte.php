@@ -127,6 +127,48 @@ final class Reporte
         $this->y += 4;
     }
 
+    private function pagos(int $cid): void
+    {
+        $pag = Pagos::delCliente($cid);
+        $pend = Veps::sinPago(365, $cid);
+        $etq = fn($cod, $per) => $cod ? Obligaciones::corto($cod) . ($per ? ' ' . Obligaciones::etiquetaPeriodo((string)$per) : '') : '';
+        $this->titulo('Pagos · último año (ARCA y ARBA)');
+        $stamp = [];
+        if ($u = Veps::ultimaImportacion()) $stamp[] = 'ARCA: consulta de VEPs del ' . date('d/m/Y', strtotime($u));
+        if ($av = Arba::ultimoAviso($cid)) $stamp[] = 'ARBA: aviso de deudas al ' . date('d/m/Y', strtotime($av['fecha']));
+        if ($stamp) $this->stamp(implode(' · ', $stamp));
+        if (!$pag) { $this->nota('Sin pagos registrados en el último año.'); }
+        else {
+            $rows = []; $tot = 0.0;
+            foreach ($pag as $pg) {
+                $cub = ($pg['tipo'] ?? '') === 'cubierto';
+                if (!$cub) $tot += (float)$pg['importe'];
+                $rows[] = [$pg['organismo'], $etq($pg['codigo'], $pg['periodo']) ?: (string)($pg['descripcion'] ?? ''),
+                    $pg['fecha'] ? date('d/m/Y', strtotime($pg['fecha'])) : '-',
+                    $pg['comprobante'],
+                    $cub ? 'Sin pago' : self::money((float)$pg['importe']) . (($pg['tipo'] ?? '') === 'creditos' ? ' *' : ''),
+                    $pg['saldo'] ? 'Debe ' . self::money((float)$pg['saldo']) : ($cub ? 'Cubierto (ret./saldo)' : (string)($pg['medio'] ?? ($pg['organismo'] === 'ARBA' ? 'Cta. cte. ARBA' : '-')))];
+            }
+            $this->tabla([['Org.', 40, 'L'], ['Impuesto', 140, 'L'], ['Fecha pago', 62, 'L'], ['Comprobante', 122, 'L'], ['Importe', 84, 'R'], ['Medio / situación', 92, 'L']],
+                $rows, fn($r, $i) => $i === 5 && str_starts_with($r[5], 'Debe'), ['Total', '', '', '', self::money($tot), ''], 8.2);
+            $this->nota('ARCA: VEP pagados según la consulta de VEPs. ARBA: lo imputado a cada período de Ingresos Brutos según el estado de cuenta del último aviso de deudas, menos retenciones, percepciones y saldo a favor de la DDJJ (ARBA no informa la fecha del pago: se toma lo imputado al ' . ($av ? date('d/m/Y', strtotime($av['fecha'])) : 'último aviso') . ').'
+                . (array_filter($pag, fn($x) => ($x['tipo'] ?? '') === 'creditos') ? ' * Sin DDJJ cargada: el importe incluye retenciones y percepciones.' : ''));
+        }
+        if ($pend) {
+            $this->espacio(50);
+            $this->pdf->text(self::M, $this->y + 4, 'VEP y boletas emitidos sin pago registrado', 9, true, self::NAVY);
+            $this->y += 18;
+            $rows = [];
+            foreach ($pend as $e) {
+                $sit = ($e['verif'] ?? null) === 'impago' ? 'Impago según ARBA al ' . date('d/m/Y', strtotime($e['verif_fecha']))
+                    : (in_array($e['codigo'], ['IIBB_ARBA', 'ARBA_ANUAL'], true) ? 'Sin aviso de deudas posterior' : 'Sin pago en la consulta de VEPs');
+                $rows[] = [$e['fecha'] ? date('d/m/Y', strtotime($e['fecha'])) : '-', $etq($e['codigo'], $e['periodo']), (string)($e['nro_vep'] ?? '-'), self::money($e['importe'] !== null ? (float)$e['importe'] : null), $sit];
+            }
+            $this->tabla([['Emitido', 58, 'L'], ['Impuesto', 130, 'L'], ['VEP / boleta', 110, 'L'], ['Importe', 84, 'R'], ['Situación', 158, 'L']],
+                $rows, fn($r, $i) => $i === 4 && str_starts_with($r[4], 'Impago'), null, 8.2);
+        }
+    }
+
     private function convenio(int $cid): void
     {
         ConvenioMultilateral::asegurarTablasDdjj();
@@ -369,6 +411,9 @@ final class Reporte
         if (ConvenioMultilateral::aplica((int)$c['id'])) {
             $this->convenio((int)$c['id']);
         }
+
+        // Pagos del último año, de todos los organismos (mismo criterio que la ficha)
+        $this->pagos((int)$c['id']);
 
         // Cuentas Tributarias
         $sctD = Sct::ultima((int)$c['id']);

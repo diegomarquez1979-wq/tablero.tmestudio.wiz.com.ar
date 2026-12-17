@@ -11,6 +11,9 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.50', '2026-12-17', 'Pagos en el reporte detallado', [
+            'Reporte detallado (PDF): nueva sección «Pagos · último año (ARCA y ARBA)» con los pagos consolidados (VEP pagados según la consulta de VEPs y lo imputado en la cuenta corriente de ARBA), su total, y los VEP y boletas emitidos sin pago registrado.',
+        ]],
         ['1.49', '2026-12-17', 'Planes de pago finalizados en el reporte', [
             'Reporte mensual (Mi situación fiscal): si un plan de pago de ARCA terminó en el mes del reporte (se pagó o debitó la última cuota), aparece en «Planes de pago ARCA» como «Finalizado», con todas las cuotas pagas y saldo $ 0, y una línea que lo aclara. En los meses siguientes ya no se muestra.',
         ]],
