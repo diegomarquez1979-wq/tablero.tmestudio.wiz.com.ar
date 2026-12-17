@@ -11,6 +11,9 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.45', '2026-12-17', 'Un solo acceso a la evolución de facturación', [
+            'En la ficha del cliente, los links «Evolución mensual» y «Evolución semanal» se unificaron en «Evolución de facturación». Adentro se elige Por mes, Por semana o Rango de fechas.',
+        ]],
         ['1.44', '2026-12-17', 'Evolución de facturación: eje y barras de Total', [
             'En pantalla, las etiquetas del eje ya no se pisan: por semana se muestra la fecha de inicio (el rango completo queda en el globo y en la tabla) y, si hay muchas barras, una etiqueta cada tanto según el espacio.',
             'Con «Total» seleccionado, cada barra muestra el neto (sin IVA) en el color fuerte y el IVA arriba en un tono más claro, en pantalla y en el PDF. El globo detalla neto e IVA.',

@@ -147,8 +147,8 @@ layout_top('Evolución de facturación', $user); ?>
 </div></div>
 
 <div class="pest">
-  <a class="<?= $vista === 'mensual' ? 'on' : '' ?>" href="<?= $q(['vista' => 'mensual', 'mes' => null, 'desde' => null, 'hasta' => null, 'agrupar' => null]) ?>">Evolución mensual</a>
-  <a class="<?= $vista === 'semanal' ? 'on' : '' ?>" href="<?= $q(['vista' => 'semanal', 'desde' => null, 'hasta' => null, 'agrupar' => null]) ?>">Evolución semanal</a>
+  <a class="<?= $vista === 'mensual' ? 'on' : '' ?>" href="<?= $q(['vista' => 'mensual', 'mes' => null, 'desde' => null, 'hasta' => null, 'agrupar' => null]) ?>">Por mes</a>
+  <a class="<?= $vista === 'semanal' ? 'on' : '' ?>" href="<?= $q(['vista' => 'semanal', 'desde' => null, 'hasta' => null, 'agrupar' => null]) ?>">Por semana</a>
   <a class="<?= $vista === 'rango' ? 'on' : '' ?>" href="<?= $q(['vista' => 'rango', 'mes' => null]) ?>">Rango de fechas</a>
   <?php if (!$mono): ?><span style="flex:1"></span>
     <?php foreach (['iva' => 'IVA', 'neto' => 'Neto', 'total' => 'Total'] as $k => $l): ?><a class="<?= $medida === $k ? 'on' : '' ?>" href="<?= $q(['medida' => $k]) ?>"><?= $l ?></a><?php endforeach ?>

@@ -562,8 +562,7 @@ $ESTADO = ['programado' => ['t-blue', 'Débito'], 'cumplida' => ['t-ok', ''], 'v
 <?php endif ?>
 
 <h2 id="facturacion">Facturación · Mis Comprobantes <span class="stamp"><?= h(TM\Resumen::etiquetaSync($sync['comprobantes'])) ?></span> <?php if (!$esCli): ?><a href="importar.php?cliente=<?= (int)$c['id'] ?>" style="font-size:13px;font-weight:400;margin-left:8px">Importar</a><?php endif ?>
-  <a href="facturacion.php?id=<?= (int)$c['id'] ?>&amp;vista=mensual" style="font-size:13px;font-weight:400;margin-left:8px">Evolución mensual</a>
-  <a href="facturacion.php?id=<?= (int)$c['id'] ?>&amp;vista=semanal" style="font-size:13px;font-weight:400;margin-left:8px">Evolución semanal</a></h2>
+  <a href="facturacion.php?id=<?= (int)$c['id'] ?>" style="font-size:13px;font-weight:400;margin-left:8px">Evolución de facturación</a></h2>
 <?php $mono = TM\Comprobantes::controlMonotributo($c); $fmt = fn($v) => $v === null ? '—' : '$ ' . number_format((float)$v, 2, ',', '.'); ?>
 <?php if ($mono): ?>
   <?php $pct = $mono['porcentaje']; $cls = $mono['excluye'] ? 't-red' : ($pct !== null && $pct >= 100 ? 't-red' : ($pct !== null && $pct >= 80 ? 't-amb' : 't-ok')); ?>
