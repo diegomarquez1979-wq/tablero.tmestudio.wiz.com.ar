@@ -79,7 +79,7 @@ final class Resumen
     private const NOMBRE_CLIENTE = [
         'IVA' => 'IVA', 'MONOTRIBUTO' => 'Monotributo', 'AUTONOMOS' => 'Autónomos', 'F931' => 'EMPLEADOR-APORTES SEG. SOCIAL',
         'SICORE' => 'Retenciones (SICORE)', 'SICORE_Q1' => 'Retenciones 1ª quincena', 'IIBB_ARBA' => 'Ingresos Brutos (ARBA)',
-        'IIBB_CM' => 'Ingresos Brutos (Convenio)', 'IIBB_CABA' => 'Ingresos Brutos (CABA)', 'ARBA_ANUAL' => 'Ingresos Brutos ARBA anual',
+        'IIBB_CM' => 'Ingresos Brutos (Convenio Multilateral)', 'IIBB_CABA' => 'Ingresos Brutos (CABA)', 'ARBA_ANUAL' => 'Ingresos Brutos ARBA anual',
         'CM05' => 'Convenio Multilateral anual', 'ARBA_PERC' => 'Percepciones ARBA (agente)', 'ARBA_RET' => 'Retenciones ARBA (agente)', 'ARBA_RET_Q1' => 'Retenciones ARBA 1ª quincena', 'GAN_PH' => 'Ganancias', 'GAN_SOC' => 'Ganancias', 'BP' => 'Bienes Personales',
         'BP_ACC' => 'Bienes Pers. acciones', 'ANT_GAN' => 'Anticipo de Ganancias', 'ANT_BP' => 'Anticipo de Bienes Pers.',
         'RECATEG' => 'Recategorización',
@@ -133,7 +133,7 @@ final class Resumen
                 if ($estado === 'VEP emitido') $vep += (float)$o['importe'];
                 if (in_array($estado, ['Pagado', 'Débito automático'], true)) $deb += (float)$o['importe'];
             }
-            $filas[] = [(self::NOMBRE_CLIENTE[$cod] ?? Obligaciones::nombre($cod)) . ($o['periodo'] !== $periodo ? "\n" . Obligaciones::etiquetaPeriodo($o['periodo']) : ''),
+            $filas[] = [(self::NOMBRE_CLIENTE[$cod] ?? Obligaciones::nombre($cod)) . ($o['periodo'] ? "\n" . Obligaciones::etiquetaPeriodo($o['periodo']) : ''),
                 $importe === '' ? (in_array($estado, ['Pendiente', 'Vencido sin presentar'], true) ? 'A confirmar' : '-') : $importe, $o['fecha'] ? date('d/m/Y', strtotime($o['fecha'])) : '-', $estado];
         }
         // Cuotas de planes de facilidades de ARCA que vencen en el mes (se debitan el día 16)
