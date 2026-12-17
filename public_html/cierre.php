@@ -22,6 +22,12 @@ $MESES_L = ['', 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $puede) {
     Auth::checkCsrf();
+    // Marcar / desmarcar «no se actualiza» (Cuentas Tributarias o aviso de ARBA) de un cliente
+    if (preg_match('/^(sin|con)_(sct|arba):(\d+)$/', (string)($_POST['marca'] ?? ''), $mm)) {
+        Cierre::marcarSinControl((int)$mm[3], $mm[2], $mm[1] === 'sin');
+        header('Location: cierre.php?m=' . $mSel);
+        exit;
+    }
     @set_time_limit(600);
     $ids = array_map('intval', (array)($_POST['ids'] ?? []));
     $mensaje = trim((string)($_POST['mensaje'] ?? '')) ?: Cierre::mensajePorDefecto($mesCierre);
@@ -51,6 +57,7 @@ layout_top('Cierre del mes', $user); ?>
 <style>
   .ok { color:#1a7e44; font-weight:600 } .mal { color:#b54708; font-weight:600 } .rojo { color:var(--red); font-weight:600 }
   .cierre td { vertical-align:top } .cierre .sub { font-size:12px; color:var(--mut); margin-top:2px }
+  .cierre button.lnk { background:none; border:0; padding:0; margin-top:3px; color:var(--acc); font-size:12px; cursor:pointer; text-decoration:underline }
   .cierre tr.enviado td { background:#f6faf7 }
   .pasos { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:10px; margin:0 0 16px }
   .pasos div { background:#fff; border:1px solid var(--line); border-radius:var(--r); padding:12px 14px; font-size:13.5px }
@@ -76,6 +83,7 @@ layout_top('Cierre del mes', $user); ?>
 
 <form method="post">
 <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="m" value="<?= h($mSel) ?>">
+<button type="submit" disabled hidden aria-hidden="true" style="display:none"></button><?php /* evita que Enter dispare el primer botón de la tabla */ ?>
 <div class="tabla"><div class="scroll">
 <table class="cierre">
   <thead><tr><th style="width:30px"><input type="checkbox" aria-label="Todos" onclick="document.querySelectorAll('input[name=&quot;ids[]&quot;]:not(:disabled)').forEach(x=>x.checked=this.checked)"></th>
@@ -88,12 +96,15 @@ layout_top('Cierre del mes', $user); ?>
         <?php if ($f['listo']): ?><span class="tag t-ok" style="margin-top:3px">Listo</span><?php endif ?></td>
       <td><span class="<?= $f['liquidadas'] === $f['total'] ? 'ok' : 'mal' ?>"><?= $f['liquidadas'] ?> de <?= $f['total'] ?></span>
         <?php if ($f['faltan']): ?><div class="sub">Falta: <?= h(implode(', ', array_slice($f['faltan'], 0, 4)) . (count($f['faltan']) > 4 ? '…' : '')) ?></div><?php endif ?></td>
-      <td><?php if (!$f['ult_arca']): ?><span class="sub">—</span>
-        <?php else: ?><span class="<?= $f['sct_ok'] ? 'ok' : 'mal' ?>"><?= $f['sct_ok'] ? '✓ ' . $fecha($f['sct']) : ($f['sct'] ? 'Del ' . $fecha($f['sct']) : 'Sin bajar') ?></span>
-          <?php if (!$f['sct_ok']): ?><div class="sub">conviene actualizarlo</div><?php endif ?><?php endif ?></td>
-      <td><?php if (!$f['ult_arba']): ?><span class="sub">—</span>
-        <?php else: ?><span class="<?= $f['arba_ok'] ? 'ok' : 'mal' ?>"><?= $f['arba_ok'] ? '✓ ' . $fecha($f['arba']) : ($f['arba'] ? 'Del ' . $fecha($f['arba']) : 'Sin bajar') ?></span>
-          <?php if (!$f['arba_ok']): ?><div class="sub">conviene actualizarlo</div><?php endif ?><?php endif ?></td>
+      <?php foreach (['sct' => ['ult_arca', 'sct', 'sct_ok', 'sin_sct'], 'arba' => ['ult_arba', 'arba', 'arba_ok', 'sin_arba']] as $qq => [$kU, $kF, $kOk, $kSin]): ?>
+      <td><?php if (!$f[$kU]): ?><span class="sub">—</span>
+        <?php elseif ($f[$kSin]): ?><span class="sub">No se actualiza</span>
+          <?php if ($puede): ?><div><button class="lnk" name="marca" value="con_<?= $qq ?>:<?= (int)$f['id'] ?>" title="Volver a controlar que esté actualizado">volver a controlar</button></div><?php endif ?>
+        <?php else: $okF = $f[$kOk]; ?><span class="<?= $okF ? 'ok' : 'mal' ?>"><?= $okF ? '✓ ' . $fecha($f[$kF]) : ($f[$kF] ? 'Del ' . $fecha($f[$kF]) : 'Sin bajar') ?></span>
+          <?php if (!$okF): ?><div class="sub">conviene actualizarlo</div>
+            <?php if ($puede): ?><div><button class="lnk" name="marca" value="sin_<?= $qq ?>:<?= (int)$f['id'] ?>" title="Este cliente no tiene <?= $qq === 'sct' ? 'Cuentas Tributarias' : 'aviso de deudas de ARBA' ?> para bajar: deja de controlarse en el cierre">No se actualiza</button></div><?php endif ?>
+          <?php endif ?><?php endif ?></td>
+      <?php endforeach ?>
       <td style="font-size:13px"><?= $f['emails'] ? h(implode(', ', $f['emails'])) : '<span class="mal">sin email</span><div class="sub">cargalo en la ficha</div>' ?></td>
       <td style="white-space:nowrap"><a href="reporte.php?id=<?= (int)$f['id'] ?>&amp;p=<?= h($per) ?>&amp;ver=1" target="_blank" rel="noopener">Ver PDF</a>
         <?php if ($f['enviado']): ?><div class="sub ok">Enviado el <?= h(date('d/m H:i', strtotime($f['enviado']))) ?></div><?php endif ?></td>
