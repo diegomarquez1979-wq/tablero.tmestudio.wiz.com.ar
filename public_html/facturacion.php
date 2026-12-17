@@ -14,13 +14,18 @@ $id = TM\Acceso::clienteVisible($user, (int)($_GET['id'] ?? 0));
 $c = Db::one('SELECT * FROM clientes WHERE id=?', [$id]);
 if (!$c) { http_response_code(404); exit('Cliente no encontrado.'); }
 
-$vista = ($_GET['vista'] ?? '') === 'semanal' ? 'semanal' : 'mensual';
-$mono = str_starts_with((string)($c['condicion_iva'] ?? ''), 'Monotributo');
-// Responsables inscriptos: por defecto se compara el IVA; monotributo no discrimina IVA, se compara el total
-$medida = $mono ? 'total' : (in_array($_GET['medida'] ?? '', ['iva', 'neto', 'total'], true) ? $_GET['medida'] : 'iva');
-$nomMedida = ['iva' => 'IVA', 'neto' => 'Neto', 'total' => 'Total'][$medida];
-$MESES = ['', 'ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-$MESES_L = ['', 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+$P = TM\EvolucionFacturacion::parametros($c, $_GET);
+$vista = $P['vista']; $mono = $P['mono']; $medida = $P['medida']; $serie = $P['serie'];
+$verV = $serie !== 'compras'; $verC = $serie !== 'ventas';
+$D = TM\EvolucionFacturacion::datos($id, $P);
+if (!empty($_GET['pdf'])) {
+    $out = TM\EvolucionFacturacion::pdf($c, $P, $D);
+    header('Content-Type: application/pdf');
+    header('Content-Disposition: inline; filename="' . $out['nombre'] . '"');
+    echo $out['pdf'];
+    exit;
+}
+$MESES = TM\EvolucionFacturacion::MESES;
 $fmt = fn(float $v) => '$ ' . number_format($v, 2, ',', '.');
 $corto = function (float $v): string {
     $a = abs($v);
@@ -36,7 +41,7 @@ $ultCarga = Db::one('SELECT MAX(fecha) AS f, MAX(importado) AS i FROM mc_comprob
 function grafico_barras(array $cats, array $series, callable $corto, callable $fmt): string
 {
     $W = 760; $H = 300; $ml = 64; $mr = 12; $mt = 14; $mb = 34;
-    $todos = array_merge(...array_map(fn($s) => $s['valores'], $series));
+    $todos = array_merge([0.0], ...array_map(fn($s) => $s['valores'], $series));
     $max = max(0.0, ...$todos); $min = min(0.0, ...$todos);
     if ($max == $min) $max = 1;
     // escala "linda"
@@ -46,6 +51,7 @@ function grafico_barras(array $cats, array $series, callable $corto, callable $f
     $y = fn(float $v) => $mt + ($top - $v) / ($top - $bot) * ($H - $mt - $mb);
     $n = count($cats); $ancho = ($W - $ml - $mr) / max(1, $n);
     $ns = count($series); $gap = 2;
+    $cada = max(1, (int)ceil($n / 16));   // etiquetas del eje: no más de ~16
     $bw = min(26, ($ancho * 0.7 - $gap * ($ns - 1)) / $ns);
     $o = '<svg viewBox="0 0 ' . $W . ' ' . $H . '" role="img" class="graf" preserveAspectRatio="xMidYMid meet">';
     for ($v = $bot; $v <= $top + $paso / 2; $v += $paso) {
@@ -71,7 +77,7 @@ function grafico_barras(array $cats, array $series, callable $corto, callable $f
             }
             $x += $bw + $gap;
         }
-        $o .= '<text x="' . round($cx, 1) . '" y="' . ($H - 12) . '" text-anchor="middle" class="eje">' . h($cat['etiqueta']) . '</text>';
+        if ($i % $cada === 0) $o .= '<text x="' . round($cx, 1) . '" y="' . ($H - 12) . '" text-anchor="middle" class="eje">' . h($cat['etiqueta']) . '</text>';
         // zona de hover (más grande que la barra)
         $tip = '<b>' . h($cat['tip']) . '</b>';
         foreach ($series as $s) $tip .= '<div><i style="background:' . $s['color'] . '"></i>' . h($s['nombre']) . ': <b>' . h($fmt((float)($s['valores'][$i] ?? 0))) . '</b></div>';
@@ -82,59 +88,30 @@ function grafico_barras(array $cats, array $series, callable $corto, callable $f
 }
 
 $cats = []; $ventas = []; $compras = []; $filas = [];
-$col = ['iva' => 'signo*iva', 'neto' => 'signo*neto_gravado', 'total' => 'signo*total'][$medida];
-
-if ($vista === 'mensual') {
-    $rows = Db::all("SELECT DATE_FORMAT(fecha,'%Y-%m') AS mes, origen, COUNT(*) AS n, SUM($col) AS v
-        FROM mc_comprobantes WHERE cliente_id=? AND fecha >= DATE_SUB(DATE_FORMAT(CURDATE(),'%Y-%m-01'), INTERVAL 11 MONTH)
-        GROUP BY mes, origen", [$id]);
-    $m = [];
-    foreach ($rows as $r) $m[$r['mes']][$r['origen']] = $r;
-    $ini = new DateTimeImmutable('first day of this month');
-    for ($k = 11; $k >= 0; $k--) {
-        $d = $ini->modify("-$k month"); $key = $d->format('Y-m');
-        $ve = (float)($m[$key]['emitido']['v'] ?? 0); $co = (float)($m[$key]['recibido']['v'] ?? 0);
-        $cats[] = ['etiqueta' => $MESES[(int)$d->format('n')] . ($d->format('n') === '1' || $k === 11 ? ' ' . $d->format('y') : ''), 'tip' => ucfirst($MESES_L[(int)$d->format('n')]) . ' ' . $d->format('Y')];
-        $ventas[] = $ve; $compras[] = $co;
-        $filas[] = ['etq' => ucfirst($MESES_L[(int)$d->format('n')]) . ' ' . $d->format('Y'), 've' => $ve, 'co' => $co,
-            'nv' => (int)($m[$key]['emitido']['n'] ?? 0), 'nc' => (int)($m[$key]['recibido']['n'] ?? 0)];
-    }
-    $titulo = $mono ? 'Ventas vs. compras por mes · últimos 12 meses' : "$nomMedida ventas vs. $nomMedida compras por mes · últimos 12 meses";
-} else {
-    $mesSel = preg_match('/^\d{4}-\d{2}$/', $_GET['mes'] ?? '') ? $_GET['mes'] : date('Y-m');
-    $d1 = new DateTimeImmutable($mesSel . '-01'); $dN = $d1->modify('last day of this month');
-    $rows = Db::all("SELECT fecha, origen, COUNT(*) AS n, SUM($col) AS v FROM mc_comprobantes
-        WHERE cliente_id=? AND fecha BETWEEN ? AND ? GROUP BY fecha, origen", [$id, $d1->format('Y-m-d'), $dN->format('Y-m-d')]);
-    // semanas de lunes a domingo, recortadas al mes
-    $semanas = []; $d = $d1;
-    while ($d <= $dN) {
-        $fin = $d->modify('sunday this week'); if ($fin > $dN) $fin = $dN;
-        $semanas[] = [$d, $fin]; $d = $fin->modify('+1 day');
-    }
-    $acV = $acC = 0.0;
-    foreach ($semanas as $i => [$a, $b]) {
-        $ve = $co = 0.0; $nv = $nc = 0;
-        foreach ($rows as $r) {
-            if ($r['fecha'] < $a->format('Y-m-d') || $r['fecha'] > $b->format('Y-m-d')) continue;
-            if ($r['origen'] === 'emitido') { $ve += (float)$r['v']; $nv += (int)$r['n']; } else { $co += (float)$r['v']; $nc += (int)$r['n']; }
-        }
-        $acV += $ve; $acC += $co;
-        $rango = $a->format('j') . ($a != $b ? '–' . $b->format('j') : '');
-        $cats[] = ['etiqueta' => $rango . ' ' . $MESES[(int)$a->format('n')], 'tip' => 'Semana ' . ($i + 1) . ' · ' . $rango . ' de ' . $MESES_L[(int)$a->format('n')]];
-        $ventas[] = $ve; $compras[] = $co;
-        $filas[] = ['etq' => 'Semana ' . ($i + 1) . ' (' . $rango . ')', 've' => $ve, 'co' => $co, 'nv' => $nv, 'nc' => $nc, 'av' => $acV, 'ac' => $acC,
-            'futura' => $a->format('Y-m-d') > date('Y-m-d')];
-    }
-    $prev = $d1->modify('-1 month')->format('Y-m'); $next = $d1->modify('+1 month')->format('Y-m');
-    $titulo = ($mono ? 'Ventas vs. compras' : "$nomMedida ventas vs. $nomMedida compras") . ' por semana · ' . $MESES_L[(int)$d1->format('n')] . ' ' . $d1->format('Y');
+foreach ($D['baldes'] as $bk) {
+    $cats[] = ['etiqueta' => $bk['etq'], 'tip' => $bk['tip']];
+    $ventas[] = $bk['ve']; $compras[] = $bk['co'];
+    $filas[] = ['etq' => $bk['fila'], 've' => $bk['ve'], 'co' => $bk['co'], 'nv' => $bk['nv'], 'nc' => $bk['nc'], 'av' => $bk['av'], 'ac' => $bk['ac'], 'futura' => $bk['futura']];
 }
-
-$totV = array_sum($ventas); $totC = array_sum($compras);
-$hayDatos = $totV != 0.0 || $totC != 0.0;
+$titulo = $D['titulo'];
+$agrupar = $D['agrupar'];
+if ($vista === 'semanal') {
+    $d1 = new DateTimeImmutable($P['mes'] . '-01');
+    $prev = $d1->modify('-1 month')->format('Y-m'); $next = $d1->modify('+1 month')->format('Y-m');
+}
+$totV = $D['totV']; $totC = $D['totC'];
+$hayDatos = ($verV && $totV != 0.0) || ($verC && $totC != 0.0) || array_sum(array_column($filas, 'nv')) + array_sum(array_column($filas, 'nc')) > 0;
 $AZUL = '#257de0'; $NARANJA = '#f47230';
-$nomV = $mono ? 'Ventas' : ($medida === 'iva' ? 'IVA ventas (débito)' : "$nomMedida ventas");
-$nomC = $mono ? 'Compras' : ($medida === 'iva' ? 'IVA compras (crédito)' : "$nomMedida compras");
-$q = fn(array $extra) => 'facturacion.php?' . h(http_build_query(array_merge(['id' => $id, 'vista' => $vista, 'medida' => $mono ? null : $medida, 'mes' => $_GET['mes'] ?? null], $extra)));
+$nomV = $D['nomV']; $nomC = $D['nomC'];
+$base = ['id' => $id, 'vista' => $vista, 'medida' => $mono ? null : $medida, 'serie' => $serie === 'ambas' ? null : $serie,
+    'mes' => $vista === 'semanal' ? $P['mes'] : null,
+    'desde' => $vista === 'rango' ? $P['desde'] : null, 'hasta' => $vista === 'rango' ? $P['hasta'] : null, 'agrupar' => $vista === 'rango' && $P['agrupar'] !== 'auto' ? $P['agrupar'] : null];
+$q = fn(array $extra) => 'facturacion.php?' . h(http_build_query(array_filter(array_merge($base, $extra), fn($v) => $v !== null)));
+$series = [];
+if ($verV) $series[] = ['nombre' => $nomV, 'color' => $AZUL, 'valores' => $ventas];
+if ($verC) $series[] = ['nombre' => $nomC, 'color' => $NARANJA, 'valores' => $compras];
+$acum = $vista !== 'mensual';
+$etqKpi = $vista === 'mensual' ? 'Últimos 12 meses' : ($vista === 'semanal' ? 'En el mes, a la fecha' : 'En el rango elegido');
 
 layout_top('Evolución de facturación', $user); ?>
 <style>
@@ -158,49 +135,84 @@ layout_top('Evolución de facturación', $user); ?>
 </div></div>
 
 <div class="pest">
-  <a class="<?= $vista === 'mensual' ? 'on' : '' ?>" href="<?= $q(['vista' => 'mensual', 'mes' => null]) ?>">Evolución mensual</a>
-  <a class="<?= $vista === 'semanal' ? 'on' : '' ?>" href="<?= $q(['vista' => 'semanal']) ?>">Evolución semanal</a>
+  <a class="<?= $vista === 'mensual' ? 'on' : '' ?>" href="<?= $q(['vista' => 'mensual', 'mes' => null, 'desde' => null, 'hasta' => null, 'agrupar' => null]) ?>">Evolución mensual</a>
+  <a class="<?= $vista === 'semanal' ? 'on' : '' ?>" href="<?= $q(['vista' => 'semanal', 'desde' => null, 'hasta' => null, 'agrupar' => null]) ?>">Evolución semanal</a>
+  <a class="<?= $vista === 'rango' ? 'on' : '' ?>" href="<?= $q(['vista' => 'rango', 'mes' => null]) ?>">Rango de fechas</a>
   <?php if (!$mono): ?><span style="flex:1"></span>
     <?php foreach (['iva' => 'IVA', 'neto' => 'Neto', 'total' => 'Total'] as $k => $l): ?><a class="<?= $medida === $k ? 'on' : '' ?>" href="<?= $q(['medida' => $k]) ?>"><?= $l ?></a><?php endforeach ?>
   <?php endif ?>
 </div>
 
+<div class="pest" style="align-items:center">
+  <?php foreach (['ambas' => 'Ventas y compras', 'ventas' => 'Ventas', 'compras' => 'Compras'] as $k => $l): ?><a class="<?= $serie === $k ? 'on' : '' ?>" href="<?= $q(['serie' => $k === 'ambas' ? null : $k]) ?>"><?= $l ?></a><?php endforeach ?>
+  <span style="flex:1"></span>
+  <a href="<?= $q(['pdf' => 1]) ?>" target="_blank" style="display:inline-flex;gap:6px;align-items:center"><?= icono('pdf', 15) ?>Exportar PDF</a>
+</div>
+
+<?php if ($vista === 'rango'): ?>
+<form method="get" class="card" style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-bottom:14px;padding:12px 14px">
+  <?php foreach (['id' => $id, 'vista' => 'rango', 'medida' => $mono ? null : $medida, 'serie' => $serie === 'ambas' ? null : $serie] as $k => $v): if ($v === null) continue; ?><input type="hidden" name="<?= $k ?>" value="<?= h((string)$v) ?>"><?php endforeach ?>
+  <label style="font-size:13px;color:var(--mut)">Desde<br><input type="date" name="desde" value="<?= h($P['desde']) ?>" style="padding:6px"></label>
+  <label style="font-size:13px;color:var(--mut)">Hasta<br><input type="date" name="hasta" value="<?= h($P['hasta']) ?>" style="padding:6px"></label>
+  <label style="font-size:13px;color:var(--mut)">Agrupar por<br><select name="agrupar" style="padding:6px">
+    <?php foreach (['auto' => 'Automático', 'dia' => 'Día', 'semana' => 'Semana', 'mes' => 'Mes'] as $k => $l): ?><option value="<?= $k ?>"<?= $P['agrupar'] === $k ? ' selected' : '' ?>><?= $l ?></option><?php endforeach ?></select></label>
+  <button class="btn">Ver</button>
+  <span style="font-size:13px;color:var(--mut)">Atajos:
+    <?php $hoy = new DateTimeImmutable('today');
+      foreach (['Este mes' => [$hoy->modify('first day of this month'), $hoy], 'Mes anterior' => [$hoy->modify('first day of last month'), $hoy->modify('last day of last month')],
+                'Últimos 3 meses' => [$hoy->modify('first day of -2 month'), $hoy], 'Este año' => [$hoy->modify('first day of january this year'), $hoy],
+                'Año anterior' => [new DateTimeImmutable(($hoy->format('Y') - 1) . '-01-01'), new DateTimeImmutable(($hoy->format('Y') - 1) . '-12-31')]] as $l => [$x1, $x2]): ?>
+      <a href="<?= $q(['desde' => $x1->format('Y-m-d'), 'hasta' => $x2->format('Y-m-d')]) ?>"><?= $l ?></a><?= $l !== 'Año anterior' ? ' · ' : '' ?>
+    <?php endforeach ?></span>
+</form>
+<?php endif ?>
+
 <div class="kpis">
-  <div class="kpi"><div class="l"><?= h($nomV) ?></div><div class="n"><?= h($fmt($totV)) ?></div><div class="d"><?= $vista === 'mensual' ? 'Últimos 12 meses' : 'En el mes, a la fecha' ?></div></div>
-  <div class="kpi"><div class="l"><?= h($nomC) ?></div><div class="n"><?= h($fmt($totC)) ?></div><div class="d"><?= $vista === 'mensual' ? 'Últimos 12 meses' : 'En el mes, a la fecha' ?></div></div>
+  <?php if ($verV): ?><div class="kpi"><div class="l"><?= h($nomV) ?></div><div class="n"><?= h($fmt($totV)) ?></div><div class="d"><?= $etqKpi ?></div></div><?php endif ?>
+  <?php if ($verC): ?><div class="kpi"><div class="l"><?= h($nomC) ?></div><div class="n"><?= h($fmt($totC)) ?></div><div class="d"><?= $etqKpi ?></div></div><?php endif ?>
+  <?php if ($verV && $verC): ?>
   <div class="kpi"><div class="l"><?= !$mono && $medida === 'iva' ? 'Saldo técnico estimado' : 'Diferencia' ?></div><div class="n"><?= h($fmt($totV - $totC)) ?></div>
     <div class="d"><?php if (!$mono && $medida === 'iva'): ?><?= $totV - $totC >= 0 ? 'A pagar (sin retenciones ni saldos a favor)' : 'A favor del contribuyente' ?><?php else: ?><?= $totC != 0.0 ? 'Ventas = ' . number_format($totV / $totC * 100, 0, ',', '.') . ' % de las compras' : '—' ?><?php endif ?></div></div>
+  <?php else: $nb = count($filas); $nCb = array_sum(array_column($filas, $verV ? 'nv' : 'nc')); ?>
+  <div class="kpi"><div class="l">Promedio por <?= ['mes' => 'mes', 'semana' => 'semana', 'dia' => 'día'][$agrupar] ?></div><div class="n"><?= h($fmt(($verV ? $totV : $totC) / max(1, $nb))) ?></div><div class="d"><?= $nCb ?> comprobante<?= $nCb === 1 ? '' : 's' ?></div></div>
+  <?php endif ?>
 </div>
 
 <div class="card" style="margin-bottom:18px">
   <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap">
-    <b><?= h($titulo) ?></b>
+    <b><?= h(ucfirst($titulo)) ?></b>
     <?php if ($vista === 'semanal'): ?>
       <span><a href="<?= $q(['mes' => $prev]) ?>">‹ Mes anterior</a><?php if ($next <= date('Y-m')): ?> · <a href="<?= $q(['mes' => $next]) ?>">Mes siguiente ›</a><?php endif ?></span>
     <?php endif ?>
   </div>
-  <div class="leyenda"><span><i style="background:<?= $AZUL ?>"></i><?= h($nomV) ?></span><span><i style="background:<?= $NARANJA ?>"></i><?= h($nomC) ?></span></div>
+  <div class="leyenda"><?php foreach ($series as $se): ?><span><i style="background:<?= $se['color'] ?>"></i><?= h($se['nombre']) ?></span><?php endforeach ?></div>
   <?php if ($hayDatos): ?>
-    <?= grafico_barras($cats, [['nombre' => $nomV, 'color' => $AZUL, 'valores' => $ventas], ['nombre' => $nomC, 'color' => $NARANJA, 'valores' => $compras]], $corto, $fmt) ?>
+    <?= grafico_barras($cats, $series, $corto, $fmt) ?>
   <?php else: ?>
     <p style="color:var(--mut);padding:30px 0;text-align:center">No hay comprobantes cargados para este período.<?php if (!$esCli): ?> <a href="importar.php?cliente=<?= $id ?>">Importar</a><?php endif ?></p>
   <?php endif ?>
-  <p class="nota" style="margin-bottom:0">Comprobantes cargados<?= $ultCarga['f'] ? ' hasta el ' . h(date('d/m/Y', strtotime($ultCarga['f']))) : '' ?>. Las notas de crédito restan.<?= !$mono && $medida === 'iva' ? ' El saldo es una estimación sobre los comprobantes: la DDJJ de IVA es la que vale.' : '' ?></p>
+  <p class="nota" style="margin-bottom:0">Comprobantes cargados<?= $ultCarga['f'] ? ' hasta el ' . h(date('d/m/Y', strtotime($ultCarga['f']))) : '' ?>. Las notas de crédito restan.<?= !$mono && $medida === 'iva' && $verV && $verC ? ' El saldo es una estimación sobre los comprobantes: la DDJJ de IVA es la que vale.' : '' ?></p>
 </div>
 
 <table>
-  <thead><tr><th><?= $vista === 'mensual' ? 'Mes' : 'Semana' ?></th><th class="num"><?= h($nomV) ?></th><th class="num"><?= h($nomC) ?></th><th class="num">Diferencia $</th><th class="num">Diferencia %</th>
-    <?php if ($vista === 'semanal'): ?><th class="num">Acum. ventas</th><th class="num">Acum. compras</th><?php endif ?><th class="num">Cbtes. V / C</th></tr></thead>
+  <thead><tr><th><?= ['mes' => 'Mes', 'semana' => 'Semana', 'dia' => 'Día'][$agrupar] ?></th>
+    <?php if ($verV): ?><th class="num"><?= h($nomV) ?></th><?php endif ?><?php if ($verC): ?><th class="num"><?= h($nomC) ?></th><?php endif ?>
+    <?php if ($verV && $verC): ?><th class="num">Diferencia $</th><th class="num">Diferencia %</th><?php endif ?>
+    <?php if ($acum): ?><?php if ($verV): ?><th class="num">Acum. ventas</th><?php endif ?><?php if ($verC): ?><th class="num">Acum. compras</th><?php endif ?><?php endif ?>
+    <th class="num"><?= $verV && $verC ? 'Cbtes. V / C' : 'Cbtes.' ?></th></tr></thead>
   <tbody>
   <?php foreach ($filas as $f): $dif = $f['ve'] - $f['co']; ?>
-    <tr class="<?= !empty($f['futura']) ? 'futura' : '' ?>"><td><?= h($f['etq']) ?></td><td class="num"><?= h($fmt($f['ve'])) ?></td><td class="num"><?= h($fmt($f['co'])) ?></td>
-      <td class="num"><?= h($fmt($dif)) ?></td><td class="num"><?= $f['co'] != 0.0 ? h(number_format($dif / $f['co'] * 100, 1, ',', '.')) . ' %' : '—' ?></td>
-      <?php if ($vista === 'semanal'): ?><td class="num"><?= h($fmt($f['av'])) ?></td><td class="num"><?= h($fmt($f['ac'])) ?></td><?php endif ?>
-      <td class="num"><?= $f['nv'] ?> / <?= $f['nc'] ?></td></tr>
+    <tr class="<?= !empty($f['futura']) ? 'futura' : '' ?>"><td><?= h($f['etq']) ?></td>
+      <?php if ($verV): ?><td class="num"><?= h($fmt($f['ve'])) ?></td><?php endif ?><?php if ($verC): ?><td class="num"><?= h($fmt($f['co'])) ?></td><?php endif ?>
+      <?php if ($verV && $verC): ?><td class="num"><?= h($fmt($dif)) ?></td><td class="num"><?= $f['co'] != 0.0 ? h(number_format($dif / $f['co'] * 100, 1, ',', '.')) . ' %' : '—' ?></td><?php endif ?>
+      <?php if ($acum): ?><?php if ($verV): ?><td class="num"><?= h($fmt($f['av'])) ?></td><?php endif ?><?php if ($verC): ?><td class="num"><?= h($fmt($f['ac'])) ?></td><?php endif ?><?php endif ?>
+      <td class="num"><?= $verV && $verC ? $f['nv'] . ' / ' . $f['nc'] : ($verV ? $f['nv'] : $f['nc']) ?></td></tr>
   <?php endforeach ?>
-  <tr style="font-weight:600"><td>Total</td><td class="num"><?= h($fmt($totV)) ?></td><td class="num"><?= h($fmt($totC)) ?></td><td class="num"><?= h($fmt($totV - $totC)) ?></td>
-    <td class="num"><?= $totC != 0.0 ? h(number_format(($totV - $totC) / $totC * 100, 1, ',', '.')) . ' %' : '—' ?></td><?php if ($vista === 'semanal'): ?><td></td><td></td><?php endif ?>
-    <td class="num"><?= array_sum(array_column($filas, 'nv')) ?> / <?= array_sum(array_column($filas, 'nc')) ?></td></tr>
+  <tr style="font-weight:600"><td>Total</td>
+    <?php if ($verV): ?><td class="num"><?= h($fmt($totV)) ?></td><?php endif ?><?php if ($verC): ?><td class="num"><?= h($fmt($totC)) ?></td><?php endif ?>
+    <?php if ($verV && $verC): ?><td class="num"><?= h($fmt($totV - $totC)) ?></td><td class="num"><?= $totC != 0.0 ? h(number_format(($totV - $totC) / $totC * 100, 1, ',', '.')) . ' %' : '—' ?></td><?php endif ?>
+    <?php if ($acum): ?><?php if ($verV): ?><td></td><?php endif ?><?php if ($verC): ?><td></td><?php endif ?><?php endif ?>
+    <td class="num"><?= $verV && $verC ? array_sum(array_column($filas, 'nv')) . ' / ' . array_sum(array_column($filas, 'nc')) : array_sum(array_column($filas, $verV ? 'nv' : 'nc')) ?></td></tr>
   </tbody>
 </table>
 

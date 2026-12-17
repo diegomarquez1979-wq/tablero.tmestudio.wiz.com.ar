@@ -11,6 +11,11 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.43', '2026-12-17', 'Evolución de facturación: rango, ventas o compras y PDF', [
+            'Nueva pestaña «Rango de fechas»: elegís desde y hasta (con atajos: este mes, mes anterior, últimos 3 meses, este año, año anterior) y cómo agrupar: automático, por día, por semana o por mes.',
+            'Se puede ver ventas y compras juntas, sólo ventas o sólo compras, en las tres vistas. Con una sola serie se muestra el promedio por período y el acumulado.',
+            'Botón «Exportar PDF»: genera el PDF de lo que estás viendo (indicadores, gráfico y tabla), con los mismos filtros.',
+        ]],
         ['1.42', '2026-12-16', 'Responsable del cliente', [
             'Clientes: la columna Responsable es un desplegable con los usuarios del estudio; al elegir uno se guarda solo. Sólo lo cambian los administradores.',
             'La tabla de clientes ya no tiene scroll horizontal: Invitar y Link van debajo del email, y Actualizar ARCA y Desactivar debajo del estado.',
