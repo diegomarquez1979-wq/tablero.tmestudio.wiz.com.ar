@@ -203,28 +203,18 @@ layout_top('Evolución de facturación', $user); ?>
   <?php else: ?>
     <p style="color:var(--mut);padding:30px 0;text-align:center">No hay comprobantes cargados para este período.<?php if (!$esCli): ?> <a href="importar.php?cliente=<?= $id ?>">Importar</a><?php endif ?></p>
   <?php endif ?>
-  <p class="nota" style="margin-bottom:0">Comprobantes cargados<?= $ultCarga['f'] ? ' hasta el ' . h(date('d/m/Y', strtotime($ultCarga['f']))) : '' ?>. Las notas de crédito restan.<?= !$mono && $medida === 'iva' && $verV && $verC ? ' El saldo es una estimación sobre los comprobantes: la DDJJ de IVA es la que vale.' : '' ?></p>
+  <p class="nota" style="margin-bottom:0">Comprobantes cargados<?= $ultCarga['f'] ? ' hasta el ' . h(date('d/m/Y', strtotime($ultCarga['f']))) : '' ?>. Las notas de crédito restan.<?= $D['apilar'] ? ' Bruto: sin IVA (neto gravado, no gravado, exento y otros tributos); bruto + IVA = total.' : '' ?><?= !$mono && $medida === 'iva' && $verV && $verC ? ' El saldo es una estimación sobre los comprobantes: la DDJJ de IVA es la que vale.' : '' ?></p>
 </div>
 
+<?php $defs = TM\EvolucionFacturacion::columnas($P, $D); $tot = TM\EvolucionFacturacion::filaTotal($D);
+  $celda = fn(array $df, array $f, bool $total = false) => $total && $df['acum'] ? '' : ($df['tipo'] === 'plata' ? $fmt((float)($df['v'])($f)) : ($df['v'])($f)); ?>
 <table>
-  <thead><tr><th><?= ['mes' => 'Mes', 'semana' => 'Semana', 'dia' => 'Día'][$agrupar] ?></th>
-    <?php if ($verV): ?><th class="num"><?= h($nomV) ?></th><?php endif ?><?php if ($verC): ?><th class="num"><?= h($nomC) ?></th><?php endif ?>
-    <?php if ($verV && $verC): ?><th class="num">Diferencia $</th><th class="num">Diferencia %</th><?php endif ?>
-    <?php if ($acum): ?><?php if ($verV): ?><th class="num">Acum. ventas</th><?php endif ?><?php if ($verC): ?><th class="num">Acum. compras</th><?php endif ?><?php endif ?>
-    <th class="num"><?= $verV && $verC ? 'Cbtes. V / C' : 'Cbtes.' ?></th></tr></thead>
+  <thead><tr><th><?= ['mes' => 'Mes', 'semana' => 'Semana', 'dia' => 'Día'][$agrupar] ?></th><?php foreach ($defs as $df): ?><th class="num"><?= h($df['t']) ?></th><?php endforeach ?></tr></thead>
   <tbody>
-  <?php foreach ($filas as $f): $dif = $f['ve'] - $f['co']; ?>
-    <tr class="<?= !empty($f['futura']) ? 'futura' : '' ?>"><td><?= h($f['etq']) ?></td>
-      <?php if ($verV): ?><td class="num"><?= h($fmt($f['ve'])) ?></td><?php endif ?><?php if ($verC): ?><td class="num"><?= h($fmt($f['co'])) ?></td><?php endif ?>
-      <?php if ($verV && $verC): ?><td class="num"><?= h($fmt($dif)) ?></td><td class="num"><?= $f['co'] != 0.0 ? h(number_format($dif / $f['co'] * 100, 1, ',', '.')) . ' %' : '—' ?></td><?php endif ?>
-      <?php if ($acum): ?><?php if ($verV): ?><td class="num"><?= h($fmt($f['av'])) ?></td><?php endif ?><?php if ($verC): ?><td class="num"><?= h($fmt($f['ac'])) ?></td><?php endif ?><?php endif ?>
-      <td class="num"><?= $verV && $verC ? $f['nv'] . ' / ' . $f['nc'] : ($verV ? $f['nv'] : $f['nc']) ?></td></tr>
+  <?php foreach ($D['baldes'] as $f): ?>
+    <tr class="<?= !empty($f['futura']) ? 'futura' : '' ?>"><td><?= h($f['fila']) ?></td><?php foreach ($defs as $df): ?><td class="num"><?= h($celda($df, $f)) ?></td><?php endforeach ?></tr>
   <?php endforeach ?>
-  <tr style="font-weight:600"><td>Total</td>
-    <?php if ($verV): ?><td class="num"><?= h($fmt($totV)) ?></td><?php endif ?><?php if ($verC): ?><td class="num"><?= h($fmt($totC)) ?></td><?php endif ?>
-    <?php if ($verV && $verC): ?><td class="num"><?= h($fmt($totV - $totC)) ?></td><td class="num"><?= $totC != 0.0 ? h(number_format(($totV - $totC) / $totC * 100, 1, ',', '.')) . ' %' : '—' ?></td><?php endif ?>
-    <?php if ($acum): ?><?php if ($verV): ?><td></td><?php endif ?><?php if ($verC): ?><td></td><?php endif ?><?php endif ?>
-    <td class="num"><?= $verV && $verC ? array_sum(array_column($filas, 'nv')) . ' / ' . array_sum(array_column($filas, 'nc')) : array_sum(array_column($filas, $verV ? 'nv' : 'nc')) ?></td></tr>
+  <tr style="font-weight:600"><td>Total</td><?php foreach ($defs as $df): ?><td class="num"><?= h($celda($df, $tot, true)) ?></td><?php endforeach ?></tr>
   </tbody>
 </table>
 

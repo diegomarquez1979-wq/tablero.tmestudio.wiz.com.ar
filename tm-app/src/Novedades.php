@@ -11,6 +11,10 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.47', '2026-12-17', 'Evolución de facturación: bruto, IVA y total en la tabla', [
+            'Con «Total» seleccionado, la tabla de la evolución (pantalla y PDF) desglosa bruto (sin IVA), IVA y total: sólo ventas → Venta bruta, IVA, Total ventas y acumulado; sólo compras → Compra bruta, IVA, Total compras y acumulado; ventas y compras → las dos, más la diferencia.',
+            'La pantalla y el PDF usan las mismas columnas.',
+        ]],
         ['1.46', '2026-12-17', 'Reporte detallado: venta bruta, IVA y total ventas', [
             'En la tabla de Facturación del reporte detallado (responsables inscriptos): columnas Venta bruta, IVA débito y Total ventas, además de Neto compras, IVA crédito y Débito - crédito, con fila de totales.',
             'Venta bruta es la venta sin IVA (neto gravado, no gravado, exento y otros tributos), así venta bruta + IVA = total ventas.',
