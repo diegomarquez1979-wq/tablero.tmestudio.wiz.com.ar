@@ -60,8 +60,15 @@ final class ResumenPdf
         $p->rect(self::L, 76, self::R - self::L, 2.2, self::AZUL);
 
         $p->text(self::L, 102, $r['nombre'] ?: $c['razon_social'], 16, true, self::NAVY);
-        $p->text(self::L, 116, $r['cuit'] ?: 'CUIT ' . $c['cuit'], 9, false, self::GRIS);
+        $p->text(self::L, 116, ($r['cuit'] ?: 'CUIT ' . $c['cuit']) . (!empty($c['condicion_iva']) ? '  ·  ' . $c['condicion_iva'] : ''), 9, false, self::GRIS);
         $this->y = 132;
+        // Mismos datos que el reporte detallado: domicilio, actividad e impuestos inscriptos
+        foreach (Resumen::datosFiscales($c) as [$k, $v]) {
+            $p->text(self::L, $this->y, $k . ':', 8.3, true, self::GRIS);
+            $this->y = $p->paragraph(self::L + 110, $this->y, self::R - self::L - 110, $v, 8.3, '#1d2733');
+            $this->y += 2;
+        }
+        if (Resumen::datosFiscales($c)) $this->y += 8;
 
         // Monotributistas: recuadros y evolución de ventas y compras (igual que la página)
         if ($mr = Resumen::monotributo($c)) $this->monotributo($mr);

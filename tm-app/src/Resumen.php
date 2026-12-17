@@ -75,6 +75,16 @@ final class Resumen
         return $t;
     }
 
+    /** Domicilio fiscal, actividad principal e impuestos inscriptos (datos de ARCA), para el encabezado de los reportes. */
+    public static function datosFiscales(array $c): array
+    {
+        return array_values(array_filter([
+            ['Domicilio fiscal', trim((string)($c['domicilio_fiscal'] ?? ''))],
+            ['Actividad principal', trim((string)($c['actividad'] ?? ''))],
+            ['Impuestos inscriptos', implode(' · ', json_decode((string)($c['impuestos'] ?? ''), true) ?: [])],
+        ], fn($x) => $x[1] !== ''));
+    }
+
     /** Nombre para el cliente (corto y claro). */
     private const NOMBRE_CLIENTE = [
         'IVA' => 'IVA', 'MONOTRIBUTO' => 'Monotributo', 'AUTONOMOS' => 'Autónomos', 'F931' => 'EMPLEADOR-APORTES SEG. SOCIAL',

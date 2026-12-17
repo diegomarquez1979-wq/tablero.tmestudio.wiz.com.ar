@@ -11,6 +11,9 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.52', '2026-12-17', 'Datos del cliente en el reporte resumido', [
+            'Reporte mensual (pantalla, PDF y portal del cliente): debajo del nombre se muestran la condición frente al IVA, el domicilio fiscal, la actividad principal y los impuestos inscriptos, igual que en el reporte detallado.',
+        ]],
         ['1.51', '2026-12-17', 'Período en «Lo que se liquidó este mes»', [
             'Reporte mensual: cada impuesto de «Lo que se liquidó este mes» muestra siempre el período debajo del nombre (antes se ocultaba cuando coincidía con el mes del reporte), así todas las filas quedan iguales.',
             'Convenio Multilateral figura como «Ingresos Brutos (Convenio Multilateral)».',

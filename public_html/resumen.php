@@ -108,6 +108,10 @@ layout_top('Resumen impositivo', $user); ?>
   .hoja .enc .tit { text-align:right; font-weight:700; font-size:12.5px; letter-spacing:.04em; color:var(--tm-gris); line-height:1.45; white-space:pre-line }
   .hoja h1 { font-size:26px; color:var(--tm-navy); margin:22px 0 0; letter-spacing:-.01em }
   .hoja .cuitr { color:var(--tm-gris); font-size:14px; margin-bottom:6px }
+  .hoja .dfis { font-size:12.5px; margin:4px 0 10px; line-height:1.45 }
+  .hoja .dfis div { display:grid; grid-template-columns:150px 1fr; gap:8px }
+  .hoja .dfis b { color:var(--tm-gris); font-weight:600 }
+  @media (max-width:600px) { .hoja .dfis div { grid-template-columns:1fr; gap:0 } }
   .hoja .sec { margin-top:22px }
   .hoja .sec > h2 { background:var(--tm-navy); color:#fff; font-size:13px; font-weight:700; letter-spacing:.03em; text-transform:uppercase; margin:0; padding:9px 10px; border-left:4px solid var(--tm-blue) }
   .hoja .monto { background:var(--tm-light); border-left:4px solid var(--tm-blue); text-align:center; font-size:34px; font-weight:700; color:var(--tm-navy); padding:16px 10px; letter-spacing:-.01em; font-variant-numeric:tabular-nums }
@@ -209,7 +213,10 @@ layout_top('Resumen impositivo', $user); ?>
     <div class="tit"><?= h($r['titulo'] ?? ('RESUMEN IMPOSITIVO' . ($periodos ? "\n" . mb_strtoupper(Planilla::etiquetaPeriodo($periodos[0])) : ''))) ?></div>
   </div>
   <h1><?= h($r['nombre'] ?? $c['razon_social']) ?></h1>
-  <div class="cuitr"><?= h($r['cuit'] ?? ('CUIT ' . fmt_cuit($c['cuit']))) ?></div>
+  <div class="cuitr"><?= h($r['cuit'] ?? ('CUIT ' . fmt_cuit($c['cuit']))) ?><?= !empty($c['condicion_iva']) ? ' · ' . h($c['condicion_iva']) : '' ?></div>
+  <?php if ($dfis = TM\Resumen::datosFiscales($c)): ?>
+  <div class="dfis"><?php foreach ($dfis as [$k, $v]): ?><div><b><?= h($k) ?>:</b><span><?= h($v) ?></span></div><?php endforeach ?></div>
+  <?php endif ?>
 
 <?php if (!$r): ?>
   <div class="vacio">
