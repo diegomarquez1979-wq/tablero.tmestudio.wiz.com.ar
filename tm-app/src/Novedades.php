@@ -11,6 +11,10 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.46', '2026-12-17', 'Reporte detallado: venta bruta, IVA y total ventas', [
+            'En la tabla de Facturación del reporte detallado (responsables inscriptos): columnas Venta bruta, IVA débito y Total ventas, además de Neto compras, IVA crédito y Débito - crédito, con fila de totales.',
+            'Venta bruta es la venta sin IVA (neto gravado, no gravado, exento y otros tributos), así venta bruta + IVA = total ventas.',
+        ]],
         ['1.45', '2026-12-17', 'Un solo acceso a la evolución de facturación', [
             'En la ficha del cliente, los links «Evolución mensual» y «Evolución semanal» se unificaron en «Evolución de facturación». Adentro se elige Por mes, Por semana o Rango de fechas.',
         ]],

@@ -69,7 +69,7 @@ final class Reporte
     }
 
     /** Tabla: $cols = [[titulo, ancho, 'L'|'R'], ...]; $rows = [[valores...], ...]; $rojo = callback(fila, idxCol) => bool */
-    private function tabla(array $cols, array $rows, ?callable $rojo = null, ?array $total = null): void
+    private function tabla(array $cols, array $rows, ?callable $rojo = null, ?array $total = null, float $fs = 9): void
     {
         $p = $this->pdf;
         $x0 = self::M;
@@ -102,9 +102,9 @@ final class Reporte
             }
             $x = $x0 + 4;
             foreach ($cols as $i => [$t, $w, $al]) {
-                $v = $p->fit((string)($row[$i] ?? ''), $w - 14, 9, $esTotal);
+                $v = $p->fit((string)($row[$i] ?? ''), $w - 14, $fs, $esTotal);
                 $color = ($rojo && $rojo($row, $i)) ? self::ROJO : ($esTotal && $i === 0 ? self::NAVY : self::TXT);
-                $p->text($al === 'R' ? $x + $w - 12 : $x, $this->y, $v, 9, $esTotal, $color, $al);
+                $p->text($al === 'R' ? $x + $w - 12 : $x, $this->y, $v, $fs, $esTotal, $color, $al);
                 $x += $w;
             }
             $this->y += 6;
@@ -280,15 +280,19 @@ final class Reporte
             }
         } elseif ($res) {
             $rows = [];
+            $t = array_fill(0, 6, 0.0);
+            $num = fn(?float $v) => $v === null ? '-' : number_format($v, 2, ',', '.');
             foreach ($res as $mes => $r) {
                 $e = $r['emitido']; $rc = $r['recibido'];
-                $rows[] = [substr($mes, 5, 2) . '/' . substr($mes, 0, 4),
-                    self::money(isset($e['neto']) ? (float)$e['neto'] : null), self::money(isset($e['iva']) ? (float)$e['iva'] : null),
-                    self::money(isset($rc['neto']) ? (float)$rc['neto'] : null), self::money(isset($rc['iva']) ? (float)$rc['iva'] : null),
-                    self::money((float)($e['iva'] ?? 0) - (float)($rc['iva'] ?? 0))];
+                // Venta bruta = total sin IVA (neto gravado + no gravado + exento + otros tributos): bruta + IVA = total
+                $vals = [$e ? (float)$e['total'] - (float)$e['iva'] : null, $e ? (float)$e['iva'] : null, $e ? (float)$e['total'] : null,
+                         $rc ? (float)$rc['neto'] : null, $rc ? (float)$rc['iva'] : null, (float)($e['iva'] ?? 0) - (float)($rc['iva'] ?? 0)];
+                foreach ($vals as $i => $v) $t[$i] += (float)$v;
+                $rows[] = array_merge([substr($mes, 5, 2) . '/' . substr($mes, 0, 4)], array_map($num, $vals));
             }
-            $this->tabla([['Mes', 55, 'L'], ['Neto ventas', 95, 'R'], ['IVA débito', 85, 'R'], ['Neto compras', 95, 'R'], ['IVA crédito', 85, 'R'], ['Débito - crédito', 100, 'R']], $rows);
-            $this->nota('Débito - crédito es una estimación a partir de los comprobantes: no incluye retenciones, percepciones ni saldos de períodos anteriores.');
+            $total = array_merge(['Total'], array_map($num, $t));
+            $this->tabla([['Mes', 58, 'L'], ['Venta bruta', 80, 'R'], ['IVA débito', 76, 'R'], ['Total ventas', 80, 'R'], ['Neto compras', 80, 'R'], ['IVA crédito', 76, 'R'], ['Débito - crédito', 80, 'R']], $rows, null, $total, 8.2);
+            $this->nota('Importes en pesos. Venta bruta: ventas sin IVA (neto gravado, no gravado, exento y otros tributos); venta bruta + IVA = total ventas. Las notas de crédito restan. Débito - crédito es una estimación a partir de los comprobantes: no incluye retenciones, percepciones ni saldos de períodos anteriores.');
         }
         if (!$res) $this->nota('Sin comprobantes importados.');
 
