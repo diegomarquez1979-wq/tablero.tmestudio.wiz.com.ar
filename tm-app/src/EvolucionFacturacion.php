@@ -35,17 +35,17 @@ final class EvolucionFacturacion
         [$baldes, $titPer, $agr] = self::baldes($p);
         $col = ['iva' => 'signo*iva', 'neto' => 'signo*neto_gravado', 'total' => 'signo*total'][$p['medida']];
         $d1 = $baldes[0]['a']; $dN = end($baldes)['b'];
-        $rows = Db::all("SELECT fecha, origen, COUNT(*) AS n, SUM($col) AS v FROM mc_comprobantes
+        $rows = Db::all("SELECT fecha, origen, COUNT(*) AS n, SUM($col) AS v, SUM(signo*iva) AS iva FROM mc_comprobantes
             WHERE cliente_id=? AND fecha BETWEEN ? AND ? GROUP BY fecha, origen ORDER BY fecha", [$cid, $d1, $dN]);
         $hoy = date('Y-m-d');
         $acV = $acC = 0.0; $i = 0; $nb = count($baldes);
-        foreach ($baldes as &$b) { $b += ['ve' => 0.0, 'co' => 0.0, 'nv' => 0, 'nc' => 0]; }
+        foreach ($baldes as &$b) { $b += ['ve' => 0.0, 'co' => 0.0, 'nv' => 0, 'nc' => 0, 'vi' => 0.0, 'ci' => 0.0]; }
         unset($b);
         foreach ($rows as $r) {
             while ($i < $nb - 1 && $r['fecha'] > $baldes[$i]['b']) $i++;
             if ($r['fecha'] < $baldes[$i]['a'] || $r['fecha'] > $baldes[$i]['b']) continue;
-            if ($r['origen'] === 'emitido') { $baldes[$i]['ve'] += (float)$r['v']; $baldes[$i]['nv'] += (int)$r['n']; }
-            else { $baldes[$i]['co'] += (float)$r['v']; $baldes[$i]['nc'] += (int)$r['n']; }
+            if ($r['origen'] === 'emitido') { $baldes[$i]['ve'] += (float)$r['v']; $baldes[$i]['vi'] += (float)$r['iva']; $baldes[$i]['nv'] += (int)$r['n']; }
+            else { $baldes[$i]['co'] += (float)$r['v']; $baldes[$i]['ci'] += (float)$r['iva']; $baldes[$i]['nc'] += (int)$r['n']; }
         }
         foreach ($baldes as &$b) {
             $acV += $b['ve']; $acC += $b['co'];
@@ -68,6 +68,8 @@ final class EvolucionFacturacion
             'titulo' => "$que $porQue · $titPer", 'periodo' => $titPer,
             'nomV' => $nomV, 'nomC' => $nomC,
             'totV' => $acV, 'totC' => $acC,
+            'ivaV' => array_sum(array_column($baldes, 'vi')), 'ivaC' => array_sum(array_column($baldes, 'ci')),
+            'apilar' => !$mono && $m === 'total',
             'ultima' => Db::one('SELECT MAX(fecha) AS f FROM mc_comprobantes WHERE cliente_id=?', [$cid])['f'] ?? null,
         ];
     }
@@ -131,7 +133,7 @@ final class EvolucionFacturacion
             $mismo = $d->format('n') === $fin->format('n');
             $rango = $d->format('j') . ($mismo ? '' : ' ' . $M[(int)$d->format('n')]) . ($d != $fin ? '–' . $fin->format('j') : '') . ' ' . $M[(int)$fin->format('n')];
             if ($d == $fin) $rango = $d->format('j') . ' ' . $M[(int)$d->format('n')];
-            $out[] = ['a' => $d->format('Y-m-d'), 'b' => $fin->format('Y-m-d'), 'etq' => $rango,
+            $out[] = ['a' => $d->format('Y-m-d'), 'b' => $fin->format('Y-m-d'), 'etq' => $d->format('j/n'),
                 'tip' => 'Semana ' . $i . ' · ' . $rango, 'fila' => 'Semana ' . $i . ' (' . $rango . ')'];
             $d = $fin->modify('+1 day');
         }
@@ -147,6 +149,8 @@ final class EvolucionFacturacion
     private const TXT = '#1d2733';
     private const V = '#2a65a3';
     private const C = '#e08a2c';
+    private const VI = '#9dbde0';   // IVA ventas (sobre el neto)
+    private const CI = '#f2c493';   // IVA compras
 
     public static function pdf(array $c, array $p, array $d): array
     {
@@ -193,7 +197,10 @@ final class EvolucionFacturacion
         $alto = 190;
         $pdf->rect(self::L, $y, $R - self::L, $alto + 40, '#d9e0e8'); $pdf->rect(self::L + 0.6, $y + 0.6, $R - self::L - 1.2, $alto + 38.8, '#ffffff');
         $lx = self::L + 10;
-        foreach (array_filter([$verV ? [$d['nomV'], self::V] : null, $verC ? [$d['nomC'], self::C] : null]) as [$l, $col]) {
+        $ley = $d['apilar']
+            ? array_filter([$verV ? ['Ventas netas (sin IVA)', self::V] : null, $verV ? ['IVA ventas', self::VI] : null, $verC ? ['Compras netas (sin IVA)', self::C] : null, $verC ? ['IVA compras', self::CI] : null])
+            : array_filter([$verV ? [$d['nomV'], self::V] : null, $verC ? [$d['nomC'], self::C] : null]);
+        foreach ($ley as [$l, $col]) {
             $pdf->rect($lx, $y + 9, 7, 7, $col); $pdf->text($lx + 11, $y + 15.5, $l, 7.8, false, self::GRIS);
             $lx += 22 + $pdf->width($l, 7.8);
         }
@@ -213,17 +220,26 @@ final class EvolucionFacturacion
         }
         $ns = ($verV ? 1 : 0) + ($verC ? 1 : 0);
         $grupo = ($gR - $gL) / max(1, $n); $bw = min(16, ($grupo * 0.72 - ($ns - 1)) / $ns);
-        $cada = max(1, (int)ceil($n / 14));   // etiquetas del eje: no más de ~14
+        $largo = max(array_map(fn($pt) => $pdf->width($pt['etq'], 6.5), $b) ?: [10]);
+        $cada = max(1, (int)ceil(($largo + 6) / max(1, $grupo)));   // etiquetas del eje: que no se pisen
         $y0 = $yv(0);
         foreach ($b as $i => $pt) {
             $cx = $gL + $grupo * ($i + 0.5);
             $x = $cx - ($bw * $ns + ($ns - 1)) / 2;
-            foreach (array_filter([$verV ? ['ve', self::V] : null, $verC ? ['co', self::C] : null]) as [$k, $col]) {
+            foreach (array_filter([$verV ? ['ve', 'vi', self::V, self::VI] : null, $verC ? ['co', 'ci', self::C, self::CI] : null]) as [$k, $ki, $col, $colI]) {
                 $v = (float)$pt[$k];
-                if (abs($v) >= 0.005) { $yy = $yv($v); $pdf->rect($x, min($yy, $y0), $bw, max(0.8, abs($y0 - $yy)), $col); }
+                if (abs($v) >= 0.005) {
+                    $yy = $yv($v);
+                    $iva = (float)$pt[$ki];
+                    if ($d['apilar'] && $v > 0 && $iva > 0 && $iva < $v) {
+                        $yn = $yv($v - $iva);   // neto abajo, IVA arriba
+                        $pdf->rect($x, $yn, $bw, max(0.8, $y0 - $yn), $col);
+                        $pdf->rect($x, $yy, $bw, max(0.5, $yn - $yy), $colI);
+                    } else $pdf->rect($x, min($yy, $y0), $bw, max(0.8, abs($y0 - $yy)), $col);
+                }
                 $x += $bw + 1;
             }
-            if ($i % $cada === 0) $pdf->text($cx, $gB + 10, $pdf->fit($pt['etq'], max(24, $grupo * $cada - 2), 6.5), 6.5, false, '#6b7785', 'C');
+            if ($i % $cada === 0) $pdf->text($cx, $gB + 10, $pt['etq'], 6.5, false, '#6b7785', 'C');
         }
         $y += $alto + 52;
 

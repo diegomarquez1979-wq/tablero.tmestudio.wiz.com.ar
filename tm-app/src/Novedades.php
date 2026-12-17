@@ -11,6 +11,10 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.44', '2026-12-17', 'Evolución de facturación: eje y barras de Total', [
+            'En pantalla, las etiquetas del eje ya no se pisan: por semana se muestra la fecha de inicio (el rango completo queda en el globo y en la tabla) y, si hay muchas barras, una etiqueta cada tanto según el espacio.',
+            'Con «Total» seleccionado, cada barra muestra el neto (sin IVA) en el color fuerte y el IVA arriba en un tono más claro, en pantalla y en el PDF. El globo detalla neto e IVA.',
+        ]],
         ['1.43', '2026-12-17', 'Evolución de facturación: rango, ventas o compras y PDF', [
             'Nueva pestaña «Rango de fechas»: elegís desde y hasta (con atajos: este mes, mes anterior, últimos 3 meses, este año, año anterior) y cómo agrupar: automático, por día, por semana o por mes.',
             'Se puede ver ventas y compras juntas, sólo ventas o sólo compras, en las tres vistas. Con una sola serie se muestra el promedio por período y el acumulado.',

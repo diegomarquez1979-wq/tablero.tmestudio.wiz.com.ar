@@ -51,7 +51,8 @@ function grafico_barras(array $cats, array $series, callable $corto, callable $f
     $y = fn(float $v) => $mt + ($top - $v) / ($top - $bot) * ($H - $mt - $mb);
     $n = count($cats); $ancho = ($W - $ml - $mr) / max(1, $n);
     $ns = count($series); $gap = 2;
-    $cada = max(1, (int)ceil($n / 16));   // etiquetas del eje: no más de ~16
+    $largo = max(array_map(fn($c) => mb_strlen((string)$c['etiqueta']), $cats) ?: [1]);
+    $cada = max(1, (int)ceil(($largo * 6.4 + 10) / max(1, $ancho)));   // etiquetas del eje: que no se pisen
     $bw = min(26, ($ancho * 0.7 - $gap * ($ns - 1)) / $ns);
     $o = '<svg viewBox="0 0 ' . $W . ' ' . $H . '" role="img" class="graf" preserveAspectRatio="xMidYMid meet">';
     for ($v = $bot; $v <= $top + $paso / 2; $v += $paso) {
@@ -73,14 +74,23 @@ function grafico_barras(array $cats, array $series, callable $corto, callable $f
                 } else { $a = round($y0, 1); $b = round($yv, 1);
                     $d = "M$x1 $a V" . ($b - $r) . " Q$x1 $b " . ($x1 + $r) . " $b H" . ($x2 - $r) . " Q$x2 $b $x2 " . ($b - $r) . " V$a Z";
                 }
-                $o .= '<path d="' . $d . '" fill="' . $s['color'] . '"/>';
+                $o .= '<path d="' . $d . '" fill="' . (isset($s['iva']) ? $s['colorIva'] : $s['color']) . '"/>';
+                // Total apilado: el neto (sin IVA) abajo, en el color fuerte; el IVA queda arriba en el color claro
+                $iva = (float)($s['iva'][$i] ?? 0);
+                if (isset($s['iva'])) {
+                    if ($v > 0 && $iva > 0 && $iva < $v) { $yn = round($y($v - $iva), 1); $o .= '<rect x="' . $x1 . '" y="' . $yn . '" width="' . round($bw, 1) . '" height="' . round($y0 - $yn, 1) . '" fill="' . $s['color'] . '"/>'; }
+                    elseif (!($v > 0 && $iva > 0)) $o .= '<path d="' . $d . '" fill="' . $s['color'] . '"/>';
+                }
             }
             $x += $bw + $gap;
         }
         if ($i % $cada === 0) $o .= '<text x="' . round($cx, 1) . '" y="' . ($H - 12) . '" text-anchor="middle" class="eje">' . h($cat['etiqueta']) . '</text>';
         // zona de hover (más grande que la barra)
         $tip = '<b>' . h($cat['tip']) . '</b>';
-        foreach ($series as $s) $tip .= '<div><i style="background:' . $s['color'] . '"></i>' . h($s['nombre']) . ': <b>' . h($fmt((float)($s['valores'][$i] ?? 0))) . '</b></div>';
+        foreach ($series as $s) {
+            $tip .= '<div><i style="background:' . $s['color'] . '"></i>' . h($s['nombre']) . ': <b>' . h($fmt((float)($s['valores'][$i] ?? 0))) . '</b></div>';
+            if (isset($s['iva'])) $tip .= '<div style="padding-left:16px;color:var(--mut)">Neto ' . h($fmt((float)($s['valores'][$i] ?? 0) - (float)($s['iva'][$i] ?? 0))) . ' · IVA ' . h($fmt((float)($s['iva'][$i] ?? 0))) . '</div>';
+        }
         if ($ns === 2) $tip .= '<div class="dif">Diferencia: <b>' . h($fmt((float)($series[0]['valores'][$i] ?? 0) - (float)($series[1]['valores'][$i] ?? 0))) . '</b></div>';
         $o .= '<rect class="hit" x="' . round($ml + $ancho * $i, 1) . '" y="' . $mt . '" width="' . round($ancho, 1) . '" height="' . ($H - $mt - $mb) . '" data-tip="' . h($tip) . '"/>';
     }
@@ -108,8 +118,10 @@ $base = ['id' => $id, 'vista' => $vista, 'medida' => $mono ? null : $medida, 'se
     'desde' => $vista === 'rango' ? $P['desde'] : null, 'hasta' => $vista === 'rango' ? $P['hasta'] : null, 'agrupar' => $vista === 'rango' && $P['agrupar'] !== 'auto' ? $P['agrupar'] : null];
 $q = fn(array $extra) => 'facturacion.php?' . h(http_build_query(array_filter(array_merge($base, $extra), fn($v) => $v !== null)));
 $series = [];
-if ($verV) $series[] = ['nombre' => $nomV, 'color' => $AZUL, 'valores' => $ventas];
-if ($verC) $series[] = ['nombre' => $nomC, 'color' => $NARANJA, 'valores' => $compras];
+$apilar = $D['apilar'];
+$ivaV = array_column($D['baldes'], 'vi'); $ivaC = array_column($D['baldes'], 'ci');
+if ($verV) $series[] = ['nombre' => $nomV, 'color' => $AZUL, 'valores' => $ventas] + ($apilar ? ['iva' => $ivaV, 'colorIva' => '#9cc5f3'] : []);
+if ($verC) $series[] = ['nombre' => $nomC, 'color' => $NARANJA, 'valores' => $compras] + ($apilar ? ['iva' => $ivaC, 'colorIva' => '#f9bd98'] : []);
 $acum = $vista !== 'mensual';
 $etqKpi = $vista === 'mensual' ? 'Últimos 12 meses' : ($vista === 'semanal' ? 'En el mes, a la fecha' : 'En el rango elegido');
 
@@ -185,7 +197,7 @@ layout_top('Evolución de facturación', $user); ?>
       <span><a href="<?= $q(['mes' => $prev]) ?>">‹ Mes anterior</a><?php if ($next <= date('Y-m')): ?> · <a href="<?= $q(['mes' => $next]) ?>">Mes siguiente ›</a><?php endif ?></span>
     <?php endif ?>
   </div>
-  <div class="leyenda"><?php foreach ($series as $se): ?><span><i style="background:<?= $se['color'] ?>"></i><?= h($se['nombre']) ?></span><?php endforeach ?></div>
+  <div class="leyenda"><?php foreach ($series as $se): ?><?php if (isset($se['iva'])): $qq = $se['valores'] === $ventas ? 'Ventas' : 'Compras'; ?><span><i style="background:<?= $se['color'] ?>"></i><?= $qq ?> netas (sin IVA)</span><span><i style="background:<?= $se['colorIva'] ?>"></i>IVA <?= mb_strtolower($qq) ?></span><?php else: ?><span><i style="background:<?= $se['color'] ?>"></i><?= h($se['nombre']) ?></span><?php endif ?><?php endforeach ?></div>
   <?php if ($hayDatos): ?>
     <?= grafico_barras($cats, $series, $corto, $fmt) ?>
   <?php else: ?>
