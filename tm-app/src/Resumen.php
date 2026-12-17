@@ -260,8 +260,15 @@ final class Resumen
         }
 
         // Planes de facilidades de ARCA (Mis Facilidades)
-        $planes = array_values(array_filter(Planes::delCliente($clienteId), fn($pl) => !$pl['sin_cronograma'] && $pl['pendientes'] > 0));
-        if ($planes) {
+        $todosPl = Planes::delCliente($clienteId);
+        $planes = array_values(array_filter($todosPl, fn($pl) => !$pl['sin_cronograma'] && $pl['pendientes'] > 0));
+        // Planes que terminaron en el mes del reporte (última cuota pagada / debitada en el período): se muestran como finalizados
+        $finPl = array_values(array_filter($todosPl, function ($pl) use ($periodo) {
+            if ($pl['sin_cronograma'] || $pl['pendientes'] > 0) return false;
+            $fin = max(array_filter([(string)$pl['ultima'], ...array_map(fn($x) => (string)($x['fecha'] ?? ''), $pl['pagos_lista'])]) ?: ['']);
+            return $fin !== '' && date('Ym', strtotime($fin)) === $periodo;
+        }));
+        if ($planes || $finPl) {
             $filasPl = [];
             foreach ($planes as $pl) {
                 $px = $pl['proxima'];
@@ -271,16 +278,21 @@ final class Resumen
                     $px ? self::m((float)$px['total']) : '-',
                     self::m($pl['saldo_pendiente'])];
             }
+            foreach ($finPl as $pl) {
+                $filasPl[] = ["Plan {$pl['nro_plan']}" . ($pl['fecha_consolidacion'] ? "\nconsolidado el " . date('d/m/Y', strtotime($pl['fecha_consolidacion'])) : ''),
+                    $pl['pagadas'] . ' de ' . $pl['cuotas'], 'Finalizado', '-', self::m(0)];
+            }
             $totPl = array_sum(array_column($planes, 'saldo_pendiente'));
-            $txPl = ['Las cuotas se debitan de tu cuenta el día 16 de cada mes. Si el débito no se hace, se puede pagar hasta el 26 con un pequeño interés.'];
+            $txPl = $planes ? ['Las cuotas se debitan de tu cuenta el día 16 de cada mes. Si el débito no se hace, se puede pagar hasta el 26 con un pequeño interés.'] : [];
+            foreach ($finPl as $pl) $txPl[] = "Plan {$pl['nro_plan']}: finalizado este mes. Se pagaron las {$pl['cuotas']} cuotas y no queda saldo pendiente.";
             foreach ($planes as $pl) if ($pl['impagas']) {
                 $txPl[] = "Plan {$pl['nro_plan']}: " . (count($pl['impagas']) === 1 ? 'la cuota ' . $pl['impagas'][0]['cuota'] . ' figura impaga' : 'las cuotas ' . implode(', ', array_column($pl['impagas'], 'cuota')) . ' figuran impagas')
                     . '. Consultanos cómo regularizarla' . (count($pl['impagas']) > 1 ? 's' : '') . ' para no perder el plan.';
             }
             $sec[] = ['titulo' => 'PLANES DE PAGO ARCA', 'textos' => $txPl,
                 'monto' => null, 'head' => ['Plan', 'Cuotas pagas', 'Próxima cuota', 'Importe', 'Saldo pendiente'], 'filas' => $filasPl,
-                'total' => count($planes) > 1 ? ['Total', '', '', '', self::m($totPl)] : null,
-                'nota' => 'Mis Facilidades de ARCA' . (array_filter($planes, fn($pl) => $pl['con_pagos']) ? ' · pagos según el detalle de pagos del plan' : ' · las cuotas vencidas se toman como debitadas')];
+                'total' => count($planes) + count($finPl) > 1 ? ['Total', '', '', '', self::m($totPl)] : null,
+                'nota' => 'Mis Facilidades de ARCA' . (array_filter([...$planes, ...$finPl], fn($pl) => $pl['con_pagos']) ? ' · pagos según el detalle de pagos del plan' : ' · las cuotas vencidas se toman como debitadas')];
         }
 
         // Deudas con ARBA (Ingresos Brutos), según el último Aviso de Deudas

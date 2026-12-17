@@ -11,6 +11,9 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.49', '2026-12-17', 'Planes de pago finalizados en el reporte', [
+            'Reporte mensual (Mi situación fiscal): si un plan de pago de ARCA terminó en el mes del reporte (se pagó o debitó la última cuota), aparece en «Planes de pago ARCA» como «Finalizado», con todas las cuotas pagas y saldo $ 0, y una línea que lo aclara. En los meses siguientes ya no se muestra.',
+        ]],
         ['1.48', '2026-12-17', 'Eje por mes con el año', [
             'Evolución de facturación: cuando se agrupa por mes, todas las etiquetas del eje muestran mes y año («ene 26», «feb 26»…), en pantalla y en el PDF.',
         ]],
