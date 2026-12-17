@@ -11,6 +11,9 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.48', '2026-12-17', 'Eje por mes con el año', [
+            'Evolución de facturación: cuando se agrupa por mes, todas las etiquetas del eje muestran mes y año («ene 26», «feb 26»…), en pantalla y en el PDF.',
+        ]],
         ['1.47', '2026-12-17', 'Evolución de facturación: bruto, IVA y total en la tabla', [
             'Con «Total» seleccionado, la tabla de la evolución (pantalla y PDF) desglosa bruto (sin IVA), IVA y total: sólo ventas → Venta bruta, IVA, Total ventas y acumulado; sólo compras → Compra bruta, IVA, Total compras y acumulado; ventas y compras → las dos, más la diferencia.',
             'La pantalla y el PDF usan las mismas columnas.',

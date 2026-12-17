@@ -117,7 +117,7 @@ final class EvolucionFacturacion
             $n = (int)$d->format('n');
             $parcial = !$completos && ($ini->format('j') !== '1' || $fin->format('Y-m-d') !== $d->modify('last day of this month')->format('Y-m-d'));
             $nom = ucfirst($ML[$n]) . ' ' . $d->format('Y') . ($parcial ? ' (' . $ini->format('j') . '–' . $fin->format('j') . ')' : '');
-            $out[] = ['a' => $ini->format('Y-m-d'), 'b' => $fin->format('Y-m-d'), 'etq' => $M[$n] . ($n === 1 || $k === 0 ? ' ' . $d->format('y') : ''), 'tip' => $nom, 'fila' => $nom];
+            $out[] = ['a' => $ini->format('Y-m-d'), 'b' => $fin->format('Y-m-d'), 'etq' => $M[$n] . ' ' . $d->format('y'), 'tip' => $nom, 'fila' => $nom];
             $d = $d->modify('first day of next month'); $k++;
         }
         return $out;
