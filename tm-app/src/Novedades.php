@@ -11,6 +11,9 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.54', '2026-12-17', 'Saldos a favor sólo si hay', [
+            'Reporte mensual (resumido): la sección «Saldos a favor» sólo aparece si el cliente tiene algún saldo a favor (IVA, IIBB ARBA o Cuentas Tributarias). Antes, a los responsables inscriptos sin saldo les mostraba una fila «IVA -».',
+        ]],
         ['1.53', '2026-12-17', 'Cierre de mes: texto del mail y «No se actualiza»', [
             'Nuevo texto del mail de cierre: «Te enviamos tu resumen impositivo de cierre de (mes).», el link al portal y el saludo.',
             'Cierre de mes: en Cuentas Tributarias y Aviso ARBA, si falta actualizar, aparece «No se actualiza» para los clientes que no tienen ese archivo (p. ej. sin Cuentas Tributarias). Queda marcado en el cliente, deja de figurar como pendiente en los meses siguientes y se puede volver a controlar con «volver a controlar».',

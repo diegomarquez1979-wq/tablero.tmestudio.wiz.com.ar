@@ -171,7 +171,6 @@ final class Resumen
         if (!$mono && $ivaUlt) {
             if ((float)$ivaUlt['saldo'] < 0) $favor[] = ['IVA · saldo técnico', self::m(-(float)$ivaUlt['saldo'])];
             if ((float)($ivaUlt['saldo_libre'] ?? 0) > 0) $favor[] = ['IVA · libre disponibilidad', self::m((float)$ivaUlt['saldo_libre'])];
-            if (!$favor) $favor[] = ['IVA', '-'];
         }
         // IIBB ARBA: saldo al cierre de la última DDJJ hasta el período del resumen (negativo = a favor del contribuyente)
         Arba::asegurarTablas();
