@@ -239,11 +239,11 @@ Tablado Marquez · Estudio Contable</textarea></label>
   <div class="kpi"><div class="l">Monotributo · categoría <?= h($monoR['categoria'] ?? '?') ?></div>
     <div class="n"<?= $pct !== null && $pct >= 80 ? ' style="color:' . ($pct >= 100 ? 'var(--red)' : 'var(--amb)') . '"' : '' ?>><?= $pct === null ? '—' : number_format($pct, 1, ',', '.') . ' %' ?></div>
     <div class="d">del tope · facturado <?= h(fmt_money($monoR['facturado'])) ?></div></div>
-  <?php else: ?>
-  <div class="kpi"><div class="l">Última DDJJ de IVA</div>
-    <div class="n"><?= $ivaUlt ? h(substr($ivaUlt['periodo'], 4, 2) . '/' . substr($ivaUlt['periodo'], 0, 4)) : '—' ?></div>
-    <div class="d<?= $ivaUlt && (float)($ivaUlt['saldo_a_pagar'] ?? 0) > 0 ? ' rojo' : '' ?>"><?= $ivaUlt ? h($ivaUlt['estado']) . ((float)($ivaUlt['saldo_a_pagar'] ?? 0) > 0 ? ' · a pagar ' . h(fmt_money($ivaUlt['saldo_a_pagar'])) : '') : 'sin datos' ?></div></div>
   <?php endif ?>
+  <?php $avK = TM\Arba::ultimoAviso((int)$c['id']); $dA = $avK ? (float)$avK['total'] : 0.0; ?>
+  <div class="kpi"><div class="l">Deuda con ARBA</div>
+    <div class="n"<?= $dA > 0 ? ' style="color:var(--red)"' : '' ?>><?= $avK ? h(fmt_money($dA)) : '—' ?></div>
+    <div class="d"><?= $avK ? 'Aviso de deudas al ' . h(date('d/m/Y', strtotime($avK['fecha']))) . ($dA > 0 ? ' · incluye recargos' : '') : 'sin aviso de deudas de ARBA' ?></div></div>
   <div class="kpi"><div class="l">Facturado últimos 12 meses</div><div class="n"><?= $fact12 ? h(fmt_money($fact12)) : '—' ?></div><div class="d">según Mis Comprobantes</div></div>
 </div>
 

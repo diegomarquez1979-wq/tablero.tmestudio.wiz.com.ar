@@ -11,6 +11,9 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.55', '2026-12-17', 'Deuda con ARBA en la ficha', [
+            'Ficha del cliente: en los recuadros de arriba se sacó «Última DDJJ de IVA» y se agregó «Deuda con ARBA» (total del último aviso de deudas, con recargos), al lado de Deuda con ARCA y Facturado últimos 12 meses.',
+        ]],
         ['1.54', '2026-12-17', 'Saldos a favor sólo si hay', [
             'Reporte mensual (resumido): la sección «Saldos a favor» sólo aparece si el cliente tiene algún saldo a favor (IVA, IIBB ARBA o Cuentas Tributarias). Antes, a los responsables inscriptos sin saldo les mostraba una fila «IVA -».',
         ]],
