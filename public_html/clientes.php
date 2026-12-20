@@ -64,6 +64,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $esAdmin) {
             $impSel = array_merge((array)($_POST['imp'] ?? []), TM\Obligaciones::nuevosDesdeForm((array)($_POST['nuevo'] ?? [])));
             TM\Obligaciones::guardarCliente($id, $impSel, $pp ? TM\Obligaciones::desdePadron($pp['impuestos'], $pp['condicion_iva'], $razon) : []);
             if (isset($_POST['fecha_balance'])) TM\Obligaciones::guardarFechaBalance($id, (string)$_POST['fecha_balance']);
+            if (isset($_POST['inicio_actividades'])) TM\Obligaciones::guardarInicio($id, (string)$_POST['inicio_actividades']);
             if ((int)($_POST['admin_id'] ?? 0) > 0) {
                 TM\Acceso::vincular($id, (int)$_POST['admin_id'], (string)($_POST['admin_rol'] ?? 'Administrador'), true);
             }
@@ -270,6 +271,7 @@ layout_top('Clientes y usuarios', $user); ?>
       <label>Email (acceso y reportes; opcional en sociedades)<br><input name="email_cliente" type="text" inputmode="email" value="<?= h($_POST['email_cliente'] ?? '') ?>" placeholder="uno o varios, separados por coma" style="padding:7px;min-width:240px"></label>
       <label>Responsable<br><select name="responsable_id" style="padding:7px"><option value="">—</option>
         <?php foreach ($usuarios as $u): ?><option value="<?= (int)$u['id'] ?>"><?= h($u['nombre']) ?></option><?php endforeach ?></select></label>
+      <label title="Los impuestos de períodos anteriores no aparecen como vencidos. Si se consultó ARCA, viene sugerida del alta más antigua de sus impuestos.">Inicio de actividades<br><input name="inicio_actividades" type="date" value="<?= h($_POST['inicio_actividades'] ?? $previa['inicio'] ?? '') ?>" style="padding:7px"></label>
       <label title="Cierre de ejercicio. Para SRL, SAS y SA: los estados contables (PUB) vencen 6 meses después">Fecha de balance (cierre de ejercicio)<br><input name="fecha_balance" type="date" value="<?= h($_POST['fecha_balance'] ?? '') ?>" style="padding:7px"></label>
       <label style="align-self:center"><input type="checkbox" name="invitar" value="1"<?= $_SERVER['REQUEST_METHOD'] !== 'POST' || !empty($_POST['invitar']) ? ' checked' : '' ?>> Enviarle la invitación por mail (si tiene email)</label>
     </div>

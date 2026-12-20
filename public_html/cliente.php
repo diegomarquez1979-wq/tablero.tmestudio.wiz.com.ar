@@ -77,6 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $puede) {
                 TM\Obligaciones::guardarCliente($id, array_merge((array)($_POST['imp'] ?? []), TM\Obligaciones::nuevosDesdeForm((array)($_POST['nuevo'] ?? []))), $arca);
                 TM\Obligaciones::guardarFormas($id, (array)($_POST['forma'] ?? []));
                 if (isset($_POST['fecha_balance'])) TM\Obligaciones::guardarFechaBalance($id, (string)$_POST['fecha_balance']);
+                if (isset($_POST['inicio_actividades'])) TM\Obligaciones::guardarInicio($id, (string)$_POST['inicio_actividades']);
                 $_SESSION['flash_msg'] = 'Impuestos del cliente guardados.';
             }
         } catch (Throwable $e) { $_SESSION['flash_err'] = $e->getMessage(); }
@@ -484,7 +485,7 @@ $ESTADO = ['programado' => ['t-blue', 'Débito'], 'cumplida' => ['t-ok', ''], 'v
   </tbody>
 </table>
 </div></div>
-<p class="nota" style="margin-top:0">Las DDJJ de IVA se marcan solas al importar el PDF de Portal IVA. Las fechas salen del calendario por terminación de CUIT (<?= h(substr($c['cuit'], -1)) ?>).</p>
+<p class="nota" style="margin-top:0">Las DDJJ de IVA se marcan solas al importar el PDF de Portal IVA. Las fechas salen del calendario por terminación de CUIT (<?= h(substr($c['cuit'], -1)) ?>).<?php if (!empty($c['inicio_actividades'])): ?> Inicio de actividades el <b><?= h(date('d/m/Y', strtotime($c['inicio_actividades']))) ?></b>: no se muestran períodos anteriores.<?php endif ?></p>
 <?php if (isset($impCli['EECC_PUB'])): ?>
   <?php if (empty($c['fecha_balance'])): ?>
     <div class="aviso" style="background:#fff7e6;border-color:#f0c36d">Estados contables (PUB): falta la <b>fecha de balance</b> del cliente. Cargala en «Editar impuestos del cliente» para calcular el vencimiento.</div>
@@ -506,6 +507,8 @@ $ESTADO = ['programado' => ['t-blue', 'Débito'], 'cumplida' => ['t-ok', ''], 'v
         <label style="font-size:13px;color:var(--mut)">Forma de pago · <?= h(TM\Obligaciones::nombre($k)) ?><br>
           <select name="forma[<?= $k ?>]" style="padding:6px"><option value="vep"<?= $fp === 'vep' ? ' selected' : '' ?>>VEP (se marca a mano al enviarlo)</option><option value="debito"<?= $fp === 'debito' ? ' selected' : '' ?>>Débito automático (pagado al vencimiento)</option></select></label>
       <?php endforeach ?>
+      <label style="font-size:13px;color:var(--mut)" title="Los impuestos de períodos anteriores no generan vencimientos">Inicio de actividades<br>
+        <input type="date" name="inicio_actividades" value="<?= h((string)($c['inicio_actividades'] ?? '')) ?>" style="padding:6px"></label>
       <label style="font-size:13px;color:var(--mut)" title="Se usa el día y mes del cierre. Los estados contables (PUB) vencen 6 meses después.">Fecha de balance (cierre de ejercicio)<br>
         <input type="date" name="fecha_balance" value="<?= h((string)($c['fecha_balance'] ?? '')) ?>" style="padding:6px"></label>
     </div>

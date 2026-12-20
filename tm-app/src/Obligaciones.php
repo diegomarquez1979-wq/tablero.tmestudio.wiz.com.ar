@@ -81,6 +81,26 @@ final class Obligaciones
         return $d->format('d') === $d->format('t') ? $a->format('Y-m-t') : $a->format('Y-m-') . str_pad((string)min((int)$d->format('d'), (int)$a->format('t')), 2, '0', STR_PAD_LEFT);
     }
 
+    /** Inicio de actividades: los períodos anteriores no generan vencimientos. */
+    public static function guardarInicio(int $clienteId, ?string $fecha): void
+    {
+        $fecha = trim((string)$fecha);
+        if ($fecha !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha)) throw new RuntimeException('La fecha de inicio de actividades no es válida.');
+        Db::exec('UPDATE clientes SET inicio_actividades=? WHERE id=?', [$fecha ?: null, $clienteId]);
+    }
+
+    /** ¿El período ya corresponde, según el inicio de actividades? (mensual, anual, semestre, anticipo o cierre de EECC) */
+    public static function corresponde(?string $inicio, string $periodo, ?string $vencimiento = null): bool
+    {
+        if (!$inicio) return true;
+        $mesIni = substr(str_replace('-', '', $inicio), 0, 6);
+        if (preg_match('/^\d{6}$/', $periodo)) return $periodo >= $mesIni;                         // mensual / cierre de EECC
+        if (preg_match('/^(\d{4})S([12])$/', $periodo, $m)) return $m[1] . ($m[2] === '1' ? '06' : '12') >= $mesIni;   // semestre: su último mes
+        if (preg_match('/^\d{4}A\d{1,2}$/', $periodo)) return !$vencimiento || $vencimiento >= $inicio;   // anticipo: si vence después del inicio
+        if (preg_match('/^\d{4}$/', $periodo)) return $periodo >= substr($inicio, 0, 4);           // anual
+        return true;
+    }
+
     public static function guardarFechaBalance(int $clienteId, ?string $fecha): void
     {
         $fecha = trim((string)$fecha);
@@ -695,7 +715,9 @@ final class Obligaciones
         $ini = sprintf('%04d-%02d-01', $anio, $mes);
         $fin = date('Y-m-t', strtotime($ini));
         $w = $clienteId ? ' AND c.id=' . (int)$clienteId : '';
-        $ci = Db::all("SELECT c.id, c.cuit, c.razon_social, c.fecha_balance, ci.codigo, ci.creado, ci.forma_pago FROM cliente_impuestos ci JOIN clientes c ON c.id=ci.cliente_id WHERE c.activo=1$w");
+        static $colOk = false;
+        if (!$colOk) { Padron::asegurarColumnas(); $colOk = true; }
+        $ci = Db::all("SELECT c.id, c.cuit, c.razon_social, c.fecha_balance, c.inicio_actividades, ci.codigo, ci.creado, ci.forma_pago FROM cliente_impuestos ci JOIN clientes c ON c.id=ci.cliente_id WHERE c.activo=1$w");
         if (!$ci) return [];
 
         $cal = [];
@@ -741,6 +763,9 @@ final class Obligaciones
                 $filas[] = $r + ['periodo' => $per, 'fecha' => $f];
             }
         }
+
+        // Inicio de actividades: no hay vencimientos de períodos anteriores
+        $filas = array_values(array_filter($filas, fn($f) => self::corresponde($f['inicio_actividades'] ?? null, (string)$f['periodo'], $f['fecha'] ?? null)));
 
         $pres = [];
         $ids = array_unique(array_column($filas, 'id'));

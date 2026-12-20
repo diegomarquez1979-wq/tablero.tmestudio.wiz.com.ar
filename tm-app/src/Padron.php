@@ -95,6 +95,16 @@ final class Padron
             $condIva = 'No inscripto en IVA / consumidor final';
         }
 
+        // Inicio de actividades sugerido: el período de alta más antiguo de los impuestos (AAAAMM → primer día del mes)
+        $inicio = null;
+        foreach ($xp->query('//*[local-name()="impuesto"]/*[local-name()="periodo"] | //*[local-name()="actividad"]/*[local-name()="periodo"]') as $n) {
+            $pp = preg_replace('/\D/', '', $n->textContent);
+            if (strlen($pp) === 6 && (int)substr($pp, 4, 2) >= 1 && (int)substr($pp, 4, 2) <= 12) {
+                $f = substr($pp, 0, 4) . '-' . substr($pp, 4, 2) . '-01';
+                if ($inicio === null || $f < $inicio) $inicio = $f;
+            }
+        }
+
         // Actividad principal (orden 1), si viene
         $actividad = null;
         foreach ($xp->query('//*[local-name()="actividad"]') as $a) {
@@ -112,6 +122,7 @@ final class Padron
             'condicion_iva' => $condIva,
             'domicilio'     => $domicilio,
             'actividad'     => $actividad ?: null,
+            'inicio'        => $inicio,
             'impuestos'     => $impuestos,
             'errores'       => $errores,
         ];
@@ -130,6 +141,7 @@ final class Padron
             'impuestos'          => 'TEXT NULL',
             'padron_actualizado' => 'DATETIME NULL',
             'email'              => 'VARCHAR(300) NULL',
+            'inicio_actividades' => 'DATE NULL',
         ];
         foreach ($nuevas as $col => $def) {
             if (!in_array($col, $cols, true)) Db::exec("ALTER TABLE clientes ADD COLUMN `$col` $def");
@@ -140,8 +152,8 @@ final class Padron
     public static function guardar(int $clienteId, array $d): void
     {
         Db::exec('UPDATE clientes SET tipo_persona=?, estado_clave=?, condicion_iva=?, domicilio_fiscal=?, actividad=?,
-                  impuestos=?, padron_actualizado=NOW() WHERE id=?',
+                  impuestos=?, padron_actualizado=NOW(), inicio_actividades=COALESCE(inicio_actividades, ?) WHERE id=?',
             [$d['tipo_persona'], $d['estado'], $d['condicion_iva'], $d['domicilio'], $d['actividad'],
-             json_encode($d['impuestos'], JSON_UNESCAPED_UNICODE), $clienteId]);
+             json_encode($d['impuestos'], JSON_UNESCAPED_UNICODE), $d['inicio'] ?? null, $clienteId]);
     }
 }

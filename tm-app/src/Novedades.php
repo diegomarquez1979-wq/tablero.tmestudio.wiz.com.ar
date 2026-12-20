@@ -11,6 +11,10 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.56', '2026-12-20', 'Inicio de actividades', [
+            'Nuevo dato del cliente: «Inicio de actividades», en el alta y en la ficha («Editar impuestos del cliente»). Al consultar ARCA viene sugerido con el alta más antigua de sus impuestos, si no estaba cargado.',
+            'Los impuestos de períodos anteriores al inicio no generan vencimientos (ficha, panel de control, tandas, cierre y reportes). Ej.: inicio el 01/12/2026 → el primer IVA es el 12/2026, que vence en enero 2027.',
+        ]],
         ['1.55', '2026-12-17', 'Deuda con ARBA en la ficha', [
             'Ficha del cliente: en los recuadros de arriba se sacó «Última DDJJ de IVA» y se agregó «Deuda con ARBA» (total del último aviso de deudas, con recargos), al lado de Deuda con ARCA y Facturado últimos 12 meses.',
         ]],
