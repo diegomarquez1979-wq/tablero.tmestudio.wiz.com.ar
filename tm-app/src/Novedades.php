@@ -11,6 +11,11 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.57', '2026-12-21', 'Calendario 2027', [
+            'Se cargó el calendario 2027 (estudiodelamo.com) por terminación de CUIT: IVA, Monotributo y recategorización, Autónomos, F.931, SICORE (mensual y 1ª quincena), Convenio Multilateral (CM03 y CM05), Ganancias y Bienes Personales personas humanas (y BP acciones), anticipos de Ganancias y BP, y Ganancias sociedades.',
+            'Las fechas que ya estaban cargadas o editadas a mano no se pisan.',
+            'Ganancias sociedades: el vencimiento depende del mes de cierre; cada cliente ve el de su fecha de balance (sin fecha de balance, se toma cierre en diciembre).',
+        ]],
         ['1.56', '2026-12-20', 'Inicio de actividades', [
             'Nuevo dato del cliente: «Inicio de actividades», en el alta y en la ficha («Editar impuestos del cliente»). Al consultar ARCA viene sugerido con el alta más antigua de sus impuestos, si no estaba cargado.',
             'Los impuestos de períodos anteriores al inicio no generan vencimientos (ficha, panel de control, tandas, cierre y reportes). Ej.: inicio el 01/12/2026 → el primer IVA es el 12/2026, que vence en enero 2027.',
