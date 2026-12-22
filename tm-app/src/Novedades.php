@@ -11,6 +11,11 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.58', '2026-12-21', 'Calendario agrupado por terminación', [
+            'Calendario de vencimientos: en vez de 10 columnas (una por terminación), se muestran los grupos de cada impuesto (p. ej. IVA: 0-1, 2-3, 4-5, 6-7, 8-9; F.931: 0-3, 4-6, 7-9; Monotributo: una sola). Cada fecha vale para todas las terminaciones de su columna. Sin scroll horizontal.',
+            'La carga rápida también va por grupo. «Ver por terminación» muestra las 10 columnas si hace falta separar una.',
+            'Ganancias sociedades se ve por mes de cierre («Cierre 08/2026»).',
+        ]],
         ['1.57', '2026-12-21', 'Calendario 2027', [
             'Se cargó el calendario 2027 (estudiodelamo.com) por terminación de CUIT: IVA, Monotributo y recategorización, Autónomos, F.931, SICORE (mensual y 1ª quincena), Convenio Multilateral (CM03 y CM05), Ganancias y Bienes Personales personas humanas (y BP acciones), anticipos de Ganancias y BP, y Ganancias sociedades.',
             'Las fechas que ya estaban cargadas o editadas a mano no se pisan.',

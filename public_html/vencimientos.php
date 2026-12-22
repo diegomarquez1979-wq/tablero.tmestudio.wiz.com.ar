@@ -18,12 +18,19 @@ $anual = O::esAnual($cod);
 $msg = ''; $err = '';
 $MESES_L = ['', 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
+// Columnas: grupos de terminación ("0-1", "0-3", "0-9"…); en el formulario cada grupo vale para todas sus terminaciones
+$expandir = function (string $g): array {
+    if (!preg_match('/^(\d)(?:-(\d))?$/', $g, $m)) return [];
+    return range((int)$m[1], (int)($m[2] ?? $m[1]));
+};
+$detalle = !empty($_GET['detalle']);
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $puede) {
     Auth::checkCsrf();
     try {
         if (($_POST['accion'] ?? '') === 'rapida') {
-            $dias = [];
-            for ($t = 0; $t <= 9; $t++) $dias[$t] = (int)($_POST['dia'][$t] ?? 0);
+            $dias = array_fill(0, 10, 0);
+            foreach ((array)($_POST['dia'] ?? []) as $g => $v) foreach ($expandir((string)$g) as $t) $dias[$t] = (int)$v;
             if (!array_filter($dias)) throw new RuntimeException('Completá al menos un día.');
             $n = O::cargaRapida($cod, $anio, $dias, (int)($_POST['mes_anual'] ?? 6));
             $msg = "Se cargaron $n fechas. Los que caían sábado o domingo pasaron al lunes: revisá los feriados y corregilos en la grilla.";
@@ -31,7 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $puede) {
         if (($_POST['accion'] ?? '') === 'grilla') {
             $n = 0;
             foreach ((array)($_POST['f'] ?? []) as $per => $ts) {
-                foreach ((array)$ts as $t => $fecha) { O::guardarFecha($cod, (string)$per, (int)$t, trim((string)$fecha) ?: null); $n++; }
+                foreach ((array)$ts as $g => $fecha) foreach ($expandir((string)$g) as $t) { O::guardarFecha($cod, (string)$per, $t, trim((string)$fecha) ?: null); $n++; }
             }
             $msg = 'Calendario guardado.';
         }
@@ -57,14 +64,41 @@ if (O::esEvento($cod)) {
     if (!$filas) $filas[] = ['per' => $cod === 'RECATEG' ? $anio . 'S1' : $anio . 'A1', 'etq' => O::etiquetaPeriodo($cod === 'RECATEG' ? $anio . 'S1' : $anio . 'A1'), 'sub' => 'cargá las fechas'];
 } elseif ($anual) {
     $per = (string)($anio - 1);
-    $filas[] = ['per' => $per, 'etq' => 'Período fiscal ' . $per, 'sub' => 'vence en ' . $anio];
-    foreach ($cal as $p => $ts) if ($p !== $per) $filas[] = ['per' => (string)$p, 'etq' => 'Período fiscal ' . $p, 'sub' => ''];
+    if ($cod !== 'GAN_SOC') $filas[] = ['per' => $per, 'etq' => 'Período fiscal ' . $per, 'sub' => 'vence en ' . $anio];
+    $otros = array_map('strval', array_keys($cal)); sort($otros);
+    // Ganancias sociedades: el período es el mes de cierre del ejercicio
+    foreach ($otros as $p) if ($p !== $per || $cod === 'GAN_SOC') $filas[] = ['per' => $p, 'etq' => strlen($p) === 6 ? 'Cierre ' . O::etiquetaPeriodo($p) : 'Período fiscal ' . $p, 'sub' => ''];
+    if (!$filas) $filas[] = ['per' => $anio . '12', 'etq' => 'Cierre 12/' . $anio, 'sub' => 'cargá las fechas'];
 } else {
     for ($m = 1; $m <= 12; $m++) {
         $per = O::periodoDeVencimiento($cod, $anio, $m);
         $filas[] = ['per' => $per, 'etq' => ucfirst($MESES_L[$m]), 'sub' => 'período ' . O::etiquetaPeriodo($per)];
     }
 }
+// Grupos: terminaciones contiguas con la misma fecha en todos los períodos; sin fechas, el agrupamiento habitual del impuesto
+$porDefecto = match (true) {
+    in_array($cod, ['IVA', 'IIBB_ARBA', 'ARBA_PERC', 'ARBA_RET', 'ARBA_RET_Q1', 'IIBB_CABA'], true) => [[0, 1], [2, 3], [4, 5], [6, 7], [8, 9]],
+    in_array($cod, ['IIBB_CM'], true) => [[0, 1, 2], [3, 4, 5], [6, 7], [8, 9]],
+    in_array($cod, ['MONOTRIBUTO', 'RECATEG', 'CM05', 'ARBA_ANUAL'], true) => [range(0, 9)],
+    default => [[0, 1, 2, 3], [4, 5, 6], [7, 8, 9]],
+};
+$grupos = [];
+if ($detalle) {
+    foreach (range(0, 9) as $t) $grupos[] = [$t];
+} elseif (!$cal) {
+    $grupos = $porDefecto;
+} else {
+    $act = [0];
+    for ($t = 1; $t <= 9; $t++) {
+        $igual = true;
+        foreach ($filas as $f) if (($cal[$f['per']][$t] ?? '') !== ($cal[$f['per']][$t - 1] ?? '')) { $igual = false; break; }
+        if ($igual) $act[] = $t; else { $grupos[] = $act; $act = [$t]; }
+    }
+    $grupos[] = $act;
+}
+$gKey = fn(array $g) => count($g) > 1 ? $g[0] . '-' . end($g) : (string)$g[0];
+$gEtq = fn(array $g) => count($g) === 10 ? 'Todas las terminaciones' : 'Term. ' . implode(', ', $g);
+
 $cargados = Db::all('SELECT codigo, COUNT(*) AS n FROM vencimientos_calendario WHERE YEAR(fecha)=? GROUP BY codigo', [$anio]);
 $cargados = array_column($cargados, 'n', 'codigo');
 $enUso = array_column(Db::all('SELECT codigo, COUNT(*) AS n FROM cliente_impuestos ci JOIN clientes c ON c.id=ci.cliente_id AND c.activo=1 GROUP BY codigo'), 'n', 'codigo');
@@ -113,7 +147,7 @@ layout_top('Calendario de vencimientos', $user); ?>
     <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="anio" value="<?= $anio ?>"><input type="hidden" name="imp" value="<?= h($cod) ?>">
     <div class="nota" style="margin:0 0 8px">Carga rápida: poné el día de vencimiento de cada terminación de CUIT <?= $anual ? 'y el mes' : 'y se completan los 12 meses' ?>. Si cae sábado o domingo pasa al lunes; los feriados los corregís en la grilla.</div>
     <div class="dias" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end">
-      <?php for ($t = 0; $t <= 9; $t++): ?><label style="text-align:center;font-size:12px;color:var(--mut)">Term. <?= $t ?><br><input name="dia[<?= $t ?>]" inputmode="numeric" maxlength="2"></label><?php endfor ?>
+      <?php foreach ($grupos as $g): ?><label style="text-align:center;font-size:12px;color:var(--mut)"><?= h($gEtq($g)) ?><br><input name="dia[<?= $gKey($g) ?>]" inputmode="numeric" maxlength="2"></label><?php endforeach ?>
       <?php if ($anual): ?><label style="font-size:12px;color:var(--mut)">Mes<br><select name="mes_anual"><?php for ($m = 1; $m <= 12; $m++): ?><option value="<?= $m ?>"<?= $m === 6 ? ' selected' : '' ?>><?= ucfirst($MESES_L[$m]) ?></option><?php endfor ?></select></label><?php endif ?>
       <button name="accion" value="rapida">Completar <?= $anio ?></button>
       <button name="accion" value="copiar" class="btn-sec" onclick="return confirm('Se toman los días de <?= $anio - 1 ?> y se reemplazan las fechas de <?= $anio ?>. ¿Seguir?')">Copiar días de <?= $anio - 1 ?></button>
@@ -126,17 +160,19 @@ layout_top('Calendario de vencimientos', $user); ?>
   <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="anio" value="<?= $anio ?>"><input type="hidden" name="imp" value="<?= h($cod) ?>">
   <div class="tabla"><div class="scroll">
   <table class="grilla">
-    <thead><tr><th><?= $anual ? 'Período' : 'Vence en' ?></th><?php for ($t = 0; $t <= 9; $t++): ?><th>Term. <?= $t ?></th><?php endfor ?></tr></thead>
+    <thead><tr><th><?= $anual ? 'Período' : 'Vence en' ?></th><?php foreach ($grupos as $g): ?><th><?= h($gEtq($g)) ?></th><?php endforeach ?></tr></thead>
     <tbody>
     <?php foreach ($filas as $f): ?>
       <tr><td style="white-space:nowrap"><b><?= h($f['etq']) ?></b><div class="cuit"><?= h($f['sub']) ?></div></td>
-        <?php for ($t = 0; $t <= 9; $t++): $v = $cal[$f['per']][$t] ?? ''; ?>
-          <td><input type="date" name="f[<?= h($f['per']) ?>][<?= $t ?>]" value="<?= h($v) ?>"<?= $puede ? '' : ' disabled' ?>></td>
-        <?php endfor ?></tr>
+        <?php foreach ($grupos as $g): $v = $cal[$f['per']][$g[0]] ?? ''; ?>
+          <td><input type="date" name="f[<?= h($f['per']) ?>][<?= $gKey($g) ?>]" value="<?= h($v) ?>"<?= $puede ? '' : ' disabled' ?>></td>
+        <?php endforeach ?></tr>
     <?php endforeach ?>
     </tbody>
   </table>
   </div></div>
-  <?php if ($puede): ?><p><button name="accion" value="grilla">Guardar cambios</button> <span class="nota">Dejá una celda vacía para borrar esa fecha.</span></p><?php endif ?>
+  <p style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><?php if ($puede): ?><button name="accion" value="grilla">Guardar cambios</button> <span class="nota" style="margin:0">Cada fecha vale para todas las terminaciones de su columna. Dejá una celda vacía para borrarla.</span><?php endif ?>
+    <span style="flex:1"></span>
+    <?php if ($detalle): ?><a href="?anio=<?= $anio ?>&amp;imp=<?= h($cod) ?>">Ver agrupado</a><?php else: ?><a href="?anio=<?= $anio ?>&amp;imp=<?= h($cod) ?>&amp;detalle=1" title="Una columna por cada terminación de CUIT, para separar una que tenga fecha distinta">Ver por terminación</a><?php endif ?></p>
 </form>
 <?php layout_bottom();
