@@ -95,7 +95,7 @@ layout_top('Enviar DDJJ y VEP · ' . $c['razon_social'], $user); ?>
       <td><input type="checkbox" class="todos-fila" aria-label="Elegir todos los recibos"></td>
       <td><b><?= $etqR ?></b><div class="cuit"><?= count($lista) ?> empleado<?= count($lista) > 1 ? 's' : '' ?></div></td>
       <td><?php foreach ($lista as $d): $mk = $selPrev !== null ? in_array($d['id'], $selPrev, true) : false; ?>
-        <label class="doc"><input type="checkbox" name="f[]" value="<?= h($d['id']) ?>" data-tipo="RECIBO"<?= $mk ? ' checked' : '' ?>> <?= h(fmt_cuit(substr($d['nombre'], 0, 11))) ?>
+        <label class="doc"><input type="checkbox" name="f[]" value="<?= h($d['id']) ?>" data-tipo="RECIBO"<?= $tr === 'SAC' ? ' data-sac="1"' : '' ?><?= $mk ? ' checked' : '' ?>> <?= h(fmt_cuit(substr($d['nombre'], 0, 11))) ?>
           <a href="comprobante.php?f=<?= h(rawurlencode($d['id'])) ?>" target="_blank" rel="noopener">ver</a></label>
       <?php endforeach ?></td>
       <td class="num"><span class="nada">—</span></td>
@@ -125,7 +125,7 @@ layout_top('Enviar DDJJ y VEP · ' . $c['razon_social'], $user); ?>
 <div class="card" style="margin-top:14px;display:grid;gap:10px">
   <label>Para (hasta 5, separados por coma)<input name="para" type="text" required value="<?= h(implode(', ', Acceso::emailsReporte($id))) ?>" style="width:100%"></label>
   <label>Asunto<input name="asunto" type="text" id="asunto" value="<?= h($asuntoT) ?>" style="width:100%"></label>
-  <label>Mensaje<textarea name="mensaje" rows="6" style="width:100%"><?= h($mensajeT) ?></textarea></label>
+  <label>Mensaje<textarea name="mensaje" id="mensaje" rows="6" style="width:100%"><?= h($mensajeT) ?></textarea></label>
 </div>
 
 <div class="barra">
@@ -147,8 +147,27 @@ layout_top('Enviar DDJJ y VEP · ' . $c['razon_social'], $user); ?>
   const f = document.getElementById('fc'); if (!f) return;
   const plata = n => '$ ' + n.toLocaleString('es-AR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
   const razon = <?= json_encode($c['razon_social'], JSON_UNESCAPED_UNICODE) ?>;
-  const asunto = document.getElementById('asunto'); let asuntoTocado = asunto.value !== '';
+  const mesLiq = <?= json_encode($tanda && $tanda !== 11 ? TM\EnvioComprobantes::mesLiquidado($mesT) : '', JSON_UNESCAPED_UNICODE) ?>;
+  const esSac = <?= $tanda === 11 ? 'true' : 'false' ?>;
+  // Asunto y mensaje se arman con lo tildado, hasta que se editen a mano (mismo texto que EnvioComprobantes::textos)
+  const asunto = document.getElementById('asunto'), mensaje = document.getElementById('mensaje');
+  let asuntoTocado = false, mensajeTocado = false;
   asunto.addEventListener('input', () => asuntoTocado = true);
+  mensaje.addEventListener('input', () => mensajeTocado = true);
+  const TXT_REC = <?= json_encode(TM\EnvioComprobantes::TXT_RECIBOS, JSON_UNESCAPED_UNICODE) ?>, TXT_SAC = <?= json_encode(TM\EnvioComprobantes::TXT_SAC, JSON_UNESCAPED_UNICODE) ?>;
+  function textos(ddjj, vep, recibos, sac, total) {
+    const docs = ddjj && vep ? 'DDJJ y VEP' : (vep ? 'VEP' : (ddjj ? 'DDJJ' : ''));
+    const rec = sac ? 'recibos SAC' : 'recibos de haberes';
+    const que = docs ? (recibos ? (docs === 'DDJJ y VEP' ? 'DDJJ, VEP y ' : docs + ' y ') + rec : docs) : (recibos ? rec[0].toUpperCase() + rec.slice(1) : 'Comprobantes');
+    const as = que + (mesLiq ? ' · ' + mesLiq : '') + (total > 0 ? ' · a pagar ' + plata(total) : '') + ' - ' + razon;
+    const art = {'DDJJ y VEP': 'las DDJJ y los VEP', 'DDJJ': 'las DDJJ', 'VEP': 'los VEP'}[docs] || '';
+    const par = [];
+    if (art) par.push('Te adjuntamos ' + art + ' ' + (mesLiq ? 'correspondientes a ' + mesLiq : 'del mes') + '.' + (total > 0 ? ' Abajo tenés el detalle de lo que hay que pagar y sus vencimientos.' : ' Abajo tenés el detalle.'));
+    const txtR = sac ? TXT_SAC : TXT_REC;
+    if (recibos) par.push(art ? 'Además, ' + txtR[0].toLowerCase() + txtR.slice(1) : (mesLiq && !sac ? txtR.replace('del personal', 'del personal de ' + mesLiq) : txtR));
+    if (!par.length) par.push('Te adjuntamos los comprobantes.');
+    return [as, 'Hola,\n\n' + par.join('\n\n') + '\n\nCualquier consulta, estamos a disposición.\n\nSaludos,\nTablado Marquez · Estudio Contable'];
+  }
   function calcular() {
     let total = 0, n = 0, conVep = 0;
     f.querySelectorAll('tbody tr[data-pagar]').forEach(tr => {
@@ -167,7 +186,12 @@ layout_top('Enviar DDJJ y VEP · ' . $c['razon_social'], $user); ?>
     t.classList.toggle('cero', total <= 0);
     document.getElementById('detalle').textContent = conVep && total <= 0 ? 'Los VEP elegidos no tienen importe leído.' : '';
     document.getElementById('enviar').disabled = !n;
-    if (!asuntoTocado) asunto.value = 'DDJJ y VEP' + (total > 0 ? ' · a pagar ' + plata(total) : '') + ' - ' + razon;
+    const selT = [...f.querySelectorAll('input[name="f[]"]:checked')];
+    const recs = selT.filter(x => x.dataset.tipo === 'RECIBO');
+    const [as, ms] = textos(selT.some(x => x.dataset.tipo === 'DDJJ' || x.dataset.tipo === 'ACUSE'), selT.some(x => x.dataset.tipo === 'VEP'),
+      recs.length, esSac || (recs.length > 0 && recs.every(x => x.dataset.sac)), total);
+    if (!asuntoTocado && !(esSac && !n)) asunto.value = esSac ? asunto.defaultValue : as;
+    if (!mensajeTocado && !esSac) mensaje.value = ms;
   }
   f.addEventListener('change', e => {
     if (e.target.classList.contains('todos-fila')) e.target.closest('tr').querySelectorAll('input[name="f[]"]').forEach(x => x.checked = e.target.checked);

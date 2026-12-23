@@ -618,6 +618,13 @@ final class Obligaciones
     }
 
     /** @return array<string, array<int,string>> periodo => [terminacion => fecha] de los vencimientos que caen en el año */
+    /** Vencimiento de un impuesto/período para una CUIT según el calendario (null si no está cargado). */
+    public static function vencimientoDe(string $cod, string $periodo, string $cuit): ?string
+    {
+        $r = Db::one('SELECT fecha FROM vencimientos_calendario WHERE codigo=? AND periodo=? AND terminacion=?', [$cod, $periodo, (int)substr($cuit, -1)]);
+        return $r['fecha'] ?? null;
+    }
+
     public static function calendario(string $cod, int $anio): array
     {
         $out = [];

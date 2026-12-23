@@ -11,6 +11,10 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.59', '2026-12-23', 'Envío de DDJJ y VEP según lo elegido', [
+            'Enviar DDJJ y VEP (y tandas): el asunto y el mensaje se arman con lo tildado: «VEP», «DDJJ» o «DDJJ y VEP» (y recibos si van), con el total a pagar de los VEP elegidos. Si editás el asunto o el mensaje a mano, ya no se cambia.',
+            'En el detalle del mail cada VEP muestra el importe y el vencimiento. Como los VEP de ARCA no traen vencimiento, se toma el del calendario según la terminación de CUIT.',
+        ]],
         ['1.58', '2026-12-21', 'Calendario agrupado por terminación', [
             'Calendario de vencimientos: en vez de 10 columnas (una por terminación), se muestran los grupos de cada impuesto (p. ej. IVA: 0-1, 2-3, 4-5, 6-7, 8-9; F.931: 0-3, 4-6, 7-9; Monotributo: una sola). Cada fecha vale para todas las terminaciones de su columna. Sin scroll horizontal.',
             'La carga rápida también va por grupo. «Ver por terminación» muestra las 10 columnas si hace falta separar una.',

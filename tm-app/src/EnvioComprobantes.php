@@ -15,11 +15,14 @@ final class EnvioComprobantes
     public static function filas(int $cid): array
     {
         Liquidaciones::asegurarTablas();
+        $cuit = (string)(Db::one('SELECT cuit FROM clientes WHERE id=?', [$cid])['cuit'] ?? '');
         $veps = [];
         foreach (Db::all('SELECT codigo, periodo, fecha, vencimiento, importe, nro_vep FROM obligacion_pagos WHERE cliente_id=?', [$cid]) as $v) $veps[$v['codigo'] . '|' . $v['periodo']] = $v;
         $filas = [];
         foreach (Liquidaciones::archivos($cid) as $cod => $pers) foreach ($pers as $per => $docs) {
             $v = $veps[$cod . '|' . $per] ?? null;
+            // Los VEP de ARCA no traen vencimiento (sólo expiración): se toma el del calendario por terminación de CUIT
+            if ($v && empty($v['vencimiento']) && $cuit !== '') $v['vencimiento'] = Obligaciones::vencimientoDe((string)$cod, (string)$per, $cuit);
             $filas[] = ['codigo' => $cod, 'periodo' => (string)$per, 'docs' => $docs, 'vep' => $v,
                 'pagar' => isset($docs['VEP']) && $v && (float)$v['importe'] > 0 ? (float)$v['importe'] : 0.0];
         }
@@ -86,6 +89,8 @@ final class EnvioComprobantes
                 $txt .= ' · a pagar ' . $fmt($f['pagar']) . (!empty($f['vep']['vencimiento']) ? ' · vence ' . date('d/m/Y', strtotime($f['vep']['vencimiento'])) : '');
             } elseif (!$conVep) {
                 $txt .= ' · nada a pagar';
+            } else {
+                $txt .= ' · importe en el VEP adjunto' . (!empty($f['vep']['vencimiento']) ? ' · vence ' . date('d/m/Y', strtotime($f['vep']['vencimiento'])) : '');
             }
             $detalle[Obligaciones::corto($f['codigo']) . ' ' . Obligaciones::etiquetaPeriodo($f['periodo'])] = $txt;
         }
@@ -98,8 +103,10 @@ final class EnvioComprobantes
         if ($lineas && preg_match('/^(saludos|abrazo|cordialmente|atte)/iu', (string)end($lineas))) array_pop($lineas);
         $txtR = $soloSac ? self::TXT_SAC : self::TXT_RECIBOS;
         if ($recibos && !preg_match('/recibo/iu', implode(' ', $lineas))) $lineas[] = $porFila ? 'Además, ' . lcfirst($txtR) : $txtR;
-        $titulo = $porFila ? ($total > 0 ? 'Tus DDJJ y VEP para pagar' : 'Tus DDJJ') . ($recibos ? ' y recibos de haberes' : '') : ($soloSac ? 'Recibos SAC' : 'Recibos de haberes');
-        Correo::html(implode(', ', $mails), trim($asunto) ?: 'DDJJ y VEP - ' . $c['razon_social'], [
+        $tiposSel = array_merge([], ...array_map(fn($pf) => $pf['tipos'], array_values($porFila)));
+        $docsSel = self::queDocs((bool)array_intersect($tiposSel, ['DDJJ', 'Acuse']), in_array('VEP', $tiposSel, true));
+        $titulo = $porFila ? 'Tus ' . $docsSel . ($total > 0 ? ' para pagar' : '') . ($recibos ? ' y recibos de haberes' : '') : ($soloSac ? 'Recibos SAC' : 'Recibos de haberes');
+        Correo::html(implode(', ', $mails), trim($asunto) ?: ($docsSel ?: 'Comprobantes') . ' - ' . $c['razon_social'], [
             'titulo' => $titulo,
             'preencabezado' => $total > 0 ? 'Total a pagar: ' . $fmt($total) . '.' : ($recibos && !$porFila ? ($soloSac ? 'Recibos SAC' : 'Recibos de haberes') . ' para imprimir, firmar y archivar.' : 'Te adjuntamos los comprobantes.'),
             'saludo' => $saludo,
@@ -116,6 +123,40 @@ final class EnvioComprobantes
 
     public const TXT_RECIBOS = 'Compartimos los recibos de haberes del personal para su impresión, firma y archivo.';
     public const TXT_SAC = 'Compartimos los recibos SAC del personal para su impresión, firma y archivo.';
+
+    /** «DDJJ y VEP», «DDJJ» o «VEP» según lo que se adjunta (el acuse cuenta como DDJJ). */
+    public static function queDocs(bool $ddjj, bool $vep): string
+    {
+        return $ddjj && $vep ? 'DDJJ y VEP' : ($vep ? 'VEP' : ($ddjj ? 'DDJJ' : ''));
+    }
+
+    /**
+     * Asunto y mensaje según lo elegido (la pantalla de envío hace lo mismo en el navegador al tildar).
+     * @param bool $sac los recibos son sólo de SAC
+     */
+    public static function textos(bool $ddjj, bool $vep, int $recibos, bool $sac, string $mesLiq, string $razon, float $total): array
+    {
+        $fmt = '$ ' . number_format($total, 2, ',', '.');
+        $docs = self::queDocs($ddjj, $vep);
+        $rec = $sac ? 'recibos SAC' : 'recibos de haberes';
+        $que = $docs !== '' ? ($recibos ? ($docs === 'DDJJ y VEP' ? 'DDJJ, VEP y ' : $docs . ' y ') . $rec : $docs) : ($recibos ? ucfirst($rec) : 'Comprobantes');
+        $asunto = $que . ($mesLiq !== '' ? ' · ' . $mesLiq : '') . ($total > 0 ? ' · a pagar ' . $fmt : '') . ' - ' . $razon;
+        $art = ['DDJJ y VEP' => 'las DDJJ y los VEP', 'DDJJ' => 'las DDJJ', 'VEP' => 'los VEP'][$docs] ?? '';
+        $par = [];
+        if ($art !== '') $par[] = "Te adjuntamos $art " . ($mesLiq !== '' ? "correspondientes a $mesLiq" : 'del mes') . '.' . ($total > 0 ? ' Abajo tenés el detalle de lo que hay que pagar y sus vencimientos.' : ' Abajo tenés el detalle.');
+        $txtR = $sac ? self::TXT_SAC : self::TXT_RECIBOS;
+        if ($recibos) $par[] = $art !== '' ? 'Además, ' . lcfirst($txtR) : ($mesLiq !== '' && !$sac ? str_replace('del personal', "del personal de $mesLiq", $txtR) : $txtR);
+        if (!$par) $par[] = 'Te adjuntamos los comprobantes.';
+        return [$asunto, "Hola,\n\n" . implode("\n\n", $par) . "\n\nCualquier consulta, estamos a disposición.\n\nSaludos,\nTablado Marquez · Estudio Contable"];
+    }
+
+    /** Mes que se liquida en una tanda, en texto («noviembre 2026»). */
+    public static function mesLiquidado(string $mes): string
+    {
+        $meses = ['', 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+        $perLiq = Tandas::periodoLiquidado($mes);
+        return $meses[(int)substr($perLiq, 4, 2)] . ' ' . substr($perLiq, 0, 4);
+    }
 
     /** Asunto y mensaje por defecto de una tanda, según lo que lleva (recibos, DDJJ y VEP). */
     public static function textoTanda(int $t, string $mes, string $razon, float $total, int $recibos = 0, int $otros = 1): array
