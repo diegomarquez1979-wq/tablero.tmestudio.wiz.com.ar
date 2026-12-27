@@ -206,7 +206,8 @@ function layout_top(string $titulo, ?array $user = null): void
 </div>
 <?php endif ?>
 <header class="top"><div class="top-in">
-  <a class="marca" href="<?= $rol === 'cliente' ? 'panel.php' : 'index.php' ?>"><img src="img/tm-logo.png" alt="Tablado Marquez · Estudio Contable" height="32"></a>
+  <?php // Sin sesión (pantalla de ingreso) el logo lleva al sitio del estudio; adentro, al inicio del portal ?>
+  <a class="marca" href="<?= !$user ? 'https://tmestudio.com.ar/' : ($rol === 'cliente' ? 'panel.php' : 'index.php') ?>"<?= !$user ? ' title="Ir al sitio del estudio"' : '' ?>><img src="img/tm-logo.png" alt="Tablado Marquez · Estudio Contable" height="32"></a>
   <?php if ($user && $rol === 'cliente'): ?>
     <?php
       $cuentasCli = TM\Acceso::cuentas($user);
