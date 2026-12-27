@@ -16,6 +16,7 @@ final class Novedades
             'Los mails (cierre, envío de DDJJ y VEP, accesos) usan el dominio desde el que se trabaja, así que pasan a mostrar el nuevo.',
             'En la pantalla de ingreso, el logo del estudio lleva a https://tmestudio.com.ar.',
             'Correo: la sugerencia de casilla y servidor de envío pasa a reportes@tmestudio.com.ar / mail.tmestudio.com.ar.',
+            'Los mails llevan al pie un link a tmestudio.com.ar/correo, con los pasos para que no lleguen a spam en Gmail y Outlook.',
         ]],
         ['1.59', '2026-12-23', 'Envío de DDJJ y VEP según lo elegido', [
             'Enviar DDJJ y VEP (y tandas): el asunto y el mensaje se arman con lo tildado: «VEP», «DDJJ» o «DDJJ y VEP» (y recibos si van), con el total a pagar de los VEP elegidos. Si editás el asunto o el mensaje a mano, ya no se cambia.',
