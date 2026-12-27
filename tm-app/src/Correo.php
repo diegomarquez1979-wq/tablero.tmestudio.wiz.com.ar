@@ -98,11 +98,14 @@ final class Correo
     {
         [$texto, $html] = self::plantilla($m);
         $b = fn() => 'tm_' . bin2hex(random_bytes(10));
-        $alt = $b();
-        // texto + html (sin imágenes embebidas)
+        $alt = $b(); $rel = $b();
+        $logo = (string)@file_get_contents(__DIR__ . '/../assets/logo-reporte.jpg');
+        // texto + (html con el logo embebido)
         $parteAlt = "--$alt\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($texto))
-            . "--$alt\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($html))
-            . "--$alt--\r\n";
+            . "--$alt\r\nContent-Type: multipart/related; boundary=\"$rel\"\r\n\r\n"
+            . "--$rel\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($html))
+            . ($logo !== '' ? "--$rel\r\nContent-Type: image/jpeg; name=\"logo.jpg\"\r\nContent-Transfer-Encoding: base64\r\nContent-ID: <logo@tm>\r\nContent-Disposition: inline; filename=\"logo.jpg\"\r\n\r\n" . chunk_split(base64_encode($logo)) : '')
+            . "--$rel--\r\n--$alt--\r\n";
         if (!$adjuntos) {
             self::enviar($para, $asunto, $parteAlt, ['Content-Type: multipart/alternative; boundary="' . $alt . '"']);
             return;
@@ -137,11 +140,7 @@ final class Correo
            . '<div style="display:none;max-height:0;overflow:hidden;opacity:0">' . $e($m['preencabezado'] ?? ($par[0] ?? '')) . '</div>'
            . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . $fondo . ';padding:24px 12px"><tr><td align="center">'
            . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #dde4ec">'
-           // Marca en texto (sin imagen): el mail pesa poco y no depende de que se muestren imágenes (Outlook las bloquea a remitentes nuevos)
-           . '<tr><td style="padding:20px 28px 14px"><table role="presentation" cellpadding="0" cellspacing="0"><tr>'
-           . '<td style="width:6px;background:' . $navy . '"></td><td style="width:4px"></td><td style="width:6px;background:' . $azul . '"></td>'
-           . '<td style="padding-left:12px;line-height:1.15"><div style="color:' . $navy . ';font-size:19px;font-weight:800;letter-spacing:-.2px">Tablado Marquez</div>'
-           . '<div style="color:' . $azul . ';font-size:10px;font-weight:700;letter-spacing:2.4px">ESTUDIO CONTABLE</div></td></tr></table></td></tr>'
+           . '<tr><td style="padding:22px 28px 16px"><img src="cid:logo@tm" width="190" alt="Tablado Marquez · Estudio Contable" style="display:block;border:0;width:190px;height:auto"></td></tr>'
            . '<tr><td style="background:' . $navy . ';border-left:5px solid ' . $azul . ';padding:16px 28px;color:#ffffff;font-size:17px;font-weight:700;letter-spacing:.2px">' . $e($m['titulo'] ?? '') . '</td></tr>'
            . '<tr><td style="padding:24px 28px 8px;color:#1d2733;font-size:15px;line-height:1.55">'
            . '<p style="margin:0 0 14px">' . $e($saludo) . '</p>';
