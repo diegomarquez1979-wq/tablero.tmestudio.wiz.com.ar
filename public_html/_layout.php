@@ -68,6 +68,18 @@ function layout_top(string $titulo, ?array $user = null): void
 <html lang="es"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= h($titulo) ?> · Tablado Marquez</title>
+<link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Tablado Marquez · Estudio Contable">
+<meta property="og:title" content="Portal de clientes · Tablado Marquez">
+<meta property="og:description" content="Tu portal impositivo: situación fiscal, vencimientos, VEP y comprobantes, cuando quieras.">
+<meta property="og:url" content="https://clientes.tmestudio.com.ar/">
+<meta property="og:image" content="https://clientes.tmestudio.com.ar/img/og-clientes.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="es_AR">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
