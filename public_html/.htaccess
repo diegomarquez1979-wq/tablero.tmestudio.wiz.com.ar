@@ -1,5 +1,7 @@
 Options -Indexes
 DirectoryIndex index.php
+# La carpeta está dentro de la del sitio del estudio: no usar su página 404
+ErrorDocument 404 default
 
 # Forzar HTTPS
 RewriteEngine On

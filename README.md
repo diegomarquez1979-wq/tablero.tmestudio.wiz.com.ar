@@ -1,6 +1,6 @@
 # TM Dashboard · Tablado Marquez Estudio Contable
 
-Dashboard impositivo del estudio (PHP 8.3 + MySQL, sin Composer) publicado en **https://tmestudio.wiz.com.ar**.
+Dashboard impositivo del estudio (PHP 8.3 + MySQL, sin Composer) publicado en **https://clientes.tmestudio.com.ar** (antes tmestudio.wiz.com.ar, que redirige acá).
 
 - **Panel de control**: vencimientos del mes, calendario y seguimiento de presentaciones (quién liquidó cada obligación).
 - **Clientes**: ficha con impuestos y vencimientos, facturación (Mis Comprobantes / Aconpy), cuentas tributarias de ARCA, DDJJ de IVA, IIBB ARBA y pagos.
@@ -17,7 +17,7 @@ tm-app/        código privado: va FUERA de public_html  (/home/tmestudi/tm-app)
   sql/         esquema inicial (las tablas nuevas se crean solas)
   config/      config.example.php  → config.php sólo en el servidor
   private/     master.key sólo en el servidor
-public_html/   parte web (/home/tmestudi/public_html)
+public_html/   parte web (/home/tmestudi/public_html/clientes.tmestudio.com.ar)
 ```
 
 `tm-app/config/config.php` y `tm-app/private/master.key` **nunca** se suben al repo (ver `.gitignore`).

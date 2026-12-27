@@ -4,8 +4,9 @@
 deployment:
   tasks:
     - export APP=/home/tmestudi/tm-app
-    - export WEB=/home/tmestudi/public_html
-    - /bin/mkdir -p $APP
+    # Portal de clientes: subdominio clientes.tmestudio.com.ar (la raíz de public_html es el sitio del estudio)
+    - export WEB=/home/tmestudi/public_html/clientes.tmestudio.com.ar
+    - /bin/mkdir -p $APP $WEB
     - /bin/cp -R tm-app/src tm-app/assets tm-app/bin tm-app/sql tm-app/.htaccess $APP/
     - /bin/cp -R public_html/. $WEB/
     # El instalador sólo se usa la primera vez: nunca queda publicado

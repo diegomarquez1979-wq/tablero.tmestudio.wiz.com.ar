@@ -11,6 +11,10 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.60', '2026-12-27', 'Nuevo dominio: clientes.tmestudio.com.ar', [
+            'El portal pasa a https://clientes.tmestudio.com.ar. Las direcciones viejas (tmestudio.wiz.com.ar/…), incluidos los links de acceso ya enviados por mail, redirigen solas a la nueva con la misma ruta.',
+            'Los mails (cierre, envío de DDJJ y VEP, accesos) usan el dominio desde el que se trabaja, así que pasan a mostrar el nuevo.',
+        ]],
         ['1.59', '2026-12-23', 'Envío de DDJJ y VEP según lo elegido', [
             'Enviar DDJJ y VEP (y tandas): el asunto y el mensaje se arman con lo tildado: «VEP», «DDJJ» o «DDJJ y VEP» (y recibos si van), con el total a pagar de los VEP elegidos. Si editás el asunto o el mensaje a mano, ya no se cambia.',
             'En el detalle del mail cada VEP muestra el importe y el vencimiento. Como los VEP de ARCA no traen vencimiento, se toma el del calendario según la terminación de CUIT.',

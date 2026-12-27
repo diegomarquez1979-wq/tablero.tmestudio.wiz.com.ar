@@ -86,7 +86,7 @@ final class Cierre
     public static function mensajePorDefecto(string $mesCierre): string
     {
         return "Hola,\n\nTe enviamos tu resumen impositivo de cierre de " . mb_strtolower($mesCierre) . ".\n\n"
-            . 'También lo podés ver en tu portal: https://' . (($_SERVER['HTTP_HOST'] ?? '') ?: 'tmestudio.wiz.com.ar') . "/\n\nCualquier consulta, estamos a disposición.\n\nSaludos,\nTablado Marquez · Estudio Contable";
+            . 'También lo podés ver en tu portal: https://' . (($_SERVER['HTTP_HOST'] ?? '') ?: 'clientes.tmestudio.com.ar') . "/\n\nCualquier consulta, estamos a disposición.\n\nSaludos,\nTablado Marquez · Estudio Contable";
     }
 
     /** Manda el resumen de cierre a un cliente. Devuelve los destinatarios. */
