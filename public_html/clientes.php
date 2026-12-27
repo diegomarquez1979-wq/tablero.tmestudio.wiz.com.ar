@@ -372,8 +372,8 @@ layout_top('Clientes y usuarios', $user); ?>
 <form method="post" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;<?= $box ?>">
   <input type="hidden" name="csrf" value="<?= $csrf ?>">
   <p style="width:100%;margin:0 0 4px;font-size:14px">Ahora se envía <?= TM\Correo::usaSmtp() ? '<b>por SMTP desde ' . h($cc['usuario']) . '</b>' : '<b>con el correo del hosting</b> (sin autenticar: suele caer en spam o no llegar)' ?>.
-    Para que lleguen bien, creá una casilla en cPanel › Cuentas de correo (p. ej. <code>reportes@<?= h(preg_replace(['/^www\./', '/:\d+$/'], '', (string)($_SERVER['HTTP_HOST'] ?? ''))) ?></code>) y cargala acá. Los datos están en cPanel › Cuentas de correo › Connect Devices.</p>
-  <label>Servidor (saliente)<br><input name="smtp_host" value="<?= h($cc['host']) ?>" placeholder="mail.<?= h(preg_replace(['/^www\./', '/:\d+$/'], '', (string)($_SERVER['HTTP_HOST'] ?? 'tudominio'))) ?>" style="padding:7px;width:220px"></label>
+    Para que lleguen bien, creá una casilla en cPanel › Cuentas de correo (p. ej. <code>reportes@<?= h(preg_replace(['/^(www|clientes)\./', '/:\d+$/'], '', (string)($_SERVER['HTTP_HOST'] ?? ''))) ?></code>) y cargala acá. Los datos están en cPanel › Cuentas de correo › Connect Devices.</p>
+  <label>Servidor (saliente)<br><input name="smtp_host" value="<?= h($cc['host']) ?>" placeholder="mail.<?= h(preg_replace(['/^(www|clientes)\./', '/:\d+$/'], '', (string)($_SERVER['HTTP_HOST'] ?? 'tudominio'))) ?>" style="padding:7px;width:220px"></label>
   <label>Puerto<br><input name="smtp_port" value="<?= (int)$cc['port'] ?>" inputmode="numeric" style="padding:7px;width:70px"></label>
   <label>Seguridad<br><select name="smtp_seguridad" style="padding:7px"><?php foreach (['ssl' => 'SSL (465)', 'tls' => 'STARTTLS (587)', 'ninguna' => 'Ninguna'] as $k => $v): ?><option value="<?= $k ?>"<?= $cc['seguridad'] === $k ? ' selected' : '' ?>><?= $v ?></option><?php endforeach ?></select></label>
   <label>Casilla (usuario)<br><input name="smtp_usuario" type="email" value="<?= h($cc['usuario']) ?>" placeholder="reportes@…" style="padding:7px;width:220px"></label>

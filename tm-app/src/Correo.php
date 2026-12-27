@@ -50,7 +50,8 @@ final class Correo
     public static function remitente(): string
     {
         $c = self::config();
-        return self::usaSmtp() ? $c['usuario'] : 'reportes@' . preg_replace(['/^www\./', '/:\d+$/'], '', (string)($_SERVER['HTTP_HOST'] ?? 'localhost'));
+        // Sin SMTP: reportes@ del dominio del estudio (clientes.tmestudio.com.ar → tmestudio.com.ar)
+        return self::usaSmtp() ? $c['usuario'] : 'reportes@' . preg_replace(['/^(www|clientes)\./', '/:\d+$/'], '', (string)($_SERVER['HTTP_HOST'] ?? 'localhost'));
     }
 
     public static function nombreRemitente(): string { return 'Tablado Marquez · Estudio Contable'; }
