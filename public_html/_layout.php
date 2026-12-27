@@ -75,11 +75,11 @@ function layout_top(string $titulo, ?array $user = null): void
 <meta property="og:title" content="Portal de clientes · Tablado Marquez">
 <meta property="og:description" content="Tu portal impositivo: situación fiscal, vencimientos, VEP y comprobantes, cuando quieras.">
 <meta property="og:url" content="https://clientes.tmestudio.com.ar/">
-<meta property="og:image" content="https://clientes.tmestudio.com.ar/img/og-clientes.jpg">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
+<meta property="og:image" content="https://clientes.tmestudio.com.ar/img/og-logo.jpg">
+<meta property="og:image:width" content="600">
+<meta property="og:image:height" content="600">
 <meta property="og:locale" content="es_AR">
-<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:card" content="summary">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
