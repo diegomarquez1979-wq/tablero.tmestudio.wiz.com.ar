@@ -133,7 +133,7 @@ final class Correo
         if (!empty($m['datos'])) { $t .= "\n\n"; foreach ($m['datos'] as $k => $v) $t .= "$k: $v\n"; }
         if (!empty($m['boton'])) $t .= "\n\n{$m['boton'][0]}:\n{$m['boton'][1]}";
         if (!empty($m['nota'])) $t .= "\n\n" . $m['nota'];
-        $t .= "\n\nTablado Marquez · Estudio Contable\n¿Te llegó a spam? Cómo evitarlo: https://tmestudio.com.ar/correo/";
+        $t .= "\n\nTablado Marquez · Estudio Contable";
         // html (tablas e estilos en línea: es lo que respetan todos los clientes de correo)
         $h = '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . $e($m['titulo'] ?? '') . '</title></head>'
            . '<body style="margin:0;padding:0;background:' . $fondo . ';' . $font . '">'
@@ -159,8 +159,7 @@ final class Correo
         if (!empty($m['nota'])) $h .= '<p style="margin:0 0 14px;font-size:13px;color:' . $gris . '">' . nl2br($e($m['nota'])) . '</p>';
         $h .= '</td></tr>'
            . '<tr><td style="padding:16px 28px 22px;border-top:1px solid #e6ebf0;color:' . $gris . ';font-size:12px;line-height:1.5">'
-           . '<b style="color:' . $navy . '">Tablado Marquez</b> · Estudio Contable<br>' . $e($m['pie'] ?? 'Ante cualquier duda, respondé este mail o escribinos.')
-           . '<br>¿Este mail te llegó a spam? <a href="https://tmestudio.com.ar/correo/" style="color:' . $azul . '">Mirá cómo evitarlo</a>.</td></tr>'
+           . '<b style="color:' . $navy . '">Tablado Marquez</b> · Estudio Contable<br>' . $e($m['pie'] ?? 'Ante cualquier duda, respondé este mail o escribinos.') . '</td></tr>'
            . '</table></td></tr></table></body></html>';
         return [$t, $h];
     }
