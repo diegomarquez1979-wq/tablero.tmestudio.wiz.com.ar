@@ -295,7 +295,7 @@ final class EnvioEvolucion
             return $xa->format('j') . ($xa != $xb ? '–' . $xb->format('j') : '') . ' ' . $M[(int)$xb->format('n')];
         });
 
-        $asunto = 'Evolución de tu facturación: ' . $per['titulo'];
+        $asunto = self::nombre((string)$c['razon_social']) . ' - Evolución de facturación: ' . preg_replace('/^semana del /', '', $per['titulo']);
         $parrafos = ["Te enviamos la evolución de ventas y compras de la {$per['titulo']}."];
         $notaDif = 'Números referenciales: no es una DDJJ mensual definitiva.';
         $nota = ($prueba && !$alDia ? 'ATENCIÓN (solo en la prueba): Mis Comprobantes de este cliente no está actualizado después del ' . date('d/m', strtotime($per['domingo'])) . '; el envío automático espera a que se actualice. ' : '')

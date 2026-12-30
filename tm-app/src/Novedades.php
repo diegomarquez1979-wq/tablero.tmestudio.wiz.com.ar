@@ -15,6 +15,7 @@ final class Novedades
             '«Diferencia de IVA» pasa a llamarse «Posición IVA».',
             'Nueva fila «Posición IIBB» (responsables inscriptos): ventas brutas × alícuota. Convenio Multilateral: ventas brutas × coeficiente × alícuota de cada jurisdicción de la configuración vigente, con el detalle por jurisdicción debajo (las que no tienen alícuota cargada no suman). ARBA local: la alícuota de la última DDJJ de IIBB cargada (si declaró varias actividades, la efectiva).',
             'Nota al pie: «Números referenciales: no es una DDJJ mensual definitiva.»',
+            'Asunto: «Cliente - Evolución de facturación: 21 al 27 de diciembre».',
         ]],
         ['1.66', '2026-12-30', 'Evolución por mail: texto nuevo', [
             'El mail saluda con el nombre del cliente («Hola Bocados Urbanos SRL,») y el texto queda en una línea: «Te enviamos la evolución de ventas y compras de la semana del … al …».',
