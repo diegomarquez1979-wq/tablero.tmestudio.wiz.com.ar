@@ -11,6 +11,11 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.62', '2026-12-30', 'Evolución por mail: diferencia, acumulado del mes y gráfico', [
+            'El mail de evolución trae en el cuerpo un resumen con ventas, compras y diferencia (ventas − compras) de la semana, con la variación de ventas contra la semana anterior.',
+            'Suma el acumulado del mes en curso (del 1 al domingo). El primer lunes del mes, en su lugar, va el mes cerrado con su variación contra el mes anterior.',
+            'Gráfico de barras en el mismo mail (últimas 8 semanas, y el primer lunes del mes también los últimos 12 meses). Está hecho sin imágenes, así que se ve aunque el correo bloquee las imágenes. El PDF sigue adjunto con el detalle.',
+        ]],
         ['1.61', '2026-12-30', 'Evolución de facturación por mail', [
             'En la ficha del cliente (Configuración) se puede tildar «Enviarle la evolución de facturación». Todos los lunes le llega un mail con la evolución de ventas y compras de la semana anterior (PDF con las últimas 8 semanas) y la variación de ventas contra la semana previa.',
             'El primer lunes de cada mes, en el mismo mail, va también el mes anterior (PDF con los últimos 12 meses cerrados).',

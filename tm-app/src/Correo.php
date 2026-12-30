@@ -91,7 +91,7 @@ final class Correo
 
     /**
      * Mail con diseño (HTML + versión de texto) y adjuntos opcionales.
-     * $m: titulo, saludo, parrafos[], boton [texto, url], datos [rótulo => valor], nota, pie
+     * $m: titulo, saludo, parrafos[], boton [texto, url], datos [rótulo => valor], extra_html / extra_texto (bloque propio), nota, pie
      * $adjuntos: [[nombre, mime, bytes], ...]
      */
     public static function html(string $para, string $asunto, array $m, array $adjuntos = []): void
@@ -131,6 +131,7 @@ final class Correo
         // texto
         $t = $saludo . "\n\n" . implode("\n\n", $par);
         if (!empty($m['datos'])) { $t .= "\n\n"; foreach ($m['datos'] as $k => $v) $t .= "$k: $v\n"; }
+        if (!empty($m['extra_texto'])) $t .= "\n\n" . $m['extra_texto'];
         if (!empty($m['boton'])) $t .= "\n\n{$m['boton'][0]}:\n{$m['boton'][1]}";
         if (!empty($m['nota'])) $t .= "\n\n" . $m['nota'];
         $t .= "\n\nTablado Marquez · Estudio Contable";
@@ -151,6 +152,8 @@ final class Correo
             foreach ($m['datos'] as $k => $v) $h .= '<tr><td style="padding:9px 6px 9px 14px;color:' . $gris . ';font-size:13px;width:' . $anchoK . 'px;vertical-align:top">' . $e($k) . '</td><td style="padding:9px 14px 9px 6px;font-size:15px;font-weight:600;color:' . $navy . ';overflow-wrap:anywhere;word-break:normal">' . $e($v) . '</td></tr>';
             $h .= '</table>';
         }
+        // Bloque armado por quien llama (tablas, gráfico de barras en HTML): ya viene escapado
+        if (!empty($m['extra_html'])) $h .= $m['extra_html'];
         if (!empty($m['boton'])) {
             $h .= '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 18px"><tr><td style="background:' . $azul . ';border-radius:8px">'
                 . '<a href="' . $e($m['boton'][1]) . '" style="display:inline-block;padding:13px 26px;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none">' . $e($m['boton'][0]) . '</a></td></tr></table>'

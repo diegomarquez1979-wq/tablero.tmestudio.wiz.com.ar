@@ -95,11 +95,84 @@ final class EnvioEvolucion
 
     private static function plata(float $v): string { return '$ ' . number_format($v, 2, ',', '.'); }
 
-    private static function variacion(float $hoy, ?float $antes): string
+    private static function variacion(float $hoy, ?float $antes, string $contra): string
     {
         if ($antes === null || abs($antes) < 0.01) return '';
         $pct = ($hoy - $antes) / abs($antes) * 100;
-        return ' (' . ($pct >= 0 ? '+' : '') . number_format($pct, 1, ',', '.') . '%)';
+        return ($pct >= 0 ? '▲ +' : '▼ ') . number_format($pct, 1, ',', '.') . '% ' . $contra;
+    }
+
+    private static function pesos(float $v): string { return ($v < 0 ? '−' : '') . '$ ' . number_format(abs($v), 0, ',', '.'); }
+
+    /** Monto corto para las etiquetas del gráfico: $ 1,2 M · $ 845 mil. */
+    private static function corto(float $v): string
+    {
+        $a = abs($v); $sg = $v < 0 ? '−' : '';
+        if ($a >= 1e6) return $sg . '$ ' . number_format($a / 1e6, $a >= 1e7 ? 1 : 2, ',', '.') . ' M';
+        if ($a >= 1e3) return $sg . '$ ' . number_format($a / 1e3, 0, ',', '.') . ' mil';
+        return $sg . '$ ' . number_format($a, 0, ',', '.');
+    }
+
+    private const C_V = '#2a65a3';   // ventas (mismos colores que el PDF)
+    private const C_C = '#e08a2c';   // compras
+    private const C_NAVY = '#13283f';
+    private const C_GRIS = '#5b6875';
+
+    /** Resumen: período · ventas · compras · diferencia (tabla con estilos en línea, apta para cualquier cliente de correo). */
+    private static function tablaHtml(array $filas): string
+    {
+        // Período arriba (fila completa) y debajo ventas · compras · diferencia: entra en el ancho de un celular
+        $e = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
+        $th = 'padding:8px 6px 6px;font-size:11px;color:' . self::C_GRIS . ';font-weight:600;text-transform:uppercase;letter-spacing:.3px;border-bottom:1px solid #e1e8ef';
+        $h = '<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:6px 0 18px;background:#f5f8fb;border:1px solid #e1e8ef;border-radius:8px">'
+           . '<tr><td width="34%" align="right" style="' . $th . ';padding-left:12px">Ventas</td><td width="33%" align="right" style="' . $th . '">Compras</td><td width="33%" align="right" style="' . $th . ';padding-right:12px">Diferencia</td></tr>';
+        foreach ($filas as $i => [$rot, $v, $c, $var]) {
+            $bd = $i < count($filas) - 1 ? 'border-bottom:1px solid #e1e8ef;' : '';
+            $val = 'font-size:14px;color:' . self::C_NAVY . ';vertical-align:top;white-space:nowrap';
+            $h .= '<tr><td colspan="3" style="padding:10px 12px 2px;font-size:12px;color:' . self::C_GRIS . ';font-weight:600">' . $e($rot) . '</td></tr>'
+                . '<tr><td align="right" style="' . $bd . 'padding:2px 6px 10px 12px;' . $val . ';font-weight:700">' . $e(self::pesos($v))
+                . ($var !== '' ? '<div style="font-size:11px;font-weight:400;color:' . self::C_GRIS . ';white-space:normal">' . $e($var) . '</div>' : '') . '</td>'
+                . '<td align="right" style="' . $bd . 'padding:2px 6px 10px;' . $val . '">' . $e(self::pesos($c)) . '</td>'
+                . '<td align="right" style="' . $bd . 'padding:2px 12px 10px 6px;' . $val . ';font-weight:700">' . $e(self::pesos($v - $c)) . '</td></tr>';
+        }
+        return $h . '</table>';
+    }
+
+    private static function tablaTexto(array $filas): string
+    {
+        $t = '';
+        foreach ($filas as [$rot, $v, $c, $var]) {
+            $t .= "$rot\n  Ventas: " . self::pesos($v) . ($var !== '' ? " ($var)" : '') . "\n  Compras: " . self::pesos($c) . "\n  Diferencia: " . self::pesos($v - $c) . "\n";
+        }
+        return rtrim($t);
+    }
+
+    /**
+     * Gráfico de barras horizontales hecho con tablas (sin imágenes ni scripts: se ve igual en Gmail, Outlook y el celular,
+     * aunque el cliente de correo bloquee las imágenes). Dos barras por período: ventas y compras.
+     */
+    private static function graficoHtml(array $baldes, string $titulo, callable $etq): string
+    {
+        $e = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
+        $max = 0.0;
+        foreach ($baldes as $b) $max = max($max, (float)$b['ve'], (float)$b['co']);
+        if ($max <= 0) return '';
+        $barra = function (float $v, string $color) use ($max, $e): string {
+            $pct = $v > 0 ? max(1, (int)round($v / $max * 100)) : 0;
+            $b = $pct ? '<table role="presentation" cellpadding="0" cellspacing="0" width="' . $pct . '%" style="width:' . $pct . '%"><tr><td height="9" bgcolor="' . $color . '" style="height:9px;background:' . $color . ';border-radius:0 3px 3px 0;font-size:0;line-height:0">&nbsp;</td></tr></table>' : '';
+            return '<tr><td style="padding:1px 0">' . $b . '</td><td width="78" align="right" style="width:78px;padding:1px 0 1px 6px;font-size:11px;color:' . self::C_GRIS . ';white-space:nowrap">' . $e(self::corto($v)) . '</td></tr>';
+        };
+        $h = '<p style="margin:4px 0 6px;font-size:13px;font-weight:700;color:' . self::C_NAVY . '">' . $e($titulo) . '</p>'
+           . '<p style="margin:0 0 8px;font-size:12px;color:' . self::C_GRIS . '">'
+           . '<span style="display:inline-block;width:10px;height:10px;background:' . self::C_V . ';border-radius:2px;vertical-align:middle"></span> Ventas &nbsp; '
+           . '<span style="display:inline-block;width:10px;height:10px;background:' . self::C_C . ';border-radius:2px;vertical-align:middle"></span> Compras</p>'
+           . '<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:0 0 18px">';
+        foreach ($baldes as $b) {
+            $h .= '<tr><td width="52" style="width:52px;padding:4px 8px 4px 0;font-size:12px;color:' . self::C_NAVY . ';vertical-align:middle;white-space:nowrap;border-bottom:1px solid #eef2f6">' . $e($etq($b)) . '</td>'
+                . '<td style="padding:4px 0;border-bottom:1px solid #eef2f6"><table role="presentation" cellpadding="0" cellspacing="0" width="100%">'
+                . $barra((float)$b['ve'], self::C_V) . $barra((float)$b['co'], self::C_C) . '</table></td></tr>';
+        }
+        return $h . '</table>';
     }
 
     /**
@@ -134,15 +207,29 @@ final class EnvioEvolucion
                 . ($ultImp ? ' (última importación: ' . date('d/m', strtotime((string)$ultImp)) . ')' : ' (nunca se importó)') . '. Se manda cuando se actualice.'];
         }
 
-        $adj = []; $datos = []; $ultima = null; $hayDatos = false;
+        $adj = []; $ultima = null; $hayDatos = false; $filas = []; $graf = []; $graf_t = [];
+        $ML = EvolucionFacturacion::MESES_L; $M = EvolucionFacturacion::MESES;
         foreach ($tipos as $t => $per) {
             $r = self::informe($c, $t, $per);
             $ultima = $r['d']['ultima'] ?? $ultima;
             if (abs($r['d']['totV']) > 0.004 || abs($r['d']['totC']) > 0.004) $hayDatos = true;
             $s = self::resumen($r['d']);
-            $rot = $t === 'semanal' ? 'Semana' : ucfirst($per['titulo']);
-            $datos["Ventas · $rot"] = self::plata($s['ve']) . self::variacion($s['ve'], $s['ve_ant']);
-            $datos["Compras · $rot"] = self::plata($s['co']);
+            $a = new \DateTimeImmutable($per['desde']); $b = new \DateTimeImmutable($per['hasta']);
+            if ($t === 'semanal') {
+                $rot = 'Semana ' . $a->format('j') . ($a->format('n') !== $b->format('n') ? ' ' . $M[(int)$a->format('n')] : '') . '–' . $b->format('j') . ' ' . $M[(int)$b->format('n')];
+                $filas[] = [$rot, $s['ve'], $s['co'], self::variacion($s['ve'], $s['ve_ant'], 'vs. semana anterior')];
+                // Acumulado del mes en curso (del 1 al domingo). El primer lunes del mes no va: ahí está el resumen del mes cerrado
+                $mIni = $b->modify('first day of this month');
+                if (!isset($tipos['mensual'])) {
+                    $pa = EvolucionFacturacion::parametros($c, ['vista' => 'rango', 'desde' => $mIni->format('Y-m-d'), 'hasta' => $b->format('Y-m-d'), 'agrupar' => 'mes', 'medida' => 'total', 'serie' => 'ambas']);
+                    $da = EvolucionFacturacion::datos($cid, $pa);
+                    $filas[] = ['Acumulado ' . $ML[(int)$b->format('n')] . ' (1 al ' . $b->format('j') . ')', (float)$da['totV'], (float)$da['totC'], ''];
+                }
+                $graf[] = self::graficoHtml($r['d']['baldes'], 'Últimas 8 semanas', fn($x) => (new \DateTimeImmutable($x['a']))->format('j/n'));
+            } else {
+                $filas[] = [ucfirst($per['titulo']), $s['ve'], $s['co'], self::variacion($s['ve'], $s['ve_ant'], 'vs. mes anterior')];
+                $graf[] = self::graficoHtml($r['d']['baldes'], 'Últimos 12 meses', fn($x) => $x['etq']);
+            }
             $adj[] = [$r['nombre'], 'application/pdf', $r['pdf']];
         }
         if (!$hayDatos) return ['estado' => 'sin_datos', 'detalle' => 'No hay comprobantes en Mis Comprobantes para el período.'];
@@ -153,10 +240,10 @@ final class EnvioEvolucion
         $parrafos = [($conMes && isset($tipos['semanal'])
                 ? "Te enviamos la evolución de ventas y compras de la $tSem y el resumen de {$pers['mes']['titulo']}."
                 : ($conMes ? "Te enviamos el resumen de ventas y compras de {$pers['mes']['titulo']}." : "Te enviamos la evolución de ventas y compras de la $tSem."))
-            . ' En el PDF adjunto vas a ver ' . ($conMes ? 'las últimas semanas y los últimos 12 meses' : 'las últimas 8 semanas') . ' para comparar.'];
+            . ' Abajo tenés el resumen y el gráfico; el detalle completo va en el PDF adjunto.'];
         $nota = ($prueba && !$alDia ? 'ATENCIÓN (solo en la prueba): Mis Comprobantes de este cliente no está actualizado después del ' . date('d/m', strtotime($pers['semana']['hasta'])) . '; el envío automático espera a que se actualice. ' : '')
               . 'Datos de Mis Comprobantes de ARCA' . ($ultima ? ', con comprobantes registrados hasta el ' . date('d/m/Y', strtotime($ultima)) : '') . '.'
-              . ' La variación de ventas se compara con el período anterior. Los importes incluyen IVA.';
+              . ' Importes con IVA; diferencia = ventas − compras.';
         $host = ($_SERVER['HTTP_HOST'] ?? '') ?: 'clientes.tmestudio.com.ar';
 
         if ($simular) return ['estado' => 'simulado', 'detalle' => 'A ' . implode(', ', $mails) . ' · ' . $asunto . ' · ' . count($adj) . ' PDF'];
@@ -165,7 +252,8 @@ final class EnvioEvolucion
             'titulo' => 'Evolución de tu facturación',
             'preencabezado' => $parrafos[0],
             'parrafos' => $parrafos,
-            'datos' => $datos, 'datos_ancho' => 150,
+            'extra_html' => self::tablaHtml($filas) . implode('', $graf),
+            'extra_texto' => self::tablaTexto($filas),
             'boton' => ['Ver en el portal', 'https://' . $host . '/login.php'],
             'nota' => $nota,
         ], $adj);
