@@ -11,6 +11,10 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.66', '2026-12-30', 'Evolución por mail: texto nuevo', [
+            'El mail saluda con el nombre del cliente («Hola Bocados Urbanos SRL,») y el texto queda en una línea: «Te enviamos la evolución de ventas y compras de la semana del … al …».',
+            'La nota de la diferencia de IVA pasa a: «Números referenciales: no es una DDJJ mensual definitiva. Podría indicar una posible posición de IVA a pagar o IVA a favor.»',
+        ]],
         ['1.65', '2026-12-30', 'Evolución por mail: tabla por conceptos y tendencia de ventas', [
             'El resumen del mail pasa a tener los conceptos en filas y dos columnas (Semana y Acumulado del mes), así se lee entero en el celular. Responsables inscriptos: ventas brutas, IVA ventas, compras brutas, IVA compras y diferencia de IVA. Monotributistas y exentos: ventas y compras.',
             'Nueva fila «Tendencia de ventas» (▲ verde / ▼ rojo): la semana contra la semana anterior y el acumulado del mes contra los mismos días del mes anterior. Una semana recortada por el fin de mes no se compara.',

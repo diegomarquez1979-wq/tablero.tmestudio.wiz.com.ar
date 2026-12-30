@@ -67,6 +67,22 @@ final class EnvioEvolucion
         return EvolucionFacturacion::parametros($c, ['vista' => 'rango', 'desde' => $desde, 'hasta' => $hasta, 'agrupar' => $agrupar, 'medida' => 'total', 'serie' => 'ambas']);
     }
 
+    /** Razón social para el saludo: «BOCADOS URBANOS SRL» → «Bocados Urbanos SRL» (si viene toda en mayúsculas). */
+    public static function nombre(string $rs): string
+    {
+        $rs = trim(preg_replace('/\s+/', ' ', $rs));
+        if ($rs === '' || mb_strtoupper($rs) !== $rs) return $rs;
+        $siglas = ['SRL', 'SA', 'SAS', 'SAU', 'SC', 'SH', 'SCA', 'SE', 'UTE', 'S.R.L.', 'S.A.', 'S.A.S.', 'S.H.'];
+        $chicas = ['de', 'del', 'la', 'las', 'los', 'y', 'e'];
+        $out = [];
+        foreach (explode(' ', mb_strtolower($rs)) as $k => $w) {
+            if (in_array(mb_strtoupper($w), $siglas, true)) $out[] = mb_strtoupper($w);
+            elseif ($k > 0 && in_array($w, $chicas, true)) $out[] = $w;
+            else $out[] = mb_convert_case($w, MB_CASE_TITLE);
+        }
+        return implode(' ', $out);
+    }
+
     /** Responsable inscripto (persona humana o sociedad): es a quien aplica la diferencia de IVA. */
     public static function esRI(array $c): bool
     {
@@ -242,9 +258,8 @@ final class EnvioEvolucion
         });
 
         $asunto = 'Evolución de tu facturación: ' . $per['titulo'];
-        $parrafos = ["Te enviamos la evolución de ventas y compras de la {$per['titulo']}, con el acumulado del mes y "
-            . ($per['cierre'] ? "todas las semanas de {$per['mes']}. Es la última semana del mes: el próximo envío arranca con el mes nuevo." : "las semanas de {$per['mes']} hasta ahora.")];
-        $notaDif = 'Brutas = sin IVA. Diferencia de IVA = IVA de ventas (débito) − IVA de compras (crédito). Si es positiva, es un estimado del IVA a pagar, sin considerar retenciones, percepciones ni saldos a favor anteriores. Si es negativa, es saldo a favor.';
+        $parrafos = ["Te enviamos la evolución de ventas y compras de la {$per['titulo']}."];
+        $notaDif = 'Números referenciales: no es una DDJJ mensual definitiva. Podría indicar una posible posición de IVA a pagar o IVA a favor.';
         $nota = ($prueba && !$alDia ? 'ATENCIÓN (solo en la prueba): Mis Comprobantes de este cliente no está actualizado después del ' . date('d/m', strtotime($per['domingo'])) . '; el envío automático espera a que se actualice. ' : '')
               . 'Datos de Mis Comprobantes de ARCA' . (($dm['ultima'] ?? null) ? ', con comprobantes registrados hasta el ' . date('d/m/Y', strtotime($dm['ultima'])) : '') . '.'
               . ($ri ? '' : ' Importes totales de los comprobantes.');
@@ -255,6 +270,7 @@ final class EnvioEvolucion
         Correo::html(implode(', ', $mails), ($prueba ? '[Prueba] ' : '') . $asunto, [
             'titulo' => 'Evolución de tu facturación',
             'preencabezado' => $parrafos[0],
+            'saludo' => 'Hola ' . self::nombre((string)$c['razon_social']) . ',',
             'parrafos' => $parrafos,
             'extra_html' => self::tablaHtml($cols, $ri)
                 . ($ri ? '<p style="margin:-8px 0 18px;font-size:12px;line-height:1.45;color:' . self::C_GRIS . '">' . htmlspecialchars($notaDif, ENT_QUOTES, 'UTF-8') . '</p>' : '')
