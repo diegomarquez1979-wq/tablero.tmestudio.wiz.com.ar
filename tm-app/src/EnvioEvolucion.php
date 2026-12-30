@@ -5,7 +5,7 @@ namespace TM;
 
 /**
  * Envío automático de la evolución de facturación (Mis Comprobantes) a los clientes que lo eligen.
- * - Todos los lunes: la semana anterior (lunes a domingo), con las 8 últimas semanas para ver la tendencia.
+ * - Todos los lunes: la semana anterior (lunes a domingo), el acumulado del mes y el gráfico de las semanas del mes.
  * - El primer lunes de cada mes, en el mismo mail: el mes anterior, con los 12 últimos meses cerrados.
  * Siempre ventas y compras. Lo dispara bin/envio_evolucion.php (cron de lunes a miércoles: si el lunes Mis Comprobantes
  * todavía no se actualizó, se manda el día que se actualice).
@@ -63,33 +63,31 @@ final class EnvioEvolucion
     }
 
     /**
-     * Arma el PDF de un tipo: 'semanal' (8 semanas hasta el domingo) o 'mensual' (12 meses cerrados).
-     * @return array{nombre:string, pdf:string, d:array, p:array}
+     * Datos de un tipo: 'semanal' (la semana y la anterior, para la variación) o 'mensual' (12 meses cerrados).
+     * @return array{d:array, p:array}
      */
     private static function informe(array $c, string $tipo, array $per): array
     {
         $fin = new \DateTimeImmutable($per['hasta']);
         $desde = $tipo === 'semanal'
-            ? (new \DateTimeImmutable($per['desde']))->modify('-7 week')->format('Y-m-d')
+            ? (new \DateTimeImmutable($per['desde']))->modify('-1 week')->format('Y-m-d')
             : $fin->modify('first day of this month')->modify('-11 month')->format('Y-m-d');
-        $p = EvolucionFacturacion::parametros($c, ['vista' => 'rango', 'desde' => $desde, 'hasta' => $per['hasta'],
-            'agrupar' => $tipo === 'semanal' ? 'semana' : 'mes', 'medida' => 'total', 'serie' => 'ambas']);
-        $d = EvolucionFacturacion::datos((int)$c['id'], $p);
-        $r = EvolucionFacturacion::pdf($c, $p, $d);
-        $cuit = (string)$c['cuit'];
-        $r['nombre'] = $tipo === 'semanal'
-            ? "Evolucion semanal {$cuit} al " . $fin->format('d-m-Y') . '.pdf'
-            : "Evolucion mensual {$cuit} " . $fin->format('m-Y') . '.pdf';
-        return $r + ['d' => $d, 'p' => $p];
+        $p = self::param($c, $desde, $per['hasta'], $tipo === 'semanal' ? 'semana' : 'mes');
+        return ['d' => EvolucionFacturacion::datos((int)$c['id'], $p), 'p' => $p];
     }
 
-    /** Totales del último período del informe y del anterior (para el cuerpo del mail). */
+    private static function param(array $c, string $desde, string $hasta, string $agrupar): array
+    {
+        return EvolucionFacturacion::parametros($c, ['vista' => 'rango', 'desde' => $desde, 'hasta' => $hasta, 'agrupar' => $agrupar, 'medida' => 'total', 'serie' => 'ambas']);
+    }
+
+    /** Totales del último período y la venta del anterior (para el cuerpo del mail). */
     private static function resumen(array $d): array
     {
         $b = $d['baldes']; $n = count($b);
-        $u = $b[$n - 1] ?? ['ve' => 0, 'co' => 0, 'nv' => 0, 'nc' => 0];
+        $u = $b[$n - 1] ?? ['ve' => 0, 'co' => 0, 'vi' => 0, 'ci' => 0];
         $a = $b[$n - 2] ?? null;
-        return ['ve' => (float)$u['ve'], 'co' => (float)$u['co'], 'nv' => (int)$u['nv'], 'nc' => (int)$u['nc'],
+        return ['ve' => (float)$u['ve'], 'co' => (float)$u['co'], 'vi' => (float)$u['vi'], 'ci' => (float)$u['ci'],
                 've_ant' => $a ? (float)$a['ve'] : null];
     }
 
@@ -119,30 +117,32 @@ final class EnvioEvolucion
     private const C_GRIS = '#5b6875';
 
     /** Resumen: período · ventas · compras · diferencia (tabla con estilos en línea, apta para cualquier cliente de correo). */
-    private static function tablaHtml(array $filas): string
+    private static function tablaHtml(array $filas, bool $mono): string
     {
         // Período arriba (fila completa) y debajo ventas · compras · diferencia: entra en el ancho de un celular
         $e = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
         $th = 'padding:8px 6px 6px;font-size:11px;color:' . self::C_GRIS . ';font-weight:600;text-transform:uppercase;letter-spacing:.3px;border-bottom:1px solid #e1e8ef';
         $h = '<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:6px 0 18px;background:#f5f8fb;border:1px solid #e1e8ef;border-radius:8px">'
-           . '<tr><td width="34%" align="right" style="' . $th . ';padding-left:12px">Ventas</td><td width="33%" align="right" style="' . $th . '">Compras</td><td width="33%" align="right" style="' . $th . ';padding-right:12px">Diferencia</td></tr>';
-        foreach ($filas as $i => [$rot, $v, $c, $var]) {
+           . '<tr><td width="34%" align="right" style="' . $th . ';padding-left:12px">Ventas</td><td width="33%" align="right" style="' . $th . '">Compras</td><td width="33%" align="right" style="' . $th . ';padding-right:12px">' . ($mono ? 'Diferencia' : 'Dif. de IVA') . '</td></tr>';
+        foreach ($filas as $i => [$rot, $v, $c, $var, $difIva]) {
+            $dif = $mono ? $v - $c : $difIva;
             $bd = $i < count($filas) - 1 ? 'border-bottom:1px solid #e1e8ef;' : '';
             $val = 'font-size:14px;color:' . self::C_NAVY . ';vertical-align:top;white-space:nowrap';
             $h .= '<tr><td colspan="3" style="padding:10px 12px 2px;font-size:12px;color:' . self::C_GRIS . ';font-weight:600">' . $e($rot) . '</td></tr>'
                 . '<tr><td align="right" style="' . $bd . 'padding:2px 6px 10px 12px;' . $val . ';font-weight:700">' . $e(self::pesos($v))
                 . ($var !== '' ? '<div style="font-size:11px;font-weight:400;color:' . self::C_GRIS . ';white-space:normal">' . $e($var) . '</div>' : '') . '</td>'
                 . '<td align="right" style="' . $bd . 'padding:2px 6px 10px;' . $val . '">' . $e(self::pesos($c)) . '</td>'
-                . '<td align="right" style="' . $bd . 'padding:2px 12px 10px 6px;' . $val . ';font-weight:700">' . $e(self::pesos($v - $c)) . '</td></tr>';
+                . '<td align="right" style="' . $bd . 'padding:2px 12px 10px 6px;' . $val . ';font-weight:700">' . $e(self::pesos($dif)) . '</td></tr>';
         }
         return $h . '</table>';
     }
 
-    private static function tablaTexto(array $filas): string
+    private static function tablaTexto(array $filas, bool $mono): string
     {
         $t = '';
-        foreach ($filas as [$rot, $v, $c, $var]) {
-            $t .= "$rot\n  Ventas: " . self::pesos($v) . ($var !== '' ? " ($var)" : '') . "\n  Compras: " . self::pesos($c) . "\n  Diferencia: " . self::pesos($v - $c) . "\n";
+        foreach ($filas as [$rot, $v, $c, $var, $difIva]) {
+            $t .= "$rot\n  Ventas: " . self::pesos($v) . ($var !== '' ? " ($var)" : '') . "\n  Compras: " . self::pesos($c)
+                . ($mono ? "\n  Diferencia: " . self::pesos($v - $c) : "\n  Diferencia de IVA: " . self::pesos($difIva)) . "\n";
         }
         return rtrim($t);
     }
@@ -168,7 +168,7 @@ final class EnvioEvolucion
            . '<span style="display:inline-block;width:10px;height:10px;background:' . self::C_C . ';border-radius:2px;vertical-align:middle"></span> Compras</p>'
            . '<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:0 0 18px">';
         foreach ($baldes as $b) {
-            $h .= '<tr><td width="52" style="width:52px;padding:4px 8px 4px 0;font-size:12px;color:' . self::C_NAVY . ';vertical-align:middle;white-space:nowrap;border-bottom:1px solid #eef2f6">' . $e($etq($b)) . '</td>'
+            $h .= '<tr><td width="66" style="width:66px;padding:4px 8px 4px 0;font-size:12px;color:' . self::C_NAVY . ';vertical-align:middle;white-space:nowrap;border-bottom:1px solid #eef2f6">' . $e($etq($b)) . '</td>'
                 . '<td style="padding:4px 0;border-bottom:1px solid #eef2f6"><table role="presentation" cellpadding="0" cellspacing="0" width="100%">'
                 . $barra((float)$b['ve'], self::C_V) . $barra((float)$b['co'], self::C_C) . '</table></td></tr>';
         }
@@ -207,7 +207,8 @@ final class EnvioEvolucion
                 . ($ultImp ? ' (última importación: ' . date('d/m', strtotime((string)$ultImp)) . ')' : ' (nunca se importó)') . '. Se manda cuando se actualice.'];
         }
 
-        $adj = []; $ultima = null; $hayDatos = false; $filas = []; $graf = []; $graf_t = [];
+        $ultima = null; $hayDatos = false; $filas = []; $graf = [];
+        $mono = str_starts_with((string)($c['condicion_iva'] ?? ''), 'Monotributo');
         $ML = EvolucionFacturacion::MESES_L; $M = EvolucionFacturacion::MESES;
         foreach ($tipos as $t => $per) {
             $r = self::informe($c, $t, $per);
@@ -217,20 +218,24 @@ final class EnvioEvolucion
             $a = new \DateTimeImmutable($per['desde']); $b = new \DateTimeImmutable($per['hasta']);
             if ($t === 'semanal') {
                 $rot = 'Semana ' . $a->format('j') . ($a->format('n') !== $b->format('n') ? ' ' . $M[(int)$a->format('n')] : '') . '–' . $b->format('j') . ' ' . $M[(int)$b->format('n')];
-                $filas[] = [$rot, $s['ve'], $s['co'], self::variacion($s['ve'], $s['ve_ant'], 'vs. semana anterior')];
-                // Acumulado del mes en curso (del 1 al domingo). El primer lunes del mes no va: ahí está el resumen del mes cerrado
-                $mIni = $b->modify('first day of this month');
+                $filas[] = [$rot, $s['ve'], $s['co'], self::variacion($s['ve'], $s['ve_ant'], 'vs. semana anterior'), $s['vi'] - $s['ci']];
+                // Semanas del mes en el que empieza la semana, del 1 hasta esta (semana 1 = 1 barra, semana 3 = 3 barras).
+                // El primer lunes del mes la semana cruza al mes nuevo: queda el mes que cerró, completo por semanas.
+                $mIni = $a->modify('first day of this month');
+                $mFin = min($b, $a->modify('last day of this month'));
+                $dm = EvolucionFacturacion::datos($cid, self::param($c, $mIni->format('Y-m-d'), $mFin->format('Y-m-d'), 'semana'));
+                // Acumulado del mes (del 1 al domingo). El primer lunes del mes no va: ahí está el resumen del mes cerrado
                 if (!isset($tipos['mensual'])) {
-                    $pa = EvolucionFacturacion::parametros($c, ['vista' => 'rango', 'desde' => $mIni->format('Y-m-d'), 'hasta' => $b->format('Y-m-d'), 'agrupar' => 'mes', 'medida' => 'total', 'serie' => 'ambas']);
-                    $da = EvolucionFacturacion::datos($cid, $pa);
-                    $filas[] = ['Acumulado ' . $ML[(int)$b->format('n')] . ' (1 al ' . $b->format('j') . ')', (float)$da['totV'], (float)$da['totC'], ''];
+                    $filas[] = ['Acumulado ' . $ML[(int)$b->format('n')] . ' (1 al ' . $b->format('j') . ')', (float)$dm['totV'], (float)$dm['totC'], '', (float)$dm['ivaV'] - (float)$dm['ivaC']];
                 }
-                $graf[] = self::graficoHtml($r['d']['baldes'], 'Últimas 8 semanas', fn($x) => (new \DateTimeImmutable($x['a']))->format('j/n'));
+                $graf[] = self::graficoHtml($dm['baldes'], 'Semanas de ' . $ML[(int)$mIni->format('n')] . ' ' . $mIni->format('Y'), function ($x) use ($M) {
+                    $xa = new \DateTimeImmutable($x['a']); $xb = new \DateTimeImmutable($x['b']);
+                    return $xa->format('j') . ($xa != $xb ? '–' . $xb->format('j') : '') . ' ' . $M[(int)$xb->format('n')];
+                });
             } else {
-                $filas[] = [ucfirst($per['titulo']), $s['ve'], $s['co'], self::variacion($s['ve'], $s['ve_ant'], 'vs. mes anterior')];
+                $filas[] = [ucfirst($per['titulo']), $s['ve'], $s['co'], self::variacion($s['ve'], $s['ve_ant'], 'vs. mes anterior'), $s['vi'] - $s['ci']];
                 $graf[] = self::graficoHtml($r['d']['baldes'], 'Últimos 12 meses', fn($x) => $x['etq']);
             }
-            $adj[] = [$r['nombre'], 'application/pdf', $r['pdf']];
         }
         if (!$hayDatos) return ['estado' => 'sin_datos', 'detalle' => 'No hay comprobantes en Mis Comprobantes para el período.'];
 
@@ -240,23 +245,27 @@ final class EnvioEvolucion
         $parrafos = [($conMes && isset($tipos['semanal'])
                 ? "Te enviamos la evolución de ventas y compras de la $tSem y el resumen de {$pers['mes']['titulo']}."
                 : ($conMes ? "Te enviamos el resumen de ventas y compras de {$pers['mes']['titulo']}." : "Te enviamos la evolución de ventas y compras de la $tSem."))
-            . ' Abajo tenés el resumen y el gráfico; el detalle completo va en el PDF adjunto.'];
+            . ' Abajo tenés el resumen y el gráfico.'];
         $nota = ($prueba && !$alDia ? 'ATENCIÓN (solo en la prueba): Mis Comprobantes de este cliente no está actualizado después del ' . date('d/m', strtotime($pers['semana']['hasta'])) . '; el envío automático espera a que se actualice. ' : '')
               . 'Datos de Mis Comprobantes de ARCA' . ($ultima ? ', con comprobantes registrados hasta el ' . date('d/m/Y', strtotime($ultima)) : '') . '.'
-              . ' Importes con IVA; diferencia = ventas − compras.';
+              . ' Importes con IVA.';
+        $notaDif = $mono ? 'Diferencia = ventas − compras.'
+            : 'Diferencia de IVA = IVA de ventas (débito) − IVA de compras (crédito). Si es positiva, es un estimado del IVA a pagar, sin considerar retenciones, percepciones ni saldos a favor anteriores. Si es negativa, es saldo a favor.';
         $host = ($_SERVER['HTTP_HOST'] ?? '') ?: 'clientes.tmestudio.com.ar';
 
-        if ($simular) return ['estado' => 'simulado', 'detalle' => 'A ' . implode(', ', $mails) . ' · ' . $asunto . ' · ' . count($adj) . ' PDF'];
+        if ($simular) return ['estado' => 'simulado', 'detalle' => 'A ' . implode(', ', $mails) . ' · ' . $asunto . ''];
 
         Correo::html(implode(', ', $mails), ($prueba ? '[Prueba] ' : '') . $asunto, [
             'titulo' => 'Evolución de tu facturación',
             'preencabezado' => $parrafos[0],
             'parrafos' => $parrafos,
-            'extra_html' => self::tablaHtml($filas) . implode('', $graf),
-            'extra_texto' => self::tablaTexto($filas),
+            'extra_html' => self::tablaHtml($filas, $mono)
+                . '<p style="margin:-8px 0 18px;font-size:12px;line-height:1.45;color:' . self::C_GRIS . '">' . htmlspecialchars($notaDif, ENT_QUOTES, 'UTF-8') . '</p>'
+                . implode('', $graf),
+            'extra_texto' => self::tablaTexto($filas, $mono) . "\n\n" . $notaDif,
             'boton' => ['Ver en el portal', 'https://' . $host . '/login.php'],
             'nota' => $nota,
-        ], $adj);
+        ]);
 
         if (!$prueba) {
             foreach ($tipos as $t => $per) {

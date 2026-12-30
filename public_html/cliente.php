@@ -1074,7 +1074,7 @@ cmSuma();
 <?php TM\EnvioEvolucion::asegurarTablas(); $evoSi = !empty(Db::one('SELECT envio_evolucion FROM clientes WHERE id=?', [$id])['envio_evolucion']); $evoUlt = TM\EnvioEvolucion::ultimo($id); $evoMails = TM\Acceso::emailsReporte($id); ?>
 <div class="card" id="evolucion" style="margin:10px 0 18px">
   <b>Evolución de facturación por mail</b>
-  <p class="nota" style="margin:4px 0 8px">Los lunes a la mañana le llega la evolución de ventas y compras de la semana anterior (con las últimas 8 semanas). El primer lunes de cada mes, en el mismo mail, también la del mes anterior (con los últimos 12 meses). Sale de Mis Comprobantes: espera a que se importe después del domingo (si el lunes no está, prueba hasta el miércoles) y si no hay comprobantes, no se manda.<br>
+  <p class="nota" style="margin:4px 0 8px">Los lunes a la mañana le llega un mail con ventas, compras y diferencia de IVA de la semana anterior, el acumulado del mes y un gráfico con las semanas del mes. El primer lunes de cada mes, en el mismo mail, va también el mes anterior con el gráfico de los últimos 12 meses. Sale de Mis Comprobantes: espera a que se importe después del domingo (si el lunes no está, prueba hasta el miércoles) y si no hay comprobantes, no se manda.<br>
     Se envía a: <?= $evoMails ? h(implode(', ', $evoMails)) : '<i>el cliente no tiene email cargado</i>' ?>
     <?php if ($evoUlt): ?> · Último envío: <?= h(date('d/m/Y', strtotime($evoUlt['enviado']))) ?> (<?= h($evoUlt['tipo'] === 'mensual' ? 'mes ' . $evoUlt['periodo'] : 'semana ' . $evoUlt['periodo']) ?>)<?php endif ?></p>
   <form method="post" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">

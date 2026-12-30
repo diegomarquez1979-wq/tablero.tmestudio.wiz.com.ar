@@ -11,6 +11,11 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.63', '2026-12-30', 'Evolución por mail: sin PDF, semanas del mes y diferencia de IVA', [
+            'El mail ya no lleva PDF adjunto: todo va en el cuerpo.',
+            'El gráfico muestra las semanas del mes hasta la que se informa (en la 1ª semana, 1 barra; en la 3ª, 3). El primer lunes del mes muestra el mes que cerró completo por semanas, más los últimos 12 meses.',
+            'Responsables inscriptos: la tercera columna pasa a ser la diferencia de IVA (débito − crédito), con una nota: si es positiva es un estimado del IVA a pagar sin considerar retenciones, percepciones ni saldos a favor anteriores; si es negativa, es saldo a favor. Monotributistas: diferencia entre ventas y compras.',
+        ]],
         ['1.62', '2026-12-30', 'Evolución por mail: diferencia, acumulado del mes y gráfico', [
             'El mail de evolución trae en el cuerpo un resumen con ventas, compras y diferencia (ventas − compras) de la semana, con la variación de ventas contra la semana anterior.',
             'Suma el acumulado del mes en curso (del 1 al domingo). El primer lunes del mes, en su lugar, va el mes cerrado con su variación contra el mes anterior.',
