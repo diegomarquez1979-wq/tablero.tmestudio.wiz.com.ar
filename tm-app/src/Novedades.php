@@ -11,6 +11,10 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.65', '2026-12-30', 'Evolución por mail: tabla por conceptos y tendencia de ventas', [
+            'El resumen del mail pasa a tener los conceptos en filas y dos columnas (Semana y Acumulado del mes), así se lee entero en el celular. Responsables inscriptos: ventas brutas, IVA ventas, compras brutas, IVA compras y diferencia de IVA. Monotributistas y exentos: ventas y compras.',
+            'Nueva fila «Tendencia de ventas» (▲ verde / ▼ rojo): la semana contra la semana anterior y el acumulado del mes contra los mismos días del mes anterior. Una semana recortada por el fin de mes no se compara.',
+        ]],
         ['1.64', '2026-12-30', 'Evolución por mail: semanas que no cruzan de mes y sin resumen mensual', [
             'La semana informada nunca se mezcla con el mes siguiente: si cruza de mes, el mail trae solo la parte del mes que termina (p. ej. 28 al 31 de diciembre) con todas las semanas del mes en el gráfico. El envío siguiente arranca de 0 con el mes nuevo: sus primeros días entran en el acumulado y como primera barra (1–3 ene, 4–10 ene…).',
             'Se quitó el resumen mensual y el gráfico de 12 meses: el mes cerrado lo cubre el reporte con todos los impuestos que manda el estudio.',

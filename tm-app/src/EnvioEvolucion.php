@@ -73,13 +73,6 @@ final class EnvioEvolucion
         return str_contains((string)($c['condicion_iva'] ?? ''), 'Responsable Inscripto');
     }
 
-    private static function variacion(float $hoy, ?float $antes, string $contra): string
-    {
-        if ($antes === null || abs($antes) < 0.01) return '';
-        $pct = ($hoy - $antes) / abs($antes) * 100;
-        return ($pct >= 0 ? '▲ +' : '▼ ') . number_format($pct, 1, ',', '.') . '% ' . $contra;
-    }
-
     private static function pesos(float $v): string { return ($v < 0 ? '−' : '') . '$ ' . number_format(abs($v), 0, ',', '.'); }
 
     /** Monto corto para las etiquetas del gráfico: $ 1,2 M · $ 845 mil. */
@@ -96,34 +89,67 @@ final class EnvioEvolucion
     private const C_NAVY = '#13283f';
     private const C_GRIS = '#5b6875';
 
-    /** Resumen: período · ventas · compras (· dif. de IVA para RI). Tabla con estilos en línea, apta para cualquier cliente de correo. */
-    private static function tablaHtml(array $filas, bool $ri): string
+    /**
+     * Resumen con los conceptos en filas y los períodos en columnas (Semana · Acumulado del mes): entra en el ancho de un celular.
+     * $cols: [['t1', 't2', 've' total, 'vi', 'co' total, 'ci', 'tend' => [pct|null, 'contra']], ...]
+     * RI: ventas brutas, IVA ventas, compras brutas, IVA compras, diferencia de IVA. Otros: ventas y compras (totales).
+     */
+    private static function filasResumen(bool $ri): array
     {
-        // Período arriba (fila completa) y debajo los importes: entra en el ancho de un celular
-        $e = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
-        $n = $ri ? 3 : 2; $w = $ri ? ['34%', '33%', '33%'] : ['50%', '50%'];
-        $th = 'padding:8px 6px 6px;font-size:11px;color:' . self::C_GRIS . ';font-weight:600;text-transform:uppercase;letter-spacing:.3px;border-bottom:1px solid #e1e8ef';
-        $h = '<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:6px 0 18px;background:#f5f8fb;border:1px solid #e1e8ef;border-radius:8px">'
-           . '<tr><td width="' . $w[0] . '" align="right" style="' . $th . ';padding-left:12px">Ventas</td><td width="' . $w[1] . '" align="right" style="' . $th . ($ri ? '' : ';padding-right:12px') . '">Compras</td>'
-           . ($ri ? '<td width="33%" align="right" style="' . $th . ';padding-right:12px">Dif. de IVA</td>' : '') . '</tr>';
-        foreach ($filas as $i => [$rot, $v, $c, $var, $difIva]) {
-            $bd = $i < count($filas) - 1 ? 'border-bottom:1px solid #e1e8ef;' : '';
-            $val = 'font-size:14px;color:' . self::C_NAVY . ';vertical-align:top;white-space:nowrap';
-            $h .= '<tr><td colspan="' . $n . '" style="padding:10px 12px 2px;font-size:12px;color:' . self::C_GRIS . ';font-weight:600">' . $e($rot) . '</td></tr>'
-                . '<tr><td align="right" style="' . $bd . 'padding:2px 6px 10px 12px;' . $val . ';font-weight:700">' . $e(self::pesos($v))
-                . ($var !== '' ? '<div style="font-size:11px;font-weight:400;color:' . self::C_GRIS . ';white-space:normal">' . $e($var) . '</div>' : '') . '</td>'
-                . '<td align="right" style="' . $bd . 'padding:2px ' . ($ri ? '6px' : '12px') . ' 10px 6px;' . $val . '">' . $e(self::pesos($c)) . '</td>'
-                . ($ri ? '<td align="right" style="' . $bd . 'padding:2px 12px 10px 6px;' . $val . ';font-weight:700">' . $e(self::pesos($difIva)) . '</td>' : '') . '</tr>';
-        }
-        return $h . '</table>';
+        return $ri
+            ? [['Ventas brutas', fn($c) => $c['ve'] - $c['vi'], true], ['IVA ventas', fn($c) => $c['vi'], false],
+               ['Compras brutas', fn($c) => $c['co'] - $c['ci'], true], ['IVA compras', fn($c) => $c['ci'], false],
+               ['Diferencia de IVA', fn($c) => $c['vi'] - $c['ci'], 'total']]
+            : [['Ventas', fn($c) => $c['ve'], true], ['Compras', fn($c) => $c['co'], true]];
     }
 
-    private static function tablaTexto(array $filas, bool $ri): string
+    private static function tendencia(?float $pct): string
+    {
+        if ($pct === null) return '—';
+        return ($pct >= 0 ? '▲ +' : '▼ ') . number_format($pct, 1, ',', '.') . '%';
+    }
+
+    private static function pct(float $hoy, ?float $antes): ?float
+    {
+        return ($antes === null || abs($antes) < 0.01) ? null : ($hoy - $antes) / abs($antes) * 100;
+    }
+
+    private static function tablaHtml(array $cols, bool $ri): string
+    {
+        $e = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
+        $th = 'padding:8px 6px 6px;font-size:10.5px;color:' . self::C_GRIS . ';font-weight:600;text-transform:uppercase;letter-spacing:.2px;line-height:1.25;border-bottom:1px solid #e1e8ef';
+        $h = '<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:6px 0 18px;background:#f5f8fb;border:1px solid #e1e8ef;border-radius:8px">'
+           . '<tr><td style="' . $th . ';padding-left:12px"></td>';
+        foreach ($cols as $k => $c) $h .= '<td align="right" style="' . $th . ($k === count($cols) - 1 ? ';padding-right:12px' : '') . '">' . $e($c['t1']) . '<br>' . $e($c['t2']) . '</td>';
+        $h .= '</tr>';
+        $filas = self::filasResumen($ri);
+        foreach ($filas as $n => [$rot, $f, $fuerte]) {
+            $tot = $fuerte === 'total';
+            $st = $tot ? 'border-top:2px solid ' . self::C_NAVY . ';' : 'border-bottom:1px solid #e9eef3;';
+            $w = $fuerte ? 'font-weight:700;' : '';
+            $h .= '<tr><td style="' . $st . 'padding:8px 6px 8px 12px;font-size:13px;color:' . self::C_NAVY . ';' . $w . '">' . $e($rot) . '</td>';
+            foreach ($cols as $k => $c) $h .= '<td align="right" style="' . $st . 'padding:8px ' . ($k === count($cols) - 1 ? '12px' : '6px') . ' 8px 6px;font-size:14px;color:' . self::C_NAVY . ';white-space:nowrap;' . $w . '">' . $e(self::pesos((float)$f($c))) . '</td>';
+            $h .= '</tr>';
+        }
+        // Tendencia de ventas: ▲ verde / ▼ rojo (la flecha y el signo dicen lo mismo que el color)
+        $h .= '<tr><td style="border-top:1px solid #e1e8ef;padding:8px 6px 10px 12px;font-size:13px;color:' . self::C_NAVY . ';font-weight:700">Tendencia de ventas</td>';
+        foreach ($cols as $k => $c) {
+            [$pct, $contra] = $c['tend'];
+            $col = $pct === null ? self::C_GRIS : ($pct >= 0 ? '#1d7a4c' : '#b4321f');
+            $h .= '<td align="right" style="border-top:1px solid #e1e8ef;padding:8px ' . ($k === count($cols) - 1 ? '12px' : '6px') . ' 10px 6px;vertical-align:top">'
+                . '<div style="font-size:14px;font-weight:700;color:' . $col . ';white-space:nowrap">' . $e(self::tendencia($pct)) . '</div>'
+                . '<div style="font-size:11px;color:' . self::C_GRIS . '">' . $e($contra) . '</div></td>';
+        }
+        return $h . '</tr></table>';
+    }
+
+    private static function tablaTexto(array $cols, bool $ri): string
     {
         $t = '';
-        foreach ($filas as [$rot, $v, $c, $var, $difIva]) {
-            $t .= "$rot\n  Ventas: " . self::pesos($v) . ($var !== '' ? " ($var)" : '') . "\n  Compras: " . self::pesos($c)
-                . ($ri ? "\n  Diferencia de IVA: " . self::pesos($difIva) : '') . "\n";
+        foreach ($cols as $c) {
+            $t .= $c['t1'] . ' ' . $c['t2'] . "\n";
+            foreach (self::filasResumen($ri) as [$rot, $f]) $t .= "  $rot: " . self::pesos((float)$f($c)) . "\n";
+            $t .= '  Tendencia de ventas: ' . self::tendencia($c['tend'][0]) . ($c['tend'][0] !== null ? ' ' . $c['tend'][1] : '') . "\n";
         }
         return rtrim($t);
     }
@@ -192,18 +218,24 @@ final class EnvioEvolucion
         if (abs($dm['totV']) < 0.005 && abs($dm['totC']) < 0.005) return ['estado' => 'sin_datos', 'detalle' => 'No hay comprobantes en Mis Comprobantes para el período.'];
         $sem = end($dm['baldes']);
 
-        // Variación de la semana contra la anterior (solo si la semana está completa: una semana recortada por el fin de mes no compara)
-        $varSem = '';
+        $col = fn(array $x) => ['ve' => (float)$x['ve'], 'vi' => (float)$x['vi'], 'co' => (float)$x['co'], 'ci' => (float)$x['ci']];
+        // Tendencia de la semana: contra la semana anterior, solo si está completa (una semana recortada por el fin de mes no compara)
+        $tSem = [null, $per['completa'] ? 'sin datos de la semana anterior' : 'semana incompleta'];
         if ($per['completa']) {
             $d2 = EvolucionFacturacion::datos($cid, self::param($c, $a->modify('-7 day')->format('Y-m-d'), $per['hasta'], 'semana'));
-            $varSem = self::variacion((float)$sem['ve'], count($d2['baldes']) > 1 ? (float)$d2['baldes'][0]['ve'] : null, 'vs. semana anterior');
+            if (count($d2['baldes']) > 1 && abs((float)$d2['baldes'][0]['ve']) > 0.01) $tSem = [self::pct((float)$sem['ve'], (float)$d2['baldes'][0]['ve']), 'vs. semana anterior'];
         }
-        $rotSem = 'Semana ' . $a->format('j') . '–' . $b->format('j') . ' ' . $M[(int)$b->format('n')];
-        $filas = [[$rotSem, (float)$sem['ve'], (float)$sem['co'], $varSem, (float)$sem['vi'] - (float)$sem['ci']]];
-
-        // Acumulado del mes, del 1 al domingo (o al último día, en la última semana del mes). No hay resumen mensual:
-        // el mes cerrado lo cubre el reporte con todos los impuestos que manda el estudio.
-        $filas[] = ['Acumulado ' . $ML[(int)$b->format('n')] . ' (1 al ' . $b->format('j') . ')', (float)$dm['totV'], (float)$dm['totC'], '', (float)$dm['ivaV'] - (float)$dm['ivaC']];
+        // Tendencia del acumulado: contra los mismos días del mes anterior (1 al N)
+        $pIni = $mIni->modify('-1 month'); $pFin = min($pIni->modify('last day of this month'), $pIni->setDate((int)$pIni->format('Y'), (int)$pIni->format('n'), (int)$b->format('j')));
+        $dp = EvolucionFacturacion::datos($cid, self::param($c, $pIni->format('Y-m-d'), $pFin->format('Y-m-d'), 'mes'));
+        $tAcu = abs((float)$dp['totV']) > 0.01
+            ? [self::pct((float)$dm['totV'], (float)$dp['totV']), 'vs. 1 al ' . $pFin->format('j') . ' ' . $M[(int)$pIni->format('n')]]
+            : [null, 'sin datos del mes anterior'];
+        $cols = [
+            ['t1' => 'Semana', 't2' => $a->format('j') . '–' . $b->format('j') . ' ' . $M[(int)$b->format('n')], 'tend' => $tSem] + $col($sem),
+            ['t1' => 'Acumulado', 't2' => $M[(int)$b->format('n')] . ' (1 al ' . $b->format('j') . ')', 'tend' => $tAcu]
+                + ['ve' => (float)$dm['totV'], 'vi' => (float)$dm['ivaV'], 'co' => (float)$dm['totC'], 'ci' => (float)$dm['ivaC']],
+        ];
         $graf = self::graficoHtml($dm['baldes'], 'Semanas de ' . $per['mes'], function ($x) use ($M) {
             $xa = new \DateTimeImmutable($x['a']); $xb = new \DateTimeImmutable($x['b']);
             return $xa->format('j') . ($xa != $xb ? '–' . $xb->format('j') : '') . ' ' . $M[(int)$xb->format('n')];
@@ -212,10 +244,10 @@ final class EnvioEvolucion
         $asunto = 'Evolución de tu facturación: ' . $per['titulo'];
         $parrafos = ["Te enviamos la evolución de ventas y compras de la {$per['titulo']}, con el acumulado del mes y "
             . ($per['cierre'] ? "todas las semanas de {$per['mes']}. Es la última semana del mes: el próximo envío arranca con el mes nuevo." : "las semanas de {$per['mes']} hasta ahora.")];
-        $notaDif = 'Diferencia de IVA = IVA de ventas (débito) − IVA de compras (crédito). Si es positiva, es un estimado del IVA a pagar, sin considerar retenciones, percepciones ni saldos a favor anteriores. Si es negativa, es saldo a favor.';
+        $notaDif = 'Brutas = sin IVA. Diferencia de IVA = IVA de ventas (débito) − IVA de compras (crédito). Si es positiva, es un estimado del IVA a pagar, sin considerar retenciones, percepciones ni saldos a favor anteriores. Si es negativa, es saldo a favor.';
         $nota = ($prueba && !$alDia ? 'ATENCIÓN (solo en la prueba): Mis Comprobantes de este cliente no está actualizado después del ' . date('d/m', strtotime($per['domingo'])) . '; el envío automático espera a que se actualice. ' : '')
               . 'Datos de Mis Comprobantes de ARCA' . (($dm['ultima'] ?? null) ? ', con comprobantes registrados hasta el ' . date('d/m/Y', strtotime($dm['ultima'])) : '') . '.'
-              . ' Importes totales de los comprobantes' . ($ri ? ' (con IVA)' : '') . '.';
+              . ($ri ? '' : ' Importes totales de los comprobantes.');
         $host = ($_SERVER['HTTP_HOST'] ?? '') ?: 'clientes.tmestudio.com.ar';
 
         if ($simular) return ['estado' => 'simulado', 'detalle' => 'A ' . implode(', ', $mails) . ' · ' . $asunto];
@@ -224,10 +256,10 @@ final class EnvioEvolucion
             'titulo' => 'Evolución de tu facturación',
             'preencabezado' => $parrafos[0],
             'parrafos' => $parrafos,
-            'extra_html' => self::tablaHtml($filas, $ri)
+            'extra_html' => self::tablaHtml($cols, $ri)
                 . ($ri ? '<p style="margin:-8px 0 18px;font-size:12px;line-height:1.45;color:' . self::C_GRIS . '">' . htmlspecialchars($notaDif, ENT_QUOTES, 'UTF-8') . '</p>' : '')
                 . $graf,
-            'extra_texto' => self::tablaTexto($filas, $ri) . ($ri ? "\n\n" . $notaDif : ''),
+            'extra_texto' => self::tablaTexto($cols, $ri) . ($ri ? "\n\n" . $notaDif : ''),
             'boton' => ['Ver en el portal', 'https://' . $host . '/login.php'],
             'nota' => $nota,
         ]);
