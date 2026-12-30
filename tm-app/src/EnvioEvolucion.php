@@ -110,13 +110,50 @@ final class EnvioEvolucion
      * $cols: [['t1', 't2', 've' total, 'vi', 'co' total, 'ci', 'tend' => [pct|null, 'contra']], ...]
      * RI: ventas brutas, IVA ventas, compras brutas, IVA compras, diferencia de IVA. Otros: ventas y compras (totales).
      */
-    private static function filasResumen(bool $ri): array
+    private static function filasResumen(bool $ri, array $iibb = []): array
     {
-        return $ri
-            ? [['Ventas brutas', fn($c) => $c['ve'] - $c['vi'], true], ['IVA ventas', fn($c) => $c['vi'], false],
-               ['Compras brutas', fn($c) => $c['co'] - $c['ci'], true], ['IVA compras', fn($c) => $c['ci'], false],
-               ['Diferencia de IVA', fn($c) => $c['vi'] - $c['ci'], 'total']]
-            : [['Ventas', fn($c) => $c['ve'], true], ['Compras', fn($c) => $c['co'], true]];
+        if (!$ri) return [['Ventas', fn($c) => $c['ve'], 'fuerte'], ['Compras', fn($c) => $c['co'], 'fuerte']];
+        $bruto = fn($c) => $c['ve'] - $c['vi'];
+        $f = [['Ventas brutas', $bruto, 'fuerte'], ['IVA ventas', fn($c) => $c['vi'], 'normal'],
+              ['Compras brutas', fn($c) => $c['co'] - $c['ci'], 'fuerte'], ['IVA compras', fn($c) => $c['ci'], 'normal'],
+              ['Posición IVA', fn($c) => $c['vi'] - $c['ci'], 'total']];
+        if ($iibb) {
+            // Posición IIBB = ventas brutas × alícuota (con CM: × coeficiente × alícuota de cada jurisdicción, y el detalle debajo)
+            $tasa = array_sum(array_column($iibb['items'], 1));
+            $f[] = ['Posición IIBB' . ($iibb['cm'] ? '' : ' · ' . $iibb['items'][0][0]), fn($c) => $bruto($c) * $tasa, 'iibb'];
+            if ($iibb['cm']) foreach ($iibb['items'] as [$rot, $t]) $f[] = [$rot, fn($c) => $bruto($c) * $t, 'sub'];
+        }
+        return $f;
+    }
+
+    private static function fmtPct(float $v): string { return rtrim(rtrim(number_format($v, 2, ',', ''), '0'), ',') . '%'; }
+
+    /**
+     * Alícuotas de IIBB del cliente (solo responsables inscriptos):
+     * - Convenio Multilateral: las jurisdicciones de la configuración vigente (coeficiente × alícuota); las que no tienen alícuota no suman.
+     * - ARBA local: la alícuota de la última DDJJ de IIBB cargada (si declaró varias actividades, la efectiva: impuesto / ingresos).
+     * @return array{cm:bool, items:array<int,array{0:string,1:float}>}|array{}  items: [rótulo, tasa sobre la venta bruta]
+     */
+    public static function iibb(int $cid, string $periodoYm): array
+    {
+        if (ConvenioMultilateral::aplica($cid) && ($cfg = ConvenioMultilateral::vigente($cid, $periodoYm))) {
+            $items = [];
+            foreach ($cfg['jurisdicciones'] as $j) {
+                if ($j['alicuota'] === null || (float)$j['coeficiente'] <= 0) continue;
+                $nom = ConvenioMultilateral::JURISDICCIONES[$j['jurisdiccion']] ?? $j['jurisdiccion'];
+                $items[] = [$nom . ' · ' . self::fmtPct((float)$j['alicuota']), (float)$j['coeficiente'] * (float)$j['alicuota'] / 100];
+            }
+            return $items ? ['cm' => true, 'items' => $items] : [];
+        }
+        if (isset(Obligaciones::delCliente($cid)['IIBB_ARBA'])) {
+            Arba::asegurarTablas();
+            $d = Db::one('SELECT alicuota, ingresos, impuesto FROM iibb_ddjj WHERE cliente_id=? AND ingresos>0 AND impuesto IS NOT NULL ORDER BY periodo DESC LIMIT 1', [$cid]);
+            if (!$d) return [];
+            $tasa = (float)$d['impuesto'] / (float)$d['ingresos'];
+            $una = $d['alicuota'] && !str_contains((string)$d['alicuota'], '/');
+            return ['cm' => false, 'items' => [['ARBA ' . ($una ? $d['alicuota'] : self::fmtPct($tasa * 100) . ' efectiva'), $tasa]]];
+        }
+        return [];
     }
 
     private static function tendencia(?float $pct): string
@@ -130,7 +167,7 @@ final class EnvioEvolucion
         return ($antes === null || abs($antes) < 0.01) ? null : ($hoy - $antes) / abs($antes) * 100;
     }
 
-    private static function tablaHtml(array $cols, bool $ri): string
+    private static function tablaHtml(array $cols, bool $ri, array $iibb = []): string
     {
         $e = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
         $th = 'padding:8px 6px 6px;font-size:10.5px;color:' . self::C_GRIS . ';font-weight:600;text-transform:uppercase;letter-spacing:.2px;line-height:1.25;border-bottom:1px solid #e1e8ef';
@@ -138,13 +175,13 @@ final class EnvioEvolucion
            . '<tr><td style="' . $th . ';padding-left:12px"></td>';
         foreach ($cols as $k => $c) $h .= '<td align="right" style="' . $th . ($k === count($cols) - 1 ? ';padding-right:12px' : '') . '">' . $e($c['t1']) . '<br>' . $e($c['t2']) . '</td>';
         $h .= '</tr>';
-        $filas = self::filasResumen($ri);
-        foreach ($filas as $n => [$rot, $f, $fuerte]) {
-            $tot = $fuerte === 'total';
-            $st = $tot ? 'border-top:2px solid ' . self::C_NAVY . ';' : 'border-bottom:1px solid #e9eef3;';
-            $w = $fuerte ? 'font-weight:700;' : '';
-            $h .= '<tr><td style="' . $st . 'padding:8px 6px 8px 12px;font-size:13px;color:' . self::C_NAVY . ';' . $w . '">' . $e($rot) . '</td>';
-            foreach ($cols as $k => $c) $h .= '<td align="right" style="' . $st . 'padding:8px ' . ($k === count($cols) - 1 ? '12px' : '6px') . ' 8px 6px;font-size:14px;color:' . self::C_NAVY . ';white-space:nowrap;' . $w . '">' . $e(self::pesos((float)$f($c))) . '</td>';
+        foreach (self::filasResumen($ri, $iibb) as [$rot, $f, $est]) {
+            $st = match ($est) { 'total' => 'border-top:2px solid ' . self::C_NAVY . ';', 'iibb' => 'border-top:1px solid #e1e8ef;', 'sub' => '', default => 'border-bottom:1px solid #e9eef3;' };
+            $w = in_array($est, ['fuerte', 'total', 'iibb'], true) ? 'font-weight:700;' : '';
+            $sub = $est === 'sub';
+            $pad = $sub ? '3px' : '8px';
+            $h .= '<tr><td style="' . $st . 'padding:' . $pad . ' 6px ' . $pad . ' ' . ($sub ? '24px' : '12px') . ';font-size:' . ($sub ? '12px' : '13px') . ';color:' . ($sub ? self::C_GRIS : self::C_NAVY) . ';' . $w . '">' . $e($rot) . '</td>';
+            foreach ($cols as $k => $c) $h .= '<td align="right" style="' . $st . 'padding:' . $pad . ' ' . ($k === count($cols) - 1 ? '12px' : '6px') . ' ' . $pad . ' 6px;font-size:' . ($sub ? '12px' : '14px') . ';color:' . ($sub ? self::C_GRIS : self::C_NAVY) . ';white-space:nowrap;' . $w . '">' . $e(self::pesos((float)$f($c))) . '</td>';
             $h .= '</tr>';
         }
         // Tendencia de ventas: ▲ verde / ▼ rojo (la flecha y el signo dicen lo mismo que el color)
@@ -159,12 +196,12 @@ final class EnvioEvolucion
         return $h . '</tr></table>';
     }
 
-    private static function tablaTexto(array $cols, bool $ri): string
+    private static function tablaTexto(array $cols, bool $ri, array $iibb = []): string
     {
         $t = '';
         foreach ($cols as $c) {
             $t .= $c['t1'] . ' ' . $c['t2'] . "\n";
-            foreach (self::filasResumen($ri) as [$rot, $f]) $t .= "  $rot: " . self::pesos((float)$f($c)) . "\n";
+            foreach (self::filasResumen($ri, $iibb) as [$rot, $f, $est]) $t .= ($est === 'sub' ? '    ' : '  ') . "$rot: " . self::pesos((float)$f($c)) . "\n";
             $t .= '  Tendencia de ventas: ' . self::tendencia($c['tend'][0]) . ($c['tend'][0] !== null ? ' ' . $c['tend'][1] : '') . "\n";
         }
         return rtrim($t);
@@ -252,6 +289,7 @@ final class EnvioEvolucion
             ['t1' => 'Acumulado', 't2' => $M[(int)$b->format('n')] . ' (1 al ' . $b->format('j') . ')', 'tend' => $tAcu]
                 + ['ve' => (float)$dm['totV'], 'vi' => (float)$dm['ivaV'], 'co' => (float)$dm['totC'], 'ci' => (float)$dm['ivaC']],
         ];
+        $iibb = $ri ? self::iibb($cid, $b->format('Ym')) : [];
         $graf = self::graficoHtml($dm['baldes'], 'Semanas de ' . $per['mes'], function ($x) use ($M) {
             $xa = new \DateTimeImmutable($x['a']); $xb = new \DateTimeImmutable($x['b']);
             return $xa->format('j') . ($xa != $xb ? '–' . $xb->format('j') : '') . ' ' . $M[(int)$xb->format('n')];
@@ -259,7 +297,7 @@ final class EnvioEvolucion
 
         $asunto = 'Evolución de tu facturación: ' . $per['titulo'];
         $parrafos = ["Te enviamos la evolución de ventas y compras de la {$per['titulo']}."];
-        $notaDif = 'Números referenciales: no es una DDJJ mensual definitiva. Podría indicar una posible posición de IVA a pagar o IVA a favor.';
+        $notaDif = 'Números referenciales: no es una DDJJ mensual definitiva.';
         $nota = ($prueba && !$alDia ? 'ATENCIÓN (solo en la prueba): Mis Comprobantes de este cliente no está actualizado después del ' . date('d/m', strtotime($per['domingo'])) . '; el envío automático espera a que se actualice. ' : '')
               . 'Datos de Mis Comprobantes de ARCA' . (($dm['ultima'] ?? null) ? ', con comprobantes registrados hasta el ' . date('d/m/Y', strtotime($dm['ultima'])) : '') . '.'
               . ($ri ? '' : ' Importes totales de los comprobantes.');
@@ -272,10 +310,10 @@ final class EnvioEvolucion
             'preencabezado' => $parrafos[0],
             'saludo' => 'Hola ' . self::nombre((string)$c['razon_social']) . ',',
             'parrafos' => $parrafos,
-            'extra_html' => self::tablaHtml($cols, $ri)
-                . ($ri ? '<p style="margin:-8px 0 18px;font-size:12px;line-height:1.45;color:' . self::C_GRIS . '">' . htmlspecialchars($notaDif, ENT_QUOTES, 'UTF-8') . '</p>' : '')
+            'extra_html' => self::tablaHtml($cols, $ri, $iibb)
+                . ('<p style="margin:-8px 0 18px;font-size:12px;line-height:1.45;color:' . self::C_GRIS . '">' . htmlspecialchars($notaDif, ENT_QUOTES, 'UTF-8') . '</p>')
                 . $graf,
-            'extra_texto' => self::tablaTexto($cols, $ri) . ($ri ? "\n\n" . $notaDif : ''),
+            'extra_texto' => self::tablaTexto($cols, $ri, $iibb) . "\n\n" . $notaDif,
             'boton' => ['Ver en el portal', 'https://' . $host . '/login.php'],
             'nota' => $nota,
         ]);
