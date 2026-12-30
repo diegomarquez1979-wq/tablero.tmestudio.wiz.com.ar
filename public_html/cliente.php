@@ -1071,7 +1071,7 @@ cmSuma();
     <?php if ($cc): ?><a class="btn btn-sec" target="_blank" rel="noopener" href="<?= h('https://drive.google.com/drive/folders/' . $cc) ?>">Abrir en Drive</a><?php endif ?>
   </form>
 </div>
-<?php $evoSi = !empty(Db::one('SELECT envio_evolucion FROM clientes WHERE id=?', [$id])['envio_evolucion']); $evoUlt = TM\EnvioEvolucion::ultimo($id); $evoMails = TM\Acceso::emailsReporte($id); ?>
+<?php TM\EnvioEvolucion::asegurarTablas(); $evoSi = !empty(Db::one('SELECT envio_evolucion FROM clientes WHERE id=?', [$id])['envio_evolucion']); $evoUlt = TM\EnvioEvolucion::ultimo($id); $evoMails = TM\Acceso::emailsReporte($id); ?>
 <div class="card" id="evolucion" style="margin:10px 0 18px">
   <b>Evolución de facturación por mail</b>
   <p class="nota" style="margin:4px 0 8px">Los lunes a la mañana le llega la evolución de ventas y compras de la semana anterior (con las últimas 8 semanas). El primer lunes de cada mes, en el mismo mail, también la del mes anterior (con los últimos 12 meses). Sale de Mis Comprobantes: espera a que se importe después del domingo (si el lunes no está, prueba hasta el miércoles) y si no hay comprobantes, no se manda.<br>
