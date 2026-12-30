@@ -11,6 +11,12 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.64', '2026-12-30', 'Evolución por mail: semanas que no cruzan de mes y sin resumen mensual', [
+            'La semana informada nunca se mezcla con el mes siguiente: si cruza de mes, el mail trae solo la parte del mes que termina (p. ej. 28 al 31 de diciembre) con todas las semanas del mes en el gráfico. El envío siguiente arranca de 0 con el mes nuevo: sus primeros días entran en el acumulado y como primera barra (1–3 ene, 4–10 ene…).',
+            'Se quitó el resumen mensual y el gráfico de 12 meses: el mes cerrado lo cubre el reporte con todos los impuestos que manda el estudio.',
+            'La diferencia de IVA y su nota solo van a responsables inscriptos (personas humanas y sociedades). Monotributistas y exentos reciben ventas y compras.',
+            'La variación contra la semana anterior se muestra solo con semanas completas (una semana recortada por el fin de mes no se compara).',
+        ]],
         ['1.63', '2026-12-30', 'Evolución por mail: sin PDF, semanas del mes y diferencia de IVA', [
             'El mail ya no lleva PDF adjunto: todo va en el cuerpo.',
             'El gráfico muestra las semanas del mes hasta la que se informa (en la 1ª semana, 1 barra; en la 3ª, 3). El primer lunes del mes muestra el mes que cerró completo por semanas, más los últimos 12 meses.',
