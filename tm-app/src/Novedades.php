@@ -11,6 +11,12 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.61', '2026-12-30', 'Evolución de facturación por mail', [
+            'En la ficha del cliente (Configuración) se puede tildar «Enviarle la evolución de facturación». Todos los lunes le llega un mail con la evolución de ventas y compras de la semana anterior (PDF con las últimas 8 semanas) y la variación de ventas contra la semana previa.',
+            'El primer lunes de cada mes, en el mismo mail, va también el mes anterior (PDF con los últimos 12 meses cerrados).',
+            'Sale de Mis Comprobantes: espera a que se haya importado después del domingo. Si el lunes todavía no está, vuelve a probar el martes y el miércoles. Si no hay comprobantes, no se manda. Cada envío queda registrado y no se repite.',
+            '«Enviarme una prueba» te manda a vos el mail que recibiría el cliente. El envío automático necesita el cron de lunes a miércoles en cPanel (tm-app/bin/envio_evolucion.php).',
+        ]],
         ['1.60', '2026-12-27', 'Nuevo dominio: clientes.tmestudio.com.ar', [
             'El portal pasa a https://clientes.tmestudio.com.ar. Las direcciones viejas (tmestudio.wiz.com.ar/…), incluidos los links de acceso ya enviados por mail, redirigen solas a la nueva con la misma ruta.',
             'Los mails (cierre, envío de DDJJ y VEP, accesos) usan el dominio desde el que se trabaja, así que pasan a mostrar el nuevo.',

@@ -53,6 +53,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $puede) {
         } catch (Throwable $e) { $_SESSION['flash_err'] = $e->getMessage(); }
         header('Location: cliente.php?id=' . $id . ($acc === 'carpeta_comp' ? '#configuracion' : '')); exit;
     }
+    if ($acc === 'evolucion_guardar' || $acc === 'evolucion_prueba') {
+        try {
+            if ($acc === 'evolucion_guardar') {
+                TM\EnvioEvolucion::activar($id, !empty($_POST['envio_evolucion']));
+                $_SESSION['flash_msg'] = !empty($_POST['envio_evolucion']) ? 'Listo: este cliente va a recibir la evolución de facturación los lunes.' : 'Envío de la evolución desactivado para este cliente.';
+            } else {
+                $yo = (string)(Db::one('SELECT email FROM usuarios WHERE id=?', [(int)$user['uid']])['email'] ?? '');
+                if ($yo === '') throw new RuntimeException('Tu usuario no tiene email.');
+                @set_time_limit(120);
+                $r = TM\EnvioEvolucion::enviarCliente($c, new DateTimeImmutable('today'), $yo);
+                if ($r['estado'] !== 'enviado') throw new RuntimeException($r['detalle']);
+                $_SESSION['flash_msg'] = 'Prueba enviada a ' . $yo . ' (con los datos que recibiría el lunes).';
+            }
+        } catch (Throwable $e) { $_SESSION['flash_err'] = $e->getMessage(); }
+        header('Location: cliente.php?id=' . $id . '#evolucion'); exit;
+    }
     if (in_array($acc, ['marcar', 'desmarcar', 'impuestos', 'importe', 'liquidador'], true)) {
         try {
             if ($acc === 'importe') {
@@ -1053,6 +1069,19 @@ cmSuma();
     <input name="carpeta_comp" value="<?= $cc ? h('https://drive.google.com/drive/folders/' . $cc) : '' ?>" placeholder="https://drive.google.com/drive/folders/…" style="flex:1;min-width:280px;padding:7px">
     <button name="accion" value="carpeta_comp" class="btn-sec">Guardar</button>
     <?php if ($cc): ?><a class="btn btn-sec" target="_blank" rel="noopener" href="<?= h('https://drive.google.com/drive/folders/' . $cc) ?>">Abrir en Drive</a><?php endif ?>
+  </form>
+</div>
+<?php $evoSi = !empty(Db::one('SELECT envio_evolucion FROM clientes WHERE id=?', [$id])['envio_evolucion']); $evoUlt = TM\EnvioEvolucion::ultimo($id); $evoMails = TM\Acceso::emailsReporte($id); ?>
+<div class="card" id="evolucion" style="margin:10px 0 18px">
+  <b>Evolución de facturación por mail</b>
+  <p class="nota" style="margin:4px 0 8px">Los lunes a la mañana le llega la evolución de ventas y compras de la semana anterior (con las últimas 8 semanas). El primer lunes de cada mes, en el mismo mail, también la del mes anterior (con los últimos 12 meses). Sale de Mis Comprobantes: espera a que se importe después del domingo (si el lunes no está, prueba hasta el miércoles) y si no hay comprobantes, no se manda.<br>
+    Se envía a: <?= $evoMails ? h(implode(', ', $evoMails)) : '<i>el cliente no tiene email cargado</i>' ?>
+    <?php if ($evoUlt): ?> · Último envío: <?= h(date('d/m/Y', strtotime($evoUlt['enviado']))) ?> (<?= h($evoUlt['tipo'] === 'mensual' ? 'mes ' . $evoUlt['periodo'] : 'semana ' . $evoUlt['periodo']) ?>)<?php endif ?></p>
+  <form method="post" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+    <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><input type="hidden" name="cliente_id" value="<?= $id ?>">
+    <label><input type="checkbox" name="envio_evolucion" value="1" <?= $evoSi ? 'checked' : '' ?>> Enviarle la evolución de facturación</label>
+    <button name="accion" value="evolucion_guardar" class="btn-sec">Guardar</button>
+    <button name="accion" value="evolucion_prueba" class="btn-sec" title="Te manda a vos el mail que recibiría el próximo lunes">Enviarme una prueba</button>
   </form>
 </div>
 <?php endif ?>
