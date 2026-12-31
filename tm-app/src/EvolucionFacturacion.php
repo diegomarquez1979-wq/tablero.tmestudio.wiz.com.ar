@@ -220,15 +220,27 @@ final class EvolucionFacturacion
         if ($verV) $kpis[] = [$d['nomV'], $plata($d['totV']), self::V];
         if ($verC) $kpis[] = [$d['nomC'], $plata($d['totC']), self::C];
         if ($verV && $verC) $kpis[] = [!$p['mono'] && $p['medida'] === 'iva' ? 'Saldo técnico estimado' : 'Diferencia', $plata($d['totV'] - $d['totC']), self::NAVY];
-        $kw = ($R - self::L - 10 * (count($kpis) - 1)) / count($kpis);
-        foreach ($kpis as $i => [$l, $v, $col]) {
-            $x = self::L + $i * ($kw + 10);
-            $pdf->rect($x, $y, $kw, 44, '#d9e0e8'); $pdf->rect($x + 0.6, $y + 0.6, $kw - 1.2, 42.8, '#f7f9fb');
-            $pdf->rect($x, $y, 2.6, 44, $col);
-            $pdf->text($x + 10, $y + 15, $pdf->fit($l, $kw - 16, 7.5), 7.5, false, self::GRIS);
-            $pdf->text($x + 10, $y + 33, $v, 12, true, self::NAVY);
+        $filasK = [$kpis];
+        // Debajo, el IVA (responsables inscriptos, cuando se ve neto o total; con IVA ya está en la fila de arriba)
+        if (!$p['mono'] && $p['medida'] !== 'iva') {
+            $kI = [];
+            if ($verV) $kI[] = ['IVA ventas (débito fiscal)', $plata((float)$d['ivaV']), self::VI];
+            if ($verC) $kI[] = ['IVA compras (crédito fiscal)', $plata((float)$d['ivaC']), self::CI];
+            if ($verV && $verC) $kI[] = [((float)$d['ivaV'] - (float)$d['ivaC'] >= 0 ? 'Diferencia IVA · posible a pagar' : 'Diferencia IVA · posible saldo a favor'), $plata((float)$d['ivaV'] - (float)$d['ivaC']), self::NAVY];
+            $filasK[] = $kI;
         }
-        $y += 58;
+        foreach ($filasK as $fk) {
+            $kw = ($R - self::L - 10 * (count($fk) - 1)) / count($fk);
+            foreach ($fk as $i => [$l, $v, $col]) {
+                $x = self::L + $i * ($kw + 10);
+                $pdf->rect($x, $y, $kw, 44, '#d9e0e8'); $pdf->rect($x + 0.6, $y + 0.6, $kw - 1.2, 42.8, '#f7f9fb');
+                $pdf->rect($x, $y, 2.6, 44, $col);
+                $pdf->text($x + 10, $y + 15, $pdf->fit($l, $kw - 16, 7.5), 7.5, false, self::GRIS);
+                $pdf->text($x + 10, $y + 33, $v, 12, true, self::NAVY);
+            }
+            $y += 52;
+        }
+        $y += 6;
 
         // Gráfico
         $b = $d['baldes']; $n = count($b);
