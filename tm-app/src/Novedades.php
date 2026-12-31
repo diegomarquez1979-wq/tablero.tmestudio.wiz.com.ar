@@ -11,6 +11,10 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.71', '2026-12-30', 'Sueldos: recibos mensuales del 30 al 2', [
+            'La tarea «Recibos sueldos» va del 30 del mes al 2 del mes siguiente: vence el 2 (si cae sábado o domingo, el lunes) y en el panel y en Reportes estudio se ve «desde el 30». En febrero arranca el último día del mes.',
+            'Los quincenales siguen igual: novedades el 14 y recibos el 15; y las novedades mensuales, el 28.',
+        ]],
         ['1.70', '2026-12-30', 'Reportes estudio (solo administradores)', [
             'Nueva sección «Reportes estudio» en el menú de arriba, visible solo para administradores.',
             'Lista todas las obligaciones y tareas del estudio (impuestos y sueldos) con vencimiento en el rango elegido: cliente, período, responsable, estado y fecha de cierre, o si sigue pendiente.',

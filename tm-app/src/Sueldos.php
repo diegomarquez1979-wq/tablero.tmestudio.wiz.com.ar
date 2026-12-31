@@ -5,7 +5,7 @@ namespace TM;
 
 /**
  * Circuito de liquidación de sueldos en el calendario (tareas del estudio, no vencimientos de un organismo):
- *  - Mensual (y 2ª quincena): novedades el 28 del mes; recibos el 30 (en febrero, el último día).
+ *  - Mensual (y 2ª quincena): novedades el 28 del mes; recibos del 30 (en febrero, el último día) al 2 del mes siguiente.
  *  - 1ª quincena (clientes que pagan por quincena): novedades el 14; recibos el 15.
  * Si cae sábado o domingo: las novedades pasan al viernes anterior y los recibos al lunes siguiente, salvo que ese lunes
  * sea del mes siguiente (recibos del 30): ahí, al viernes anterior. Nunca se pasa al mes siguiente.
@@ -71,7 +71,8 @@ final class Sueldos
 
     /**
      * Tareas de sueldos que caen en un mes (mismo formato que Obligaciones::delMes, para el panel de control).
-     * Novedades 1ª quincena (14), recibos 1ª quincena (15), novedades (28) y recibos (30) del período, en el mes en que caen.
+     * Novedades 1ª quincena (14), recibos 1ª quincena (15), novedades (28) y recibos (del 30 al 2 del mes siguiente) del período,
+     * en el mes en que vencen. 'inicio' = desde cuándo se generan los recibos mensuales.
      */
     public static function delMes(int $anio, int $mes, ?int $clienteId = null): array
     {
@@ -99,7 +100,9 @@ final class Sueldos
                     $filas[] = $base + ['codigo' => 'SUELDOS_REC_Q1', 'periodo' => $p, 'fecha' => self::fecha($pm, 15, false)];
                 }
                 $filas[] = $base + ['codigo' => 'SUELDOS_NOV', 'periodo' => $p, 'fecha' => self::fecha($pm, 28, true)];
-                $filas[] = $base + ['codigo' => 'SUELDOS_REC', 'periodo' => $p, 'fecha' => self::fecha($pm, 30, false)];
+                // Recibos mensuales: se generan del 30 al 2 del mes siguiente (el límite es el 2)
+                $sig = (new \DateTimeImmutable($pm . '-01'))->modify('+1 month')->format('Y-m');
+                $filas[] = $base + ['codigo' => 'SUELDOS_REC', 'periodo' => $p, 'fecha' => self::fecha($sig, 2, false), 'inicio' => self::fecha($pm, 30, true)];
             }
         }
         $filas = array_filter($filas, fn($f) => substr($f['fecha'], 0, 7) === $ym);

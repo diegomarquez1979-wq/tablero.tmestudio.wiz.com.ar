@@ -223,6 +223,7 @@ layout_top('Panel de control', $user); ?>
         <td><?= h(O::corto($f['codigo'])) ?><div class="cuit"><?= h(O::organismo($f['codigo'])) ?></div></td>
         <td><?= $f['codigo'] === 'EECC_PUB' ? ($f['fecha'] ? 'Balance ' . h(O::etiquetaPeriodo($f['periodo'])) : '<span class="cuit">Falta la fecha de balance</span>') : h(O::etiquetaPeriodo($f['periodo'])) ?></td>
         <td class="t-vence"><?php if ($f['fecha']): ?><b<?= $f['estado'] === 'vencida' ? ' style="color:var(--red)"' : '' ?>><?= h(date('d/m/Y', strtotime($f['fecha']))) ?></b>
+<?php if (!empty($f['inicio'])): ?><div class="cuit">desde el <?= h(date('d/m', strtotime($f['inicio']))) ?></div><?php endif ?>
           <div class="cuit"><?php $dd = (int)round((strtotime($f['fecha']) - strtotime($hoy)) / 86400); echo $f['estado'] === 'cumplida' ? '' : ($dd === 0 ? 'hoy' : ($dd > 0 ? "en $dd días" : 'hace ' . -$dd . ' días')); ?></div>
           <?php else: ?><span class="tag t-mut">sin fecha</span><?php endif ?></td>
         <td><span class="tag <?= $cls ?>"><?= h($txt) ?></span></td>

@@ -1079,7 +1079,7 @@ cmSuma();
 <?php $sueModo = TM\Sueldos::modo($id); $sueHoy = TM\Sueldos::delMes((int)date('Y'), (int)date('n'), $id); ?>
 <div class="card" id="sueldos" style="margin:10px 0 18px">
   <b>Liquidación de sueldos</b>
-  <p class="nota" style="margin:4px 0 8px">Aparece en el panel de control como tarea del estudio. Mensual: novedades el 28 y recibos el 30 (en febrero, el último día). Quincenal: además, novedades de la 1ª quincena el 14 y recibos el 15. Si cae sábado o domingo, las novedades pasan al viernes anterior y los recibos al lunes siguiente, salvo a fin de mes: nunca se pasan al mes siguiente. Por defecto es mensual para los clientes con F.931.</p>
+  <p class="nota" style="margin:4px 0 8px">Aparece en el panel de control como tarea del estudio. Mensual: novedades el 28 y recibos del 30 al 2 del mes siguiente (en febrero, desde el último día). Quincenal: además, novedades de la 1ª quincena el 14 y recibos el 15. Si cae sábado o domingo, las novedades pasan al viernes anterior y los recibos al lunes siguiente, salvo a fin de mes: nunca se pasan al mes siguiente. Por defecto es mensual para los clientes con F.931.</p>
   <form method="post" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
     <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><input type="hidden" name="cliente_id" value="<?= $id ?>">
     <select name="sueldos_modo" style="padding:7px;border:1px solid #c9d2dc;border-radius:8px">

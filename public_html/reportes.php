@@ -148,7 +148,7 @@ layout_top('Reportes estudio', $user); ?>
     <tbody>
     <?php foreach ($filas as $f): [$cls, $txt] = $etiqueta($f); ?>
       <tr>
-        <td style="white-space:nowrap"><?= $f['fecha'] ? '<b' . ($f['estado'] === 'vencida' ? ' style="color:var(--red)"' : '') . '>' . h($fmtF($f['fecha'])) . '</b>' : '<span class="tag t-mut">sin fecha</span>' ?></td>
+        <td style="white-space:nowrap"><?= $f['fecha'] ? '<b' . ($f['estado'] === 'vencida' ? ' style="color:var(--red)"' : '') . '>' . h($fmtF($f['fecha'])) . '</b>' : '<span class="tag t-mut">sin fecha</span>' ?><?php if (!empty($f['inicio'])): ?><div class="cuit">desde el <?= h(date('d/m', strtotime($f['inicio']))) ?></div><?php endif ?></td>
         <td><a class="fila-link" href="cliente.php?id=<?= (int)$f['id'] ?>#impuestos"><?= h($f['razon_social']) ?></a><div class="cuit"><?= h(fmt_cuit($f['cuit'])) ?></div></td>
         <td><?= h(O::corto($f['codigo'])) ?><div class="cuit"><?= h(O::organismo($f['codigo'])) ?></div></td>
         <td><?= h(O::etiquetaPeriodo((string)$f['periodo'])) ?></td>
