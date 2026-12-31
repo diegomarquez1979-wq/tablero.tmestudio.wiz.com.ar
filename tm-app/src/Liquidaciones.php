@@ -147,15 +147,26 @@ final class Liquidaciones
         return (bool)preg_match('/^\d{11}\s*-?\s*SAC\.pdf$/i', trim($archivo));
     }
 
-    /** Período (AAAAMM) de una carpeta "… / Sueldos / 2026 / 11-Nov". */
+    /**
+     * Período (AAAAMM) de una carpeta de Sueldos. Acepta «… / Sueldos / 2026 / 11-Nov», «… / 2026 / 11», «… / 2026 / Noviembre»,
+     * «… / Sueldos / 2026-11», «… / 11-2026» y «… / 11.2026».
+     */
     public static function periodoDeCarpeta(string $carpeta): ?string
     {
+        static $meses = ['ENE' => 1, 'FEB' => 2, 'MAR' => 3, 'ABR' => 4, 'MAY' => 5, 'JUN' => 6, 'JUL' => 7, 'AGO' => 8, 'SEP' => 9, 'SET' => 9, 'OCT' => 10, 'NOV' => 11, 'DIC' => 12];
         $anio = null; $mes = null;
         foreach (array_map('trim', explode('/', $carpeta)) as $seg) {
-            if (preg_match('/^(20\d{2})$/', $seg, $m)) $anio = $m[1];
-            elseif ($anio && preg_match('/^(\d{1,2})\b/', $seg, $m) && (int)$m[1] >= 1 && (int)$m[1] <= 12) $mes = str_pad($m[1], 2, '0', STR_PAD_LEFT);
+            if (preg_match('/^(20\d{2})\s*[-_.\/ ]\s*(\d{1,2})\b/', $seg, $m) && (int)$m[2] >= 1 && (int)$m[2] <= 12) { $anio = $m[1]; $mes = (int)$m[2]; continue; }
+            if (preg_match('/^(\d{1,2})\s*[-_.\/ ]\s*(20\d{2})$/', $seg, $m) && (int)$m[1] >= 1 && (int)$m[1] <= 12) { $anio = $m[2]; $mes = (int)$m[1]; continue; }
+            if (preg_match('/^(20\d{2})$/', $seg, $m)) { $anio = $m[1]; continue; }
+            if (!$anio) continue;
+            if (preg_match('/^(\d{1,2})\b/', $seg, $m) && (int)$m[1] >= 1 && (int)$m[1] <= 12) $mes = (int)$m[1];
+            else {
+                $k = strtoupper(substr((string)iconv('UTF-8', 'ASCII//TRANSLIT', $seg), 0, 3));
+                if (isset($meses[$k])) $mes = $meses[$k];
+            }
         }
-        return $anio && $mes ? $anio . $mes : null;
+        return $anio && $mes ? $anio . str_pad((string)$mes, 2, '0', STR_PAD_LEFT) : null;
     }
 
     /** Recibos de haberes leídos de Drive para un período: [['id','nombre','cuil'], …] */

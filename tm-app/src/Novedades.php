@@ -14,6 +14,7 @@ final class Novedades
         ['1.71', '2026-12-30', 'Sueldos: recibos mensuales del 30 al 2', [
             'La tarea «Recibos sueldos» va del 30 del mes al 2 del mes siguiente: vence el 2 (si cae sábado o domingo, el lunes) y en el panel y en Reportes estudio se ve «desde el 30». En febrero arranca el último día del mes.',
             'Los quincenales siguen igual: novedades el 14 y recibos el 15; y las novedades mensuales, el 28.',
+            'Tanda 1 (recibos): toma los recibos de la carpeta de Sueldos del mes anterior (en Envíos de enero, los de Sueldos / 2026 / 12). Ahora reconoce más formas de nombrar la carpeta del mes: «12-Dic», «12», «Diciembre», «2026-12» o «12-2026».',
         ]],
         ['1.70', '2026-12-30', 'Reportes estudio (solo administradores)', [
             'Nueva sección «Reportes estudio» en el menú de arriba, visible solo para administradores.',
