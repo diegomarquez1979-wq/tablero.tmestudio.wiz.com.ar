@@ -13,7 +13,7 @@ $v = (int)($_GET['v'] ?? 0);
 $t = (string)($_GET['t'] ?? '');
 header('X-Robots-Tag: noindex, nofollow');
 header('Referrer-Policy: no-referrer');
-if (!$c || $p === '' || !hash_equals(TM\Crypto::firmar("resumen|$c|$p|$v"), $t)) { http_response_code(404); exit('Link inválido.'); }
+if (!$c || $p === '' || !hash_equals(TM\Crypto::firmar("resumen|$c|$p|$v"), $t)) { http_response_code(404); exit('Link inválido: revisá que esté completo (a veces WhatsApp corta el final).'); }
 if ($v < time()) { http_response_code(410); exit('Este link venció. Pedile al estudio que te lo vuelva a mandar, o entrá a tu portal.'); }
 $cli = TM\Db::one('SELECT razon_social FROM clientes WHERE id=?', [$c]);
 if (!$cli) { http_response_code(404); exit('No se encontró el resumen.'); }
@@ -24,7 +24,10 @@ $bot = (bool)preg_match('/WhatsApp|facebookexternalhit|Facebot|TelegramBot|Twitt
 if (!$bot) {
     try {
         $rep = TM\ResumenPdf::generar($c, $p);
-    } catch (Throwable $e) { http_response_code(404); exit('No se encontró el resumen.'); }
+    } catch (Throwable $e) {
+        TM\Db::log('resumen_compartido', $c, false, 'No se pudo generar el PDF compartido del resumen ' . $p . ': ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');
+        http_response_code(500); exit('No se pudo generar el resumen. Avisale al estudio.');
+    }
     TM\Db::log('resumen_compartido', $c, true, 'Se abrió el PDF compartido del resumen ' . $p);
     header('Content-Type: application/pdf');
     header('Content-Disposition: inline; filename="' . $rep['nombre'] . '"');
