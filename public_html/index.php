@@ -22,6 +22,12 @@ $anio = (int)$d1->format('Y'); $mes = (int)$d1->format('n');
 $esActual = $mSel === date('Y-m');
 
 $todas = O::delMes($anio, $mes);
+// Tareas de sueldos (novedades y recibos): van en el mismo calendario
+if ($sue = TM\Sueldos::delMes($anio, $mes)) {
+    $todas = array_merge($todas, $sue);
+    $ord = ['vencida' => 0, 'proxima' => 1, 'sin_fecha' => 2, 'pendiente' => 3, 'programado' => 4, 'cumplida' => 5];
+    usort($todas, fn($a, $b) => [$ord[$a['estado']], $a['fecha'] ?? '9999', $a['razon_social']] <=> [$ord[$b['estado']], $b['fecha'] ?? '9999', $b['razon_social']]);
+}
 $hoy = date('Y-m-d');
 $cuenta = array_count_values(array_column($todas, 'estado'));
 $vencidas = $cuenta['vencida'] ?? 0; $proximas = $cuenta['proxima'] ?? 0;
@@ -198,7 +204,7 @@ layout_top('Panel de control', $user); ?>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <select name="imp" onchange="this.form.submit()" style="padding:8px;border:1px solid #c9d2dc;border-radius:8px" aria-label="Impuesto">
         <option value="">Todos los impuestos</option>
-        <?php foreach (O::catalogo() as $k => $def): if (!in_array($k, $impsMes, true)) continue; ?><option value="<?= $k ?>"<?= $imp === $k ? ' selected' : '' ?>><?= h(O::corto($k)) ?></option><?php endforeach ?>
+        <?php foreach (array_merge(array_keys(O::catalogo()), array_keys(TM\Sueldos::HITOS)) as $k): if (!in_array($k, $impsMes, true)) continue; ?><option value="<?= $k ?>"<?= $imp === $k ? ' selected' : '' ?>><?= h(O::corto($k)) ?></option><?php endforeach ?>
       </select>
       <label style="display:flex;align-items:center;gap:8px;border:1px solid #c9d2dc;border-radius:8px;padding:0 10px;min-width:240px;background:#fff">
         <?= icono('buscar', 16) ?><input name="q" value="<?= h($q) ?>" placeholder="Buscar por nombre o CUIT" aria-label="Buscar cliente" style="border:0;outline:none;flex:1;margin:0;padding:8px 0">
@@ -210,24 +216,26 @@ layout_top('Panel de control', $user); ?>
     <thead><tr><th>Cliente</th><th>Impuesto</th><th>Período</th><th>Vencimiento</th><th>Estado</th><th style="text-align:center">Presentado</th><th>Liquidado por</th></tr></thead>
     <tbody>
     <?php foreach ($lista as $f): [$cls, $txt] = $ESTADO[$f['estado']]; $p = $f['presentacion']; $pago = O::esPago($f['codigo']);
-      if ($f['estado'] === 'cumplida') $txt = $pago ? 'Pagado' : 'Presentado'; ?>
+      $esSue = TM\Sueldos::es($f['codigo']);
+      if ($f['estado'] === 'cumplida') $txt = $esSue ? TM\Sueldos::hecho($f['codigo']) : ($pago ? 'Pagado' : 'Presentado'); ?>
       <tr>
         <td><a class="fila-link" href="cliente.php?id=<?= (int)$f['id'] ?>#impuestos"><?= h($f['razon_social']) ?></a><div class="cuit"><?= h(fmt_cuit($f['cuit'])) ?></div></td>
-        <td><?= h(O::corto($f['codigo'])) ?><div class="cuit"><?= h(O::catalogo()[$f['codigo']][1]) ?></div></td>
+        <td><?= h(O::corto($f['codigo'])) ?><div class="cuit"><?= h(O::organismo($f['codigo'])) ?></div></td>
         <td><?= $f['codigo'] === 'EECC_PUB' ? ($f['fecha'] ? 'Balance ' . h(O::etiquetaPeriodo($f['periodo'])) : '<span class="cuit">Falta la fecha de balance</span>') : h(O::etiquetaPeriodo($f['periodo'])) ?></td>
         <td class="t-vence"><?php if ($f['fecha']): ?><b<?= $f['estado'] === 'vencida' ? ' style="color:var(--red)"' : '' ?>><?= h(date('d/m/Y', strtotime($f['fecha']))) ?></b>
           <div class="cuit"><?php $dd = (int)round((strtotime($f['fecha']) - strtotime($hoy)) / 86400); echo $f['estado'] === 'cumplida' ? '' : ($dd === 0 ? 'hoy' : ($dd > 0 ? "en $dd días" : 'hace ' . -$dd . ' días')); ?></div>
           <?php else: ?><span class="tag t-mut">sin fecha</span><?php endif ?></td>
         <td><span class="tag <?= $cls ?>"><?= h($txt) ?></span></td>
-        <td class="t-pres"><?php $auto = $p && ($p['origen'] ?? 'manual') !== 'manual'; $debito = $f['estado'] === 'programado' || ($p && ($p['origen'] ?? '') === 'Débito automático'); ?>
+        <td class="t-pres"><?php $auto = $p && ($p['origen'] ?? 'manual') !== 'manual'; $debito = $f['estado'] === 'programado' || ($p && ($p['origen'] ?? '') === 'Débito automático');
+            $drive = $esSue && $p && str_contains((string)($p['origen'] ?? ''), 'en Drive'); ?>
           <form method="post" action="cliente.php"><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="cliente_id" value="<?= (int)$f['id'] ?>">
             <input type="hidden" name="volver" value="tablero"><input type="hidden" name="m" value="<?= h($mSel) ?>"><input type="hidden" name="f" value="<?= h($filtro) ?>"><input type="hidden" name="d" value="<?= h($dia) ?>">
             <input type="hidden" name="codigo" value="<?= h($f['codigo']) ?>"><input type="hidden" name="periodo" value="<?= h($f['periodo']) ?>">
             <input type="hidden" name="fecha" value="<?= $hoy ?>"><input type="hidden" name="accion" value="">
-            <label class="chk" title="<?= $debito ? 'Débito automático' : ($p ? 'Desmarcar' : 'Marcar como ' . ($pago ? 'pagado' : 'presentado') . ' hoy') ?>">
-              <input type="checkbox"<?= $p || $debito ? ' checked' : '' ?><?= !$puede || $debito ? ' disabled' : '' ?>
+            <label class="chk" title="<?= $debito ? 'Débito automático' : ($drive ? $p['origen'] : ($p ? 'Desmarcar' : 'Marcar como ' . ($esSue ? mb_strtolower(TM\Sueldos::hecho($f['codigo'])) : ($pago ? 'pagado' : 'presentado')) . ' hoy')) ?>">
+              <input type="checkbox"<?= $p || $debito ? ' checked' : '' ?><?= !$puede || $debito || $drive ? ' disabled' : '' ?>
                 onchange="if(!this.checked && <?= $auto ? 'true' : 'false' ?> && !confirm('Esta presentación se cargó sola desde un archivo. ¿Desmarcarla igual?')){this.checked=true;return;}this.form.accion.value=this.checked?'marcar':'desmarcar';this.form.submit()">
-              <?php if ($p && !$debito && $p['fecha']): ?><span><?= h(date('d/m/Y', strtotime($p['fecha']))) ?></span><?php endif ?>
+              <?php if ($p && !$debito && $p['fecha']): ?><span><?= h(date('d/m/Y', strtotime($p['fecha']))) ?></span><?php elseif ($drive): ?><span><?= h($p['origen']) ?></span><?php endif ?>
             </label></form></td>
         <td class="t-quien"><?php if ($debito): ?><span class="cuit">Débito automático</span>
           <?php elseif ($puede): ?>

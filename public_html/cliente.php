@@ -53,6 +53,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $puede) {
         } catch (Throwable $e) { $_SESSION['flash_err'] = $e->getMessage(); }
         header('Location: cliente.php?id=' . $id . ($acc === 'carpeta_comp' ? '#configuracion' : '')); exit;
     }
+    if ($acc === 'sueldos_modo') {
+        TM\Sueldos::guardarModo($id, (string)($_POST['sueldos_modo'] ?? ''));
+        $_SESSION['flash_msg'] = 'Liquidación de sueldos: ' . mb_strtolower(TM\Sueldos::MODOS[TM\Sueldos::modo($id)]) . '.';
+        header('Location: cliente.php?id=' . $id . '#sueldos'); exit;
+    }
     if ($acc === 'evolucion_guardar' || $acc === 'evolucion_prueba') {
         try {
             if ($acc === 'evolucion_guardar') {
@@ -84,10 +89,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $puede) {
                 TM\Obligaciones::marcar($id, (string)$_POST['codigo'], (string)$_POST['periodo'], (string)($_POST['fecha'] ?? '') ?: null,
                     trim((string)($_POST['nro'] ?? '')), trim((string)($_POST['nota'] ?? '')), (int)$user['uid']);
                 TM\Obligaciones::liquidadorPorDefecto($id, (string)$_POST['codigo'], (string)$_POST['periodo'], (int)$user['uid']);
-                $_SESSION['flash_msg'] = TM\Obligaciones::corto((string)$_POST['codigo']) . ' ' . TM\Obligaciones::etiquetaPeriodo((string)$_POST['periodo']) . ' marcado como ' . (TM\Obligaciones::esPago((string)$_POST['codigo']) ? 'pagado.' : 'presentado.');
+                $_SESSION['flash_msg'] = TM\Obligaciones::corto((string)$_POST['codigo']) . ' ' . TM\Obligaciones::etiquetaPeriodo((string)$_POST['periodo']) . ' marcado como ' . (TM\Sueldos::es((string)$_POST['codigo']) ? mb_strtolower(TM\Sueldos::hecho((string)$_POST['codigo'])) . '.' : (TM\Obligaciones::esPago((string)$_POST['codigo']) ? 'pagado.' : 'presentado.'));
             } elseif ($acc === 'desmarcar') {
                 TM\Obligaciones::desmarcar($id, (string)$_POST['codigo'], (string)$_POST['periodo']);
-                $_SESSION['flash_msg'] = TM\Obligaciones::corto((string)$_POST['codigo']) . ' ' . TM\Obligaciones::etiquetaPeriodo((string)$_POST['periodo']) . ' quedó como no ' . (TM\Obligaciones::esPago((string)$_POST['codigo']) ? 'pagado.' : 'presentado.');
+                $_SESSION['flash_msg'] = TM\Obligaciones::corto((string)$_POST['codigo']) . ' ' . TM\Obligaciones::etiquetaPeriodo((string)$_POST['periodo']) . ' quedó como no ' . (TM\Sueldos::es((string)$_POST['codigo']) ? 'hecho.' : (TM\Obligaciones::esPago((string)$_POST['codigo']) ? 'pagado.' : 'presentado.'));
             } else {
                 $arca = array_keys(array_filter(TM\Obligaciones::delCliente($id), fn($o) => $o === 'arca'));
                 TM\Obligaciones::guardarCliente($id, array_merge((array)($_POST['imp'] ?? []), TM\Obligaciones::nuevosDesdeForm((array)($_POST['nuevo'] ?? []))), $arca);
@@ -1070,6 +1075,19 @@ cmSuma();
     <button name="accion" value="carpeta_comp" class="btn-sec">Guardar</button>
     <?php if ($cc): ?><a class="btn btn-sec" target="_blank" rel="noopener" href="<?= h('https://drive.google.com/drive/folders/' . $cc) ?>">Abrir en Drive</a><?php endif ?>
   </form>
+</div>
+<?php $sueModo = TM\Sueldos::modo($id); $sueHoy = TM\Sueldos::delMes((int)date('Y'), (int)date('n'), $id); ?>
+<div class="card" id="sueldos" style="margin:10px 0 18px">
+  <b>Liquidación de sueldos</b>
+  <p class="nota" style="margin:4px 0 8px">Aparece en el panel de control como tarea del estudio. Mensual: novedades el 28 y recibos del 28 al 2 del mes siguiente. Quincenal: además, novedades de la 1ª quincena el 14 y recibos el 15. Si cae sábado o domingo, las novedades pasan al viernes anterior y los recibos al lunes siguiente. Por defecto es mensual para los clientes con F.931.</p>
+  <form method="post" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+    <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><input type="hidden" name="cliente_id" value="<?= $id ?>">
+    <select name="sueldos_modo" style="padding:7px;border:1px solid #c9d2dc;border-radius:8px">
+      <?php foreach (TM\Sueldos::MODOS as $k => $lbl): ?><option value="<?= $k ?>"<?= $sueModo === $k ? ' selected' : '' ?>><?= h($lbl) ?></option><?php endforeach ?>
+    </select>
+    <button name="accion" value="sueldos_modo" class="btn-sec">Guardar</button>
+  </form>
+  <?php if ($sueHoy): ?><div class="nota" style="margin-top:8px">Este mes: <?= implode(' · ', array_map(fn($t) => h(TM\Sueldos::corto($t['codigo']) . ' ' . date('d/m', strtotime($t['fecha'])) . ': ' . ($t['presentacion'] ? mb_strtolower(TM\Sueldos::hecho($t['codigo'])) : ($t['estado'] === 'vencida' ? 'atrasado' : 'pendiente'))), $sueHoy)) ?></div><?php endif ?>
 </div>
 <?php TM\EnvioEvolucion::asegurarTablas(); $evoSi = !empty(Db::one('SELECT envio_evolucion FROM clientes WHERE id=?', [$id])['envio_evolucion']); $evoUlt = TM\EnvioEvolucion::ultimo($id); $evoMails = TM\Acceso::emailsReporte($id); ?>
 <div class="card" id="evolucion" style="margin:10px 0 18px">

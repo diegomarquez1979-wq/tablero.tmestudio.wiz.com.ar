@@ -187,9 +187,12 @@ final class Obligaciones
         return $out;
     }
 
-    public static function nombre(string $cod): string { return self::catalogo()[$cod][0] ?? $cod; }
+    public static function nombre(string $cod): string { return Sueldos::es($cod) ? Sueldos::nombre($cod) : (self::catalogo()[$cod][0] ?? $cod); }
+    /** Organismo para mostrar (las tareas de sueldos son del estudio). */
+    public static function organismo(string $cod): string { return Sueldos::es($cod) ? 'Estudio' : (self::catalogo()[$cod][1] ?? ''); }
     public static function corto(string $cod): string
     {
+        if (Sueldos::es($cod)) return Sueldos::corto($cod);
         return ['F931' => 'EMPLEADOR-APORTES SEG. SOCIAL', 'SICORE' => 'SICORE', 'IIBB_ARBA' => 'IIBB ARBA', 'IIBB_CM' => 'IIBB CM', 'IIBB_CABA' => 'IIBB CABA',
                 'GAN_PH' => 'Ganancias', 'GAN_SOC' => 'Ganancias soc.', 'BP' => 'Bienes Pers.', 'BP_ACC' => 'BP acciones',
                 'RECATEG' => 'Recategorización', 'SICORE_Q1' => 'SICORE 1ª quinc.', 'ARBA_ANUAL' => 'IIBB ARBA anual', 'ARBA_PERC' => 'Percepciones ARBA', 'ARBA_RET' => 'Retenciones ARBA', 'ARBA_RET_Q1' => 'Ret. ARBA 1ª quinc.', 'CM05' => 'CM05 anual', 'ANT_GAN' => 'Anticipo Ganancias', 'ANT_BP' => 'Anticipo BP', 'EECC_PUB' => 'EECC (PUB)'][$cod] ?? self::nombre($cod);
@@ -677,6 +680,7 @@ final class Obligaciones
 
     public static function marcar(int $clienteId, string $cod, string $periodo, ?string $fecha, ?string $nro, ?string $nota, ?int $usuarioId, string $origen = 'manual'): void
     {
+        if (Sueldos::es($cod)) { Sueldos::marcar($clienteId, $cod, $periodo, $fecha, $usuarioId); return; }
         if (!isset(self::catalogo()[$cod]) || !preg_match(self::RE_PERIODO, $periodo)) throw new RuntimeException('Obligación inválida.');
         Db::exec('INSERT INTO presentaciones (cliente_id, codigo, periodo, fecha, nro_transaccion, origen, nota, usuario_id) VALUES (?,?,?,?,?,?,?,?)
                   ON DUPLICATE KEY UPDATE fecha=VALUES(fecha), nro_transaccion=VALUES(nro_transaccion), origen=VALUES(origen), nota=VALUES(nota),

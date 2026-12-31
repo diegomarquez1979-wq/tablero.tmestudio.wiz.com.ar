@@ -11,6 +11,13 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.68', '2026-12-30', 'Sueldos en el calendario: novedades y recibos', [
+            'El panel de control muestra las tareas de sueldos de los clientes con F.931: «Novedades sueldos» el 28 de cada mes y «Recibos sueldos» con límite el 2 del mes siguiente (se generan del 28 al 2).',
+            'Clientes que pagan por quincena: además, «Novedades 1ª quinc.» el 14 y «Recibos 1ª quinc.» el 15.',
+            'Si la fecha cae sábado o domingo, las novedades pasan al viernes anterior y los recibos al lunes siguiente.',
+            'Se tildan igual que un impuesto (Recibidas / Generados). Los recibos mensuales se dan por generados solos cuando aparecen los CUIL.pdf en Sueldos / año / mes.',
+            'En la ficha del cliente → Configuración → «Liquidación de sueldos» se elige Mensual, Quincenal o «No los liquida el estudio». Por defecto, mensual para quien tiene F.931.',
+        ]],
         ['1.67', '2026-12-30', 'Evolución por mail: posición de IVA e IIBB', [
             '«Diferencia de IVA» pasa a llamarse «Posición IVA».',
             'Nueva fila «Posición IIBB» (responsables inscriptos): ventas brutas × alícuota. Convenio Multilateral: ventas brutas × coeficiente × alícuota de cada jurisdicción de la configuración vigente, con el detalle por jurisdicción debajo (las que no tienen alícuota cargada no suman). ARBA local: la alícuota de la última DDJJ de IIBB cargada (si declaró varias actividades, la efectiva).',
