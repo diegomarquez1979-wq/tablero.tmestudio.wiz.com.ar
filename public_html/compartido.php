@@ -2,7 +2,7 @@
 declare(strict_types=1);
 /**
  * Resumen impositivo compartido por link (WhatsApp): no pide ingresar, pero el link va firmado y vence.
- * compartido.php?c=ID&p=AAAAMM&v=VENCE(unix)&t=FIRMA → el PDF directo; a WhatsApp (vista previa), una página con el logo.
+ * compartido.php?c=ID&p=AAAAMM&v=VENCE(unix)&t=FIRMA → página con el logo para la vista previa, que pasa sola al PDF (&pdf=1).
  */
 require __DIR__ . '/_boot.php';
 require TM_APP . '/src/bootstrap.php';
@@ -22,10 +22,9 @@ if ($v < time()) { http_response_code(410); exit('Este link venció. Pedile al e
 $cli = TM\Db::one('SELECT razon_social FROM clientes WHERE id=?', [$c]);
 if (!$cli) { http_response_code(404); exit('No se encontró el resumen.'); }
 
-// A las personas, directo el PDF (desde el visor lo descargan o imprimen). A WhatsApp y otros lectores de vistas previas,
-// una página mínima con el logo y el título, que es lo que muestran en el chat.
-$bot = (bool)preg_match('/WhatsApp|facebookexternalhit|Facebot|TelegramBot|Twitterbot|Slackbot|LinkedInBot|Discordbot|SkypeUriPreview|Googlebot|bingbot/i', (string)($_SERVER['HTTP_USER_AGENT'] ?? ''));
-if (!$bot) {
+// Con &pdf=1: el PDF. Sin él: una página mínima con el logo y el título (WhatsApp, también el de la PC y el Web, la lee
+// para armar la vista previa) que en el navegador pasa sola al PDF.
+if (($_GET['pdf'] ?? '') === '1') {
     try {
         $rep = TM\ResumenPdf::generar($c, $p);
     } catch (Throwable $e) {
@@ -59,4 +58,5 @@ header('Content-Type: text/html; charset=UTF-8');
 <meta property="og:image:width" content="600"><meta property="og:image:height" content="600">
 <meta property="og:locale" content="es_AR">
 <meta name="twitter:card" content="summary">
-</head><body><p><?= $e($titulo) ?> · <?= $e($nombre) ?></p></body></html>
+<script>location.replace(<?= json_encode('?' . http_build_query(['c' => $c, 'p' => $p, 'v' => $v, 't' => $t, 'pdf' => 1])) ?>);</script>
+</head><body style="font-family:sans-serif;color:#13283f;padding:24px"><p>Abriendo el resumen… Si no se abre, <a href="?<?= $e(http_build_query(['c' => $c, 'p' => $p, 'v' => $v, 't' => $t, 'pdf' => 1])) ?>">tocá acá</a>.</p></body></html>
