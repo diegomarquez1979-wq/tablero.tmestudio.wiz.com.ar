@@ -15,7 +15,7 @@ final class Novedades
             'En el resumen del cliente, al lado de «Descargar PDF», está «Compartir por WhatsApp» con tres opciones:',
             '«Enviar el PDF»: abre el Compartir de Windows con el PDF adjunto; elegís WhatsApp (la app de la PC) y el chat o grupo del cliente.',
             '«Mandar el link · WhatsApp de la PC» o «· WhatsApp Web»: abre WhatsApp con el mensaje y un link al PDF que el cliente abre sin ingresar al portal. El link va firmado y vence a los 30 días.',
-            'El link muestra en WhatsApp la vista previa con el logo del estudio y «Resumen impositivo · cierre de …»; al abrirlo, una página con el logo y el botón para ver o descargar el PDF.',
+            'El link muestra en WhatsApp la vista previa con el logo del estudio y «Resumen impositivo · cierre de …», y al tocarlo abre directo el PDF (desde ahí se descarga o imprime). El mensaje dice hasta cuándo vale el link y recuerda el portal.',
         ]],
         ['1.74', '2026-12-30', 'Mail de honorarios', [
             'En Honorarios se cargan una vez el día de vencimiento y los datos bancarios (titular, CUIT, banco, CBU / CVU y alias), más un texto opcional.',
