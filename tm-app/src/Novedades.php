@@ -11,6 +11,10 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.80', '2026-12-31', 'Evolución por mail: posición anual', [
+            'Debajo de la semana, el mail trae la «Posición anual»: los meses completos del año hasta el mes anterior, con una tabla por mes (ventas y compras brutas y posición de IVA para responsables inscriptos; ventas y compras para el resto), el total y un gráfico.',
+            'En enero no aparece; en febrero muestra enero completo; en marzo, enero y febrero, y así.',
+        ]],
         ['1.79', '2026-12-31', 'Evolución de facturación: compartir por email y WhatsApp', [
             'En Evolución de facturación, al lado de «Exportar PDF»: «Compartir por WhatsApp» (app de la PC o WhatsApp Web, con el mensaje y un link al PDF que vence a los 30 días) y «Compartir por email» (manda el PDF adjunto a los mails del cliente).',
             'Debajo de los totales se agregaron IVA ventas, IVA compras y Diferencia IVA (responsables inscriptos, cuando se ve Neto o Total; con IVA ya están arriba).',
