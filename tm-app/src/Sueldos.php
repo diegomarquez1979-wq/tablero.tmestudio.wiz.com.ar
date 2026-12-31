@@ -5,7 +5,7 @@ namespace TM;
 
 /**
  * Circuito de liquidación de sueldos en el calendario (tareas del estudio, no vencimientos de un organismo):
- *  - Mensual (y 2ª quincena): novedades el 28 del mes; recibos del 28 al 2 del mes siguiente (límite: el 2).
+ *  - Mensual (y 2ª quincena): novedades el 28 del mes; recibos el 30 (en febrero, el último día).
  *  - 1ª quincena (clientes que pagan por quincena): novedades el 14; recibos el 15.
  * Si cae sábado o domingo: las novedades pasan al viernes anterior y los recibos al lunes siguiente.
  * Aplica a los clientes con F.931 (EMPLEADOR-APORTES SEG. SOCIAL), salvo que en la ficha se indique que el estudio
@@ -58,7 +58,8 @@ final class Sueldos
     /** Fecha del día $d del mes AAAA-MM; si cae sábado o domingo, el viernes anterior ($antes) o el lunes siguiente. */
     private static function fecha(string $ym, int $d, bool $antes): string
     {
-        $f = new \DateTimeImmutable($ym . '-' . sprintf('%02d', $d));
+        $f = new \DateTimeImmutable($ym . '-01');
+        $f = $f->setDate((int)$f->format('Y'), (int)$f->format('n'), min($d, (int)$f->format('t')));   // febrero: el 30 es el último día
         $n = (int)$f->format('N');
         if ($n < 6) return $f->format('Y-m-d');
         return ($antes ? $f->modify('-' . ($n - 5) . ' day') : $f->modify('+' . (8 - $n) . ' day'))->format('Y-m-d');
@@ -66,8 +67,7 @@ final class Sueldos
 
     /**
      * Tareas de sueldos que caen en un mes (mismo formato que Obligaciones::delMes, para el panel de control).
-     * En el mes M: novedades 1ª quincena (14) y recibos 1ª quincena (15) del período M, novedades (28) del período M
-     * y recibos (2) del período M-1.
+     * Novedades 1ª quincena (14), recibos 1ª quincena (15), novedades (28) y recibos (30) del período, en el mes en que caen.
      */
     public static function delMes(int $anio, int $mes, ?int $clienteId = null): array
     {
@@ -80,6 +80,7 @@ final class Sueldos
                         FROM clientes c WHERE c.activo=1$w");
         $per = str_replace('-', '', $ym);
         $perAnt = (new \DateTimeImmutable($ym . '-01'))->modify('-1 month')->format('Ym');
+        $ymAnt = substr($perAnt, 0, 4) . '-' . substr($perAnt, 4);
         $filas = [];
         foreach ($cls as $c) {
             $modo = isset(self::MODOS[(string)$c['sueldos_modo']]) ? (string)$c['sueldos_modo'] : ($c['f931'] ? 'mensual' : 'no');
@@ -87,13 +88,17 @@ final class Sueldos
             $base = ['id' => (int)$c['id'], 'cuit' => $c['cuit'], 'razon_social' => $c['razon_social'], 'inicio_actividades' => $c['inicio_actividades'],
                      'forma_pago' => null, 'creado' => self::DESDE . '-01', 'importe' => null, 'importe_origen' => null, 'pago' => null,
                      'verif' => null, 'verif_fecha' => null, 'verif_fuente' => null, 'verif_vep' => null, 'sueldos' => $modo];
-            if ($modo === 'quincenal') {
-                $filas[] = $base + ['codigo' => 'SUELDOS_NOV_Q1', 'periodo' => $per, 'fecha' => self::fecha($ym, 14, true)];
-                $filas[] = $base + ['codigo' => 'SUELDOS_REC_Q1', 'periodo' => $per, 'fecha' => self::fecha($ym, 15, false)];
+            // Períodos del mes anterior y del mes: un recibo del 30 que cae en fin de semana pasa al mes siguiente
+            foreach ([[$perAnt, $ymAnt], [$per, $ym]] as [$p, $pm]) {
+                if ($modo === 'quincenal') {
+                    $filas[] = $base + ['codigo' => 'SUELDOS_NOV_Q1', 'periodo' => $p, 'fecha' => self::fecha($pm, 14, true)];
+                    $filas[] = $base + ['codigo' => 'SUELDOS_REC_Q1', 'periodo' => $p, 'fecha' => self::fecha($pm, 15, false)];
+                }
+                $filas[] = $base + ['codigo' => 'SUELDOS_NOV', 'periodo' => $p, 'fecha' => self::fecha($pm, 28, true)];
+                $filas[] = $base + ['codigo' => 'SUELDOS_REC', 'periodo' => $p, 'fecha' => self::fecha($pm, 30, false)];
             }
-            $filas[] = $base + ['codigo' => 'SUELDOS_NOV', 'periodo' => $per, 'fecha' => self::fecha($ym, 28, true)];
-            $filas[] = $base + ['codigo' => 'SUELDOS_REC', 'periodo' => $perAnt, 'fecha' => self::fecha($ym, 2, false)];
         }
+        $filas = array_filter($filas, fn($f) => substr($f['fecha'], 0, 7) === $ym);
         $filas = array_values(array_filter($filas, fn($f) => $f['fecha'] >= self::DESDE_FECHA && Obligaciones::corresponde($f['inicio_actividades'] ?? null, (string)$f['periodo'], $f['fecha'])));
         if (!$filas) return [];
 

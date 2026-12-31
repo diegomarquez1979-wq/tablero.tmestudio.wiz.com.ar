@@ -11,6 +11,10 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.69', '2026-12-30', 'Sueldos: recibos mensuales el 30', [
+            'Calendario de sueldos: quincenales, novedades el 14 y recibos el 15; mensuales, novedades el 28 y recibos el 30 (en febrero, el último día del mes).',
+            'Si cae sábado o domingo, las novedades pasan al viernes anterior y los recibos al lunes siguiente.',
+        ]],
         ['1.68', '2026-12-30', 'Sueldos en el calendario: novedades y recibos', [
             'El panel de control muestra las tareas de sueldos de los clientes con F.931: «Novedades sueldos» el 28 de cada mes y «Recibos sueldos» con límite el 2 del mes siguiente (se generan del 28 al 2).',
             'Clientes que pagan por quincena: además, «Novedades 1ª quinc.» el 14 y «Recibos 1ª quinc.» el 15.',
