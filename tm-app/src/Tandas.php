@@ -130,7 +130,7 @@ final class Tandas
         $veps = [];
         foreach (Db::all('SELECT codigo, periodo, importe, vencimiento, fecha FROM obligacion_pagos WHERE cliente_id=?', [$cid]) as $v) $veps[$v['codigo'] . '|' . $v['periodo']] = $v;
         $envios = [];
-        foreach (Db::all('SELECT tanda, enviado, para, total FROM tanda_envios WHERE cliente_id=? AND mes=? ORDER BY id', [$cid, $mes]) as $e) $envios[(int)$e['tanda']] = $e;
+        foreach (Db::all('SELECT tanda, enviado, para, total, usuario FROM tanda_envios WHERE cliente_id=? AND mes=? ORDER BY id', [$cid, $mes]) as $e) $envios[(int)$e['tanda']] = $e;
         $hoy = date('Y-m-d');
         $out = [];
         foreach ([1, 2, 3] as $t) {

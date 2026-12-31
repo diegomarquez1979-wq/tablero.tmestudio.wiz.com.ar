@@ -29,6 +29,14 @@ $est = (string)($_GET['estado'] ?? '');           // '' todas · hechas · pendi
 $tipo = (string)($_GET['tipo'] ?? '');            // '' todo · codigo de impuesto/tarea
 
 $usuarios = Db::all("SELECT id, nombre FROM usuarios WHERE rol IN ('admin','operador') ORDER BY nombre");
+$vista = ($_GET['vista'] ?? '') === 'tandas' ? 'tandas' : 'obligaciones';
+$tabs = function () use ($vista) { ?>
+  <div style="display:flex;gap:6px;margin:0 0 14px">
+    <a href="reportes.php" class="btn <?= $vista === 'obligaciones' ? '' : 'btn-sec' ?>">Obligaciones y tareas</a>
+    <a href="reportes.php?vista=tandas" class="btn <?= $vista === 'tandas' ? '' : 'btn-sec' ?>">Tandas por cliente</a>
+  </div>
+<?php };
+if ($vista === 'tandas') { require __DIR__ . '/_reporte_tandas.php'; exit; }
 $nomUs = array_column($usuarios, 'nombre', 'id');
 
 // Filas: obligaciones y tareas de sueldos de cada mes del rango, con vencimiento dentro del rango
@@ -98,7 +106,7 @@ $clientes = Db::all('SELECT id, razon_social FROM clientes WHERE activo=1 ORDER 
 $q = fn(array $x = []) => 'reportes.php?' . h(http_build_query(array_filter(array_merge(['desde' => $desde, 'hasta' => $hasta, 'cliente' => $cli ?: null, 'resp' => $resp, 'estado' => $est, 'tipo' => $tipo], $x), fn($v) => $v !== '' && $v !== null)));
 $fmtF = fn(?string $d) => $d ? date('d/m/Y', strtotime($d)) : '';
 
-layout_top('Reportes estudio', $user); ?>
+layout_top('Reportes estudio', $user); $tabs(); ?>
 <style>
   .filtros { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; padding:14px 16px; border-bottom:1px solid var(--line) }
   .filtros label { display:grid; gap:4px; font-size:12px; color:var(--mut); font-weight:600 }

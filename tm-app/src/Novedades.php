@@ -11,6 +11,11 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.78', '2026-12-31', 'Reportes estudio: tandas por cliente', [
+            'Reportes estudio tiene dos vistas: «Obligaciones y tareas» (la de antes) y «Tandas por cliente».',
+            'Tandas por cliente: para el mes elegido, cada cliente con sus tandas 1, 1.1 (junio y diciembre), 2, 3 y 4 como Completa (con la fecha y quién la envió), Pendiente o Atrasada, y cuántas tiene completas.',
+            'Arriba: clientes con todo enviado, con tandas pendientes o atrasadas, y el avance de cada tanda. Filtros por mes, cliente y estado, y «Exportar a Excel».',
+        ]],
         ['1.77', '2026-12-31', 'Copia oculta de los mails a clientes', [
             'En Clientes y usuarios › Envío de mails hay un campo «Copia oculta (CCO)»: a esa dirección le llega una copia de cada mail que sale a los clientes (reportes, cierres, DDJJ y VEP, recibos, evolución, honorarios). El cliente no la ve.',
             'No se copian los mails de acceso al portal (invitaciones y links para ingresar). Vacío = desactivado.',
