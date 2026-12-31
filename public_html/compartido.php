@@ -11,6 +11,10 @@ $c = (int)($_GET['c'] ?? 0);
 $p = preg_match('/^\d{6}$/', (string)($_GET['p'] ?? '')) ? (string)$_GET['p'] : '';
 $v = (int)($_GET['v'] ?? 0);
 $t = (string)($_GET['t'] ?? '');
+// El hosting tiene nginx con caché adelante: sin esto guardaba la página de WhatsApp (sin el PDF) y se la daba a todos
+header('Cache-Control: private, no-store, no-cache, max-age=0');
+header('X-Accel-Expires: 0');
+header('Vary: User-Agent');
 header('X-Robots-Tag: noindex, nofollow');
 header('Referrer-Policy: no-referrer');
 if (!$c || $p === '' || !hash_equals(TM\Crypto::firmar("resumen|$c|$p|$v"), $t)) { http_response_code(404); exit('Link inválido: revisá que esté completo (a veces WhatsApp corta el final).'); }
@@ -32,7 +36,6 @@ if (!$bot) {
     header('Content-Type: application/pdf');
     header('Content-Disposition: inline; filename="' . $rep['nombre'] . '"');
     header('Content-Length: ' . strlen($rep['pdf']));
-    header('Cache-Control: private, no-store');
     echo $rep['pdf'];
     exit;
 }
