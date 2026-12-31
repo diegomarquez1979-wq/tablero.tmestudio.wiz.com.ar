@@ -7,12 +7,13 @@ namespace TM;
  * Circuito de liquidación de sueldos en el calendario (tareas del estudio, no vencimientos de un organismo):
  *  - Mensual (y 2ª quincena): novedades el 28 del mes; recibos el 30 (en febrero, el último día).
  *  - 1ª quincena (clientes que pagan por quincena): novedades el 14; recibos el 15.
- * Si cae sábado o domingo: las novedades pasan al viernes anterior y los recibos al lunes siguiente.
+ * Si cae sábado o domingo: las novedades pasan al viernes anterior y los recibos al lunes siguiente, salvo que ese lunes
+ * sea del mes siguiente (recibos del 30): ahí, al viernes anterior. Nunca se pasa al mes siguiente.
  * Aplica a los clientes con F.931 (EMPLEADOR-APORTES SEG. SOCIAL), salvo que en la ficha se indique que el estudio
  * no liquida sus sueldos; el modo (mensual / quincenal) se elige en la ficha.
  * Lo hecho se guarda en `presentaciones` con estos códigos, igual que una obligación marcada.
- * Los recibos mensuales se marcan solos cuando aparecen los CUIL.pdf en Sueldos / año / mes (salvo quincenales,
- * porque la carpeta del mes tiene también los de la 1ª quincena).
+ * Los recibos se marcan solos cuando aparecen en Sueldos / año / mes: CUIL.pdf (mensual), CUIL-1.pdf (1ª quincena)
+ * y CUIL-2.pdf (2ª quincena).
  */
 final class Sueldos
 {
@@ -55,14 +56,17 @@ final class Sueldos
         Db::exec('UPDATE clientes SET sueldos_modo=? WHERE id=?', [isset(self::MODOS[$modo]) ? $modo : null, $cid]);
     }
 
-    /** Fecha del día $d del mes AAAA-MM; si cae sábado o domingo, el viernes anterior ($antes) o el lunes siguiente. */
+    /** Fecha del día $d del mes AAAA-MM; si cae sábado o domingo, el viernes anterior ($antes) o el lunes siguiente (si sigue en el mes). */
     private static function fecha(string $ym, int $d, bool $antes): string
     {
         $f = new \DateTimeImmutable($ym . '-01');
         $f = $f->setDate((int)$f->format('Y'), (int)$f->format('n'), min($d, (int)$f->format('t')));   // febrero: el 30 es el último día
         $n = (int)$f->format('N');
         if ($n < 6) return $f->format('Y-m-d');
-        return ($antes ? $f->modify('-' . ($n - 5) . ' day') : $f->modify('+' . (8 - $n) . ' day'))->format('Y-m-d');
+        $lunes = $f->modify('+' . (8 - $n) . ' day');
+        // Nunca pasa al mes siguiente: si el lunes ya es otro mes, va al viernes anterior
+        if ($antes || $lunes->format('n') !== $f->format('n')) return $f->modify('-' . ($n - 5) . ' day')->format('Y-m-d');
+        return $lunes->format('Y-m-d');
     }
 
     /**
@@ -113,8 +117,9 @@ final class Sueldos
         foreach ($filas as &$f) {
             $k = $f['id'] . '|' . $f['codigo'] . '|' . $f['periodo'];
             $f['presentacion'] = $pres[$k] ?? null;
-            // Recibos mensuales: los CUIL.pdf en Sueldos / año / mes los dan por generados
-            if (!$f['presentacion'] && $f['codigo'] === 'SUELDOS_REC' && $f['sueldos'] === 'mensual' && ($r = Liquidaciones::recibos($f['id'], $f['periodo']))) {
+            // Recibos en Sueldos / año / mes los dan por generados: CUIL.pdf (mensual), CUIL-1.pdf (1ª quincena), CUIL-2.pdf (2ª quincena)
+            $q = match (true) { $f['codigo'] === 'SUELDOS_REC_Q1' => 1, $f['codigo'] === 'SUELDOS_REC' => $f['sueldos'] === 'quincenal' ? 2 : 0, default => null };
+            if (!$f['presentacion'] && $q !== null && ($r = Liquidaciones::recibos($f['id'], $f['periodo'], false, $q))) {
                 $f['presentacion'] = ['fecha' => null, 'nro_transaccion' => null, 'origen' => count($r) . ' recibo' . (count($r) > 1 ? 's' : '') . ' en Drive', 'nota' => null, 'usuario' => null];
             }
             $f['liquidador_id'] = $liq[$k] ?? null;

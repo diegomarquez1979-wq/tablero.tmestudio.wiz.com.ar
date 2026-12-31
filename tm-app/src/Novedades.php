@@ -13,7 +13,8 @@ final class Novedades
     public const LISTA = [
         ['1.69', '2026-12-30', 'Sueldos: recibos mensuales el 30', [
             'Calendario de sueldos: quincenales, novedades el 14 y recibos el 15; mensuales, novedades el 28 y recibos el 30 (en febrero, el último día del mes).',
-            'Si cae sábado o domingo, las novedades pasan al viernes anterior y los recibos al lunes siguiente.',
+            'Si cae sábado o domingo, las novedades pasan al viernes anterior y los recibos al lunes siguiente, salvo que ese lunes sea del mes siguiente: ahí se adelantan al viernes. Nunca se pasan al mes siguiente.',
+            'Recibos quincenales: CUIL-1.pdf (1ª quincena) y CUIL-2.pdf (2ª quincena) en Sueldos / año / mes. Se leen como recibos de haberes, se mandan en la tanda 1 y marcan solos «Recibos 1ª quinc.» y «Recibos sueldos» del cliente quincenal. Los mensuales siguen siendo CUIL.pdf.',
         ]],
         ['1.68', '2026-12-30', 'Sueldos en el calendario: novedades y recibos', [
             'El panel de control muestra las tareas de sueldos de los clientes con F.931: «Novedades sueldos» el 28 de cada mes y «Recibos sueldos» con límite el 2 del mes siguiente (se generan del 28 al 2).',

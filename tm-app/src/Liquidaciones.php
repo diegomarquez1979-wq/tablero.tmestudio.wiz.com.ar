@@ -127,10 +127,19 @@ final class Liquidaciones
         return ['form' => strtolower($m[1]), 'cuit' => $m[2], 'tipo' => $tipo === 'ACUSE' ? 'DDJJ' : ($tipo === 'PAGO' ? 'VEP' : $tipo), 'periodo' => $per];
     }
 
-    /** Recibo de haberes: CUIL.pdf (o CUILSAC.pdf, el del aguinaldo) dentro de la carpeta de Sueldos. */
+    /**
+     * Recibo de haberes dentro de la carpeta de Sueldos: CUIL.pdf (mensual), CUIL-1.pdf / CUIL-2.pdf (1ª y 2ª quincena)
+     * o CUILSAC.pdf (aguinaldo).
+     */
     public static function esRecibo(string $archivo, string $carpeta): bool
     {
-        return (bool)preg_match('/^\d{11}(\s*-?\s*SAC)?\.pdf$/i', trim($archivo)) && (bool)preg_match('#/\s*sueldos?\b#i', '/' . $carpeta);
+        return (bool)preg_match('/^\d{11}(\s*-?\s*SAC|\s*-\s*[12])?\.pdf$/i', trim($archivo)) && (bool)preg_match('#/\s*sueldos?\b#i', '/' . $carpeta);
+    }
+
+    /** Quincena de un recibo: 1 (CUIL-1.pdf), 2 (CUIL-2.pdf) o null (mensual / SAC). */
+    public static function quincenaRecibo(string $archivo): ?int
+    {
+        return preg_match('/^\d{11}\s*-\s*([12])\.pdf$/i', trim($archivo), $m) ? (int)$m[1] : null;
     }
 
     public static function esReciboSac(string $archivo): bool
@@ -150,13 +159,16 @@ final class Liquidaciones
     }
 
     /** Recibos de haberes leídos de Drive para un período: [['id','nombre','cuil'], …] */
-    public static function recibos(int $clienteId, string $periodo, bool $sac = false): array
+    /** $quincena: null = todos los recibos de haberes del período; 0 = solo los mensuales (CUIL.pdf); 1 / 2 = los de esa quincena. */
+    public static function recibos(int $clienteId, string $periodo, bool $sac = false, ?int $quincena = null): array
     {
         if (!Db::one("SHOW TABLES LIKE 'drive_archivos'")) return [];
         $out = [];
         foreach (Db::all("SELECT file_id, nombre, carpeta FROM drive_archivos WHERE cliente_id=? AND estado='ok' AND nombre REGEXP '^[0-9]{11}' ORDER BY nombre", [$clienteId]) as $f) {
-            if (self::esRecibo($f['nombre'], $f['carpeta']) && self::esReciboSac($f['nombre']) === $sac && self::periodoDeCarpeta($f['carpeta']) === $periodo)
-                $out[] = ['id' => $f['file_id'], 'nombre' => $f['nombre'], 'cuil' => substr($f['nombre'], 0, 11)];
+            if (!self::esRecibo($f['nombre'], $f['carpeta']) || self::esReciboSac($f['nombre']) !== $sac || self::periodoDeCarpeta($f['carpeta']) !== $periodo) continue;
+            $q = self::quincenaRecibo($f['nombre']);
+            if ($quincena !== null && ($q ?? 0) !== $quincena) continue;
+            $out[] = ['id' => $f['file_id'], 'nombre' => $f['nombre'], 'cuil' => substr($f['nombre'], 0, 11), 'quincena' => $q];
         }
         return $out;
     }
