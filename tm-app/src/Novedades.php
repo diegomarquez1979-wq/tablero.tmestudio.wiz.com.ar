@@ -11,6 +11,10 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.79', '2026-12-31', 'Evolución de facturación: compartir por email y WhatsApp', [
+            'En Evolución de facturación, al lado de «Exportar PDF»: «Compartir por WhatsApp» (app de la PC o WhatsApp Web, con el mensaje y un link al PDF que vence a los 30 días) y «Compartir por email» (manda el PDF adjunto a los mails del cliente).',
+            'Lo que se comparte es lo que se está viendo: por mes, por semana o rango, ventas, compras o ambas, IVA, neto o total.',
+        ]],
         ['1.78', '2026-12-31', 'Reportes estudio: tandas por cliente', [
             'Reportes estudio tiene dos vistas: «Obligaciones y tareas» (la de antes) y «Tandas por cliente».',
             'Tandas por cliente: para el mes elegido, cada cliente con sus tandas 1, 1.1 (junio y diciembre), 2, 3 y 4 como Completa (con la fecha y quién la envió), Pendiente o Atrasada, y cuántas tiene completas.',

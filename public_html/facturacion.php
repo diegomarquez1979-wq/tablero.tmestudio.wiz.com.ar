@@ -18,6 +18,26 @@ $P = TM\EvolucionFacturacion::parametros($c, $_GET);
 $vista = $P['vista']; $mono = $P['mono']; $medida = $P['medida']; $serie = $P['serie'];
 $verV = $serie !== 'compras'; $verC = $serie !== 'ventas';
 $D = TM\EvolucionFacturacion::datos($id, $P);
+// Compartir por email: el PDF con los filtros de la pantalla, a los mails del cliente
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['accion'] ?? '') === 'evo_mail' && !$esCli) {
+    Auth::checkCsrf();
+    $volver = 'facturacion.php?' . http_build_query($_GET);
+    try {
+        if (!TM\Acceso::puedeEditar($user)) throw new RuntimeException('Sin permiso.');
+        $mails = TM\Acceso::emailsReporte($id);
+        if (!$mails) throw new RuntimeException('El cliente no tiene email cargado.');
+        $out = TM\EvolucionFacturacion::pdf($c, $P, $D);
+        TM\Correo::html(implode(', ', $mails), 'Evolución de facturación · ' . $D['periodo'] . ' - ' . $c['razon_social'], [
+            'titulo' => 'Evolución de tu facturación',
+            'saludo' => 'Hola ' . TM\EnvioEvolucion::nombre((string)$c['razon_social']) . ',',
+            'parrafos' => ['Te compartimos la evolución de tu facturación ' . $D['periodo'] . '. Va adjunta en PDF.'],
+            'boton' => ['Ver en el portal', 'https://' . (($_SERVER['HTTP_HOST'] ?? '') ?: 'clientes.tmestudio.com.ar') . '/login.php'],
+        ], [[$out['nombre'], 'application/pdf', $out['pdf']]]);
+        Db::log('evolucion', $id, true, 'Evolución de facturación (' . $D['periodo'] . ') enviada a ' . implode(', ', $mails) . ' por ' . $user['nombre']);
+        $_SESSION['flash_msg'] = 'Evolución de facturación enviada a ' . implode(', ', $mails) . '.';
+    } catch (Throwable $e) { $_SESSION['flash_err'] = 'No se pudo enviar: ' . $e->getMessage(); }
+    header('Location: ' . $volver); exit;
+}
 if (!empty($_GET['pdf'])) {
     $out = TM\EvolucionFacturacion::pdf($c, $P, $D);
     header('Content-Type: application/pdf');
@@ -126,6 +146,8 @@ $acum = $vista !== 'mensual';
 $etqKpi = $vista === 'mensual' ? 'Últimos 12 meses' : ($vista === 'semanal' ? 'En el mes, a la fecha' : 'En el rango elegido');
 
 layout_top('Evolución de facturación', $user); ?>
+<?php if ($fm = $_SESSION['flash_msg'] ?? ''): unset($_SESSION['flash_msg']); ?><div class="aviso ok"><?= h($fm) ?></div><?php endif ?>
+<?php if ($fe = $_SESSION['flash_err'] ?? ''): unset($_SESSION['flash_err']); ?><div class="aviso error"><?= h($fe) ?></div><?php endif ?>
 <style>
   .graf { width:100%; height:auto; display:block }
   .graf .eje { font-size:11px; fill:#5b6673 }
@@ -138,6 +160,8 @@ layout_top('Evolución de facturación', $user); ?>
   .pest { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px }
   .pest a { padding:7px 14px; border-radius:8px; border:1px solid var(--line); background:#fff; text-decoration:none; color:var(--mut); font-weight:500 }
   .pest a.on { background:var(--acc-l); color:var(--acc); border-color:#c9d9e8; font-weight:600 }
+  .pest .wa-menu summary, .pest .btn-pest { padding:7px 14px; border-radius:8px; border:1px solid var(--line); background:#fff; color:var(--mut); font-weight:500; display:inline-flex; gap:6px; align-items:center; cursor:pointer; height:auto; min-height:0; font:inherit; font-weight:500 }
+  .pest .wa-op a { border:0; padding:9px 10px; color:var(--tx) }
   .futura td { color:var(--mut2) }
 </style>
 <?php if (!$esCli): ?><a href="cliente.php?id=<?= $id ?>#facturacion" style="display:inline-flex;align-items:center;gap:4px;text-decoration:none;font-weight:500;margin-bottom:12px"><?= icono('flecha', 16) ?>Volver a <?= h($c['razon_social']) ?></a><?php endif ?>
@@ -159,6 +183,19 @@ layout_top('Evolución de facturación', $user); ?>
   <?php foreach (['ambas' => 'Ventas y compras', 'ventas' => 'Ventas', 'compras' => 'Compras'] as $k => $l): ?><a class="<?= $serie === $k ? 'on' : '' ?>" href="<?= $q(['serie' => $k === 'ambas' ? null : $k]) ?>"><?= $l ?></a><?php endforeach ?>
   <span style="flex:1"></span>
   <a href="<?= $q(['pdf' => 1]) ?>" target="_blank" style="display:inline-flex;gap:6px;align-items:center"><?= icono('pdf', 15) ?>Exportar PDF</a>
+  <?php if (!$esCli): $waE = TM\Compartir::evolucion($id, $P, $D['periodo']); $mailsE = TM\Acceso::emailsReporte($id); echo TM\Compartir::CSS; ?>
+  <details class="wa-menu">
+    <summary><?= TM\Compartir::ICONO ?>Compartir por WhatsApp</summary>
+    <div class="wa-op">
+      <a href="<?= h(TM\Compartir::urlApp($waE['mensaje'])) ?>"><b>WhatsApp de la PC (app)</b><span>Abre la app con el mensaje y el link al PDF de lo que estás viendo (vence el <?= date('d/m', $waE['vence']) ?>). Elegís el chat o grupo.</span></a>
+      <a href="<?= h(TM\Compartir::urlWeb($waE['mensaje'])) ?>" target="whatsapp"><b>WhatsApp Web</b><span>Lo mismo, en la pestaña de WhatsApp Web.</span></a>
+    </div>
+  </details>
+  <form method="post" action="<?= $q([]) ?>" style="display:inline" onsubmit="return confirm(<?= h(json_encode($mailsE ? '¿Mandar el PDF de la evolución (' . $D['periodo'] . ') a ' . implode(', ', $mailsE) . '?' : 'El cliente no tiene email cargado.', JSON_UNESCAPED_UNICODE)) ?>)<?= $mailsE ? '' : ' && false' ?>">
+    <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><input type="hidden" name="accion" value="evo_mail">
+    <button type="submit" class="btn-pest"><?= icono('mail', 15) ?>Compartir por email</button>
+  </form>
+  <?php endif ?>
 </div>
 
 <?php if ($vista === 'rango'): ?>

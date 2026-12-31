@@ -23,6 +23,36 @@ final class Compartir
         return ['link' => $link, 'mensaje' => $mensaje, 'texto' => $texto, 'vence' => $vence];
     }
 
+    /** Parámetros de la evolución de facturación que viajan en el link (codificados y firmados). */
+    private const EVO_CLAVES = ['vista', 'medida', 'serie', 'mes', 'desde', 'hasta', 'agrupar'];
+
+    public static function codificarEvo(array $p): string
+    {
+        return rtrim(strtr(base64_encode(json_encode(array_intersect_key($p, array_flip(self::EVO_CLAVES)))), '+/', '-_'), '=');
+    }
+
+    public static function decodificarEvo(string $q): array
+    {
+        $j = json_decode((string)base64_decode(strtr($q, '-_', '+/')), true);
+        return is_array($j) ? array_intersect_key($j, array_flip(self::EVO_CLAVES)) : [];
+    }
+
+    /**
+     * Evolución de facturación con los filtros de la pantalla: link al PDF, mensaje y vencimiento.
+     * @return array{link:string, mensaje:string, texto:string, vence:int}
+     */
+    public static function evolucion(int $cid, array $p, string $periodo): array
+    {
+        $host = 'https://' . (($_SERVER['HTTP_HOST'] ?? '') ?: 'clientes.tmestudio.com.ar');
+        $vence = strtotime('+' . self::DIAS . ' days 23:59:59');
+        $q = self::codificarEvo($p);
+        $link = $host . '/compartido.php?' . http_build_query(['k' => 'evo', 'c' => $cid, 'q' => $q, 'v' => $vence, 't' => Crypto::firmar("evo|$cid|$q|$vence")]);
+        $rs = (string)(Db::one('SELECT razon_social FROM clientes WHERE id=?', [$cid])['razon_social'] ?? '');
+        $texto = 'Hola ' . EnvioEvolucion::nombre($rs) . ', te compartimos la evolución de tu facturación ' . $periodo . '.';
+        $mensaje = $texto . ' La podés ver acá: ' . $link . ' válido hasta el ' . date('d/m/Y', $vence) . '. También la tenés en tu portal: ' . $host . '/';
+        return ['link' => $link, 'mensaje' => $mensaje, 'texto' => $texto, 'vence' => $vence];
+    }
+
     public static function urlApp(string $mensaje): string { return 'whatsapp://send?text=' . rawurlencode($mensaje); }
     public static function urlWeb(string $mensaje): string { return 'https://web.whatsapp.com/send?text=' . rawurlencode($mensaje); }
 
