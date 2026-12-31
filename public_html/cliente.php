@@ -366,6 +366,10 @@ if (!$esCli):
   .paso .items li.grupo + li { border-top:0 }
   .paso .items li.desc-cierre { color:var(--mut); font-size:13px; white-space:normal; line-height:1.45 }
   .paso-pie .btn { white-space:nowrap }
+  /* Tanda 4: los tres botones del mismo ancho, uno debajo del otro */
+  .pie-cierre { display:grid; gap:8px; width:100% }
+  .pie-cierre > .btn, .pie-cierre form, .pie-cierre form .btn, .pie-cierre .wa-menu, .pie-cierre .wa-menu summary { width:100%; display:flex; justify-content:center; box-sizing:border-box }
+  .pie-cierre .wa-menu { display:block }
   .link-btn { background:none; border:0; padding:0; color:var(--acc); font-size:12.5px; cursor:pointer; text-decoration:underline; height:auto; min-height:0 }
 </style>
 <h2 id="mes">Liquidación del mes
@@ -449,20 +453,22 @@ if (!$esCli):
       <ul class="items"><li class="desc-cierre">Resumen impositivo del mes con el PDF. Se envía el último día hábil.</li></ul>
       <div class="paso-pie">
         <div class="tot<?= $tw['estado'] === 'enviada' ? ' cero' : '' ?>"><?= $tw['estado'] === 'enviada' ? 'Resumen enviado' . (!empty($tw['enviado']['enviado']) ? ' el ' . h(date('d/m', strtotime($tw['enviado']['enviado']))) : '') : 'Se envía el ' . h(date('d/m', strtotime($tw['limite']))) ?></div>
-        <?php if ($puede): ?>
-        <form method="post" style="display:inline"<?= $tw['estado'] === 'enviada' ? ' onsubmit="return confirm(\'El resumen ya se envió. ¿Reenviarlo por mail?\')"' : '' ?>><input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><input type="hidden" name="accion" value="cierre_enviar"><input type="hidden" name="mes" value="<?= h($mesW) ?>">
-          <button type="submit" class="btn<?= $tw['estado'] === 'enviada' ? ' btn-sec' : '' ?>" title="Manda el resumen con el PDF a los mails del cliente y deja la tanda 4 como enviada"><?= icono('mail', 15) ?><?= $tw['estado'] === 'enviada' ? 'Reenviar por mail' : 'Enviar cierre por mail' ?></button></form>
-        <?php endif ?>
+<div class="pie-cierre">
         <a class="btn btn-sec" href="reporte.php?id=<?= $id ?>&amp;p=<?= h($perW) ?>&amp;ver=1" target="_blank" rel="noopener">Ver PDF</a>
         <?php try { $waC = TM\Compartir::resumen($id, $perW); } catch (Throwable $e) { $waC = null; } if ($waC): echo TM\Compartir::CSS; ?>
         <details class="wa-menu">
-          <summary class="btn btn-sec"><?= TM\Compartir::ICONO ?>WhatsApp</summary>
+          <summary class="btn btn-sec"><?= TM\Compartir::ICONO ?>Compartir por WhatsApp</summary>
           <div class="wa-op">
             <a href="<?= h(TM\Compartir::urlApp($waC['mensaje'])) ?>"><b>WhatsApp de la PC (app)</b><span>Abre la app con el mensaje y el link al PDF (vence el <?= date('d/m', $waC['vence']) ?>). Elegís el chat o grupo.</span></a>
             <a href="<?= h(TM\Compartir::urlWeb($waC['mensaje'])) ?>" target="whatsapp"><b>WhatsApp Web</b><span>Lo mismo, en la pestaña de WhatsApp Web.</span></a>
           </div>
         </details>
         <?php endif ?>
+        <?php if ($puede): ?>
+        <form method="post" style="display:inline"<?= $tw['estado'] === 'enviada' ? ' onsubmit="return confirm(\'El resumen ya se envió. ¿Reenviarlo por mail?\')"' : '' ?>><input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><input type="hidden" name="accion" value="cierre_enviar"><input type="hidden" name="mes" value="<?= h($mesW) ?>">
+          <button type="submit" class="btn<?= $tw['estado'] === 'enviada' ? ' btn-sec' : '' ?>" title="Manda el resumen con el PDF a los mails del cliente y deja la tanda 4 como enviada"><?= icono('mail', 15) ?><?= $tw['estado'] === 'enviada' ? 'Reenviar por email' : 'Compartir por email' ?></button></form>
+        <?php endif ?>
+        </div>
         <a class="link-btn" href="cierre.php?m=<?= h($mesW) ?>" style="width:100%">Cierre del mes de todos los clientes</a>
       </div>
     <?php endif ?>
