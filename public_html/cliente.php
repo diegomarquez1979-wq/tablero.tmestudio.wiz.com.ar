@@ -131,6 +131,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $puede) {
         } catch (Throwable $e) { $_SESSION['flash_err'] = 'Convenio Multilateral: ' . $e->getMessage(); }
         header('Location: cliente.php?id=' . $id . '#cm'); exit;
     }
+    if ($acc === 'cierre_enviar' && $puede) {
+        // Tanda 4: el resumen de cierre por mail a este cliente (queda como enviada)
+        $mesT = preg_match('/^\d{4}-\d{2}$/', (string)($_POST['mes'] ?? '')) ? (string)$_POST['mes'] : date('Y-m');
+        $perT = TM\Tandas::periodoLiquidado($mesT);
+        try {
+            @set_time_limit(120);
+            $mailsC = TM\Cierre::enviar($id, $perT, TM\Cierre::mensajePorDefecto(TM\Resumen::mesCierre($perT)), (string)$user['nombre']);
+            $_SESSION['flash_msg'] = 'Resumen de cierre enviado a ' . implode(', ', $mailsC) . '.';
+        } catch (Throwable $e) { $_SESSION['flash_err'] = 'No se pudo enviar el cierre: ' . $e->getMessage(); }
+        header('Location: cliente.php?id=' . $id . '&mes=' . $mesT . '#mes'); exit;
+    }
     if (($acc === 'tanda_marcar' || $acc === 'tanda_desmarcar') && $puede) {
         // Tanda enviada por otro medio (WhatsApp, en mano) o marcada por error
         $mesT = preg_match('/^\d{4}-\d{2}$/', (string)($_POST['mes'] ?? '')) ? (string)$_POST['mes'] : date('Y-m');
@@ -435,21 +446,24 @@ if (!$esCli):
       </div>
     <?php endif ?>
     <?php else: ?>
-      <ul class="items"><li class="desc-cierre">Resumen impositivo del mes: lo liquidado, deudas con ARCA y ARBA, saldos a favor y planes de pago.</li>
-        <li class="desc-cierre">Se manda el último día hábil, con el PDF adjunto.</li></ul>
+      <ul class="items"><li class="desc-cierre">Resumen impositivo del mes con el PDF. Se envía el último día hábil.</li></ul>
       <div class="paso-pie">
-        <div class="tot<?= $tw['estado'] === 'enviada' ? ' cero' : '' ?>"><?= $tw['estado'] === 'enviada' ? 'Resumen enviado' : 'Se envía el ' . h(date('d/m', strtotime($tw['limite']))) ?></div>
+        <div class="tot<?= $tw['estado'] === 'enviada' ? ' cero' : '' ?>"><?= $tw['estado'] === 'enviada' ? 'Resumen enviado' . (!empty($tw['enviado']['enviado']) ? ' el ' . h(date('d/m', strtotime($tw['enviado']['enviado']))) : '') : 'Se envía el ' . h(date('d/m', strtotime($tw['limite']))) ?></div>
+        <?php if ($puede): ?>
+        <form method="post" style="display:inline"<?= $tw['estado'] === 'enviada' ? ' onsubmit="return confirm(\'El resumen ya se envió. ¿Reenviarlo por mail?\')"' : '' ?>><input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><input type="hidden" name="accion" value="cierre_enviar"><input type="hidden" name="mes" value="<?= h($mesW) ?>">
+          <button type="submit" class="btn<?= $tw['estado'] === 'enviada' ? ' btn-sec' : '' ?>" title="Manda el resumen con el PDF a los mails del cliente y deja la tanda 4 como enviada"><?= icono('mail', 15) ?><?= $tw['estado'] === 'enviada' ? 'Reenviar por mail' : 'Enviar cierre por mail' ?></button></form>
+        <?php endif ?>
         <a class="btn btn-sec" href="reporte.php?id=<?= $id ?>&amp;p=<?= h($perW) ?>&amp;ver=1" target="_blank" rel="noopener">Ver PDF</a>
         <?php try { $waC = TM\Compartir::resumen($id, $perW); } catch (Throwable $e) { $waC = null; } if ($waC): echo TM\Compartir::CSS; ?>
         <details class="wa-menu">
-          <summary class="btn btn-sec"><?= TM\Compartir::ICONO ?>Compartir por WhatsApp</summary>
+          <summary class="btn btn-sec"><?= TM\Compartir::ICONO ?>WhatsApp</summary>
           <div class="wa-op">
             <a href="<?= h(TM\Compartir::urlApp($waC['mensaje'])) ?>"><b>WhatsApp de la PC (app)</b><span>Abre la app con el mensaje y el link al PDF (vence el <?= date('d/m', $waC['vence']) ?>). Elegís el chat o grupo.</span></a>
             <a href="<?= h(TM\Compartir::urlWeb($waC['mensaje'])) ?>" target="whatsapp"><b>WhatsApp Web</b><span>Lo mismo, en la pestaña de WhatsApp Web.</span></a>
           </div>
         </details>
         <?php endif ?>
-        <a class="btn<?= $tw['estado'] === 'enviada' ? ' btn-sec' : '' ?>" href="cierre.php?m=<?= h($mesW) ?>"><?= icono('mail', 15) ?>Cierre del mes</a>
+        <a class="link-btn" href="cierre.php?m=<?= h($mesW) ?>" style="width:100%">Cierre del mes de todos los clientes</a>
       </div>
     <?php endif ?>
   </div>
