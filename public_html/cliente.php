@@ -237,7 +237,7 @@ layout_top($c['razon_social'], $user); ?>
         <label style="display:block;margin:10px 0"><input type="checkbox" name="guardar_email" value="1" checked> Guardar como email del cliente</label>
         <label style="display:block">Mensaje<textarea name="mensaje" rows="6" style="width:100%">Hola,
 
-Te enviamos adjunto el resumen impositivo de <?= h($c['razon_social']) ?>. También lo podés ver en tu portal: https://<?= h((string)($_SERVER['HTTP_HOST'] ?? '')) ?>/
+Te enviamos adjunto el resumen impositivo de <?= h($c['razon_social']) ?>.
 
 Cualquier consulta, estamos a disposición.
 
