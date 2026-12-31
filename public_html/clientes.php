@@ -194,6 +194,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $esAdmin) {
 
     if ($accion === 'correo' || $accion === 'correo_prueba') {
         try {
+            if ($accion === 'correo' && isset($_POST['mail_cco'])) TM\Correo::guardarCco((string)$_POST['mail_cco']);
             if ($accion === 'correo') {
                 TM\Correo::guardar((string)($_POST['smtp_host'] ?? ''), (int)($_POST['smtp_port'] ?? 465), (string)($_POST['smtp_seguridad'] ?? 'ssl'), (string)($_POST['smtp_usuario'] ?? ''), (string)($_POST['smtp_pass'] ?? ''));
                 $msg = TM\Correo::usaSmtp() ? 'Casilla de envío guardada. Probala con "Enviarme un mail de prueba".' : 'Se usa el envío del hosting (sin casilla SMTP).';
@@ -378,6 +379,8 @@ layout_top('Clientes y usuarios', $user); ?>
   <label>Seguridad<br><select name="smtp_seguridad" style="padding:7px"><?php foreach (['ssl' => 'SSL (465)', 'tls' => 'STARTTLS (587)', 'ninguna' => 'Ninguna'] as $k => $v): ?><option value="<?= $k ?>"<?= $cc['seguridad'] === $k ? ' selected' : '' ?>><?= $v ?></option><?php endforeach ?></select></label>
   <label>Casilla (usuario)<br><input name="smtp_usuario" type="email" value="<?= h($cc['usuario']) ?>" placeholder="reportes@…" style="padding:7px;width:220px"></label>
   <label>Contraseña de la casilla<br><input name="smtp_pass" type="password" autocomplete="new-password" placeholder="<?= $cc['tiene_pass'] ? '•••••• (guardada)' : '' ?>" style="padding:7px;width:180px"></label>
+  <label style="width:100%">Copia oculta (CCO) de todos los mails a clientes<br><input name="mail_cco" value="<?= h(implode(', ', TM\Correo::cco())) ?>" placeholder="tu@mail.com" style="padding:7px;width:360px">
+    <span style="display:block;color:var(--mut);font-size:12.5px;margin-top:3px">Te llega una copia de cada mail (reportes, cierres, DDJJ y VEP, recibos, evolución, honorarios) para ver cómo lo recibe el cliente. El cliente no la ve. No incluye los mails de acceso al portal. Dejalo vacío para desactivarlo.</span></label>
   <button name="accion" value="correo">Guardar</button>
   <button name="accion" value="correo_prueba" class="btn-sec">Enviarme un mail de prueba</button>
   <p style="width:100%;color:var(--mut);font-size:13px;margin:4px 0 0">La contraseña se guarda cifrada. Si dejás el servidor vacío, se vuelve al correo del hosting. Desde esta casilla salen las invitaciones, los avisos de alta, las contraseñas y los reportes.</p>

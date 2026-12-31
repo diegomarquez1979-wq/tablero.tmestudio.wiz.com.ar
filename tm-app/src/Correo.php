@@ -56,6 +56,26 @@ final class Correo
 
     public static function nombreRemitente(): string { return 'Tablado Marquez · Estudio Contable'; }
 
+    /**
+     * Copia oculta (CCO) de todos los mails que salen del portal, para ver cómo les llegan a los clientes.
+     * No se aplica a los mails de acceso (invitaciones, links para ingresar): esos llevan datos de ingreso personales.
+     */
+    public static bool $sinCco = false;
+
+    public static function cco(): array
+    {
+        $v = (string)(Db::one("SELECT valor FROM ajustes WHERE clave='mail_cco'")['valor'] ?? '');
+        return array_values(array_filter(array_map('trim', preg_split('/[,;\s]+/', strtolower($v))), fn($x) => filter_var($x, FILTER_VALIDATE_EMAIL)));
+    }
+
+    public static function guardarCco(string $v): void
+    {
+        $lista = array_values(array_filter(array_map('trim', preg_split('/[,;\s]+/', strtolower($v))), fn($x) => $x !== ''));
+        foreach ($lista as $x) if (!filter_var($x, FILTER_VALIDATE_EMAIL)) throw new RuntimeException("«{$x}» no es un mail válido.");
+        if (count($lista) > 3) throw new RuntimeException('Hasta 3 direcciones en copia oculta.');
+        Db::exec("REPLACE INTO ajustes (clave, valor) VALUES ('mail_cco', ?)", [implode(', ', $lista)]);
+    }
+
     /** Mail de texto. */
     public static function texto(string $para, string $asunto, string $texto): void
     {
@@ -74,8 +94,9 @@ final class Correo
         $dest = array_values(array_filter(array_map('trim', explode(',', $para)), fn($x) => filter_var($x, FILTER_VALIDATE_EMAIL)));
         if (!$dest) throw new RuntimeException('No hay una dirección de mail válida.');
         $cuerpo = preg_replace("/\r?\n/", "\r\n", $cuerpo);
+        $cco = self::$sinCco ? [] : array_values(array_diff(self::cco(), array_map('strtolower', $dest)));
         if (!self::usaSmtp()) {
-            $h = implode("\r\n", array_merge(["From: $from", "Reply-To: $de", 'MIME-Version: 1.0'], $headers));
+            $h = implode("\r\n", array_merge(["From: $from", "Reply-To: $de", 'MIME-Version: 1.0'], $cco ? ['Bcc: ' . implode(', ', $cco)] : [], $headers));
             if (!mail(implode(', ', $dest), $subj, $cuerpo, $h, '-f' . $de)) {
                 throw new RuntimeException('El servidor no pudo enviar el mail. Configurá una casilla SMTP en Clientes y usuarios › Envío de mails.');
             }
@@ -86,7 +107,7 @@ final class Correo
             'Date: ' . date('r'), "From: $from", 'To: ' . implode(', ', $dest), "Subject: $subj", "Reply-To: $de",
             'Message-ID: <' . bin2hex(random_bytes(12)) . '@' . $dom . '>', 'MIME-Version: 1.0',
         ], $headers)) . "\r\n\r\n" . $cuerpo;
-        self::smtp($de, $dest, $msg);
+        self::smtp($de, array_merge($dest, $cco), $msg);   // la CCO va solo en el sobre (RCPT TO), no en los encabezados
     }
 
     /**

@@ -175,7 +175,8 @@ final class Acceso
 
     public static function enviarMail(string $para, string $asunto, string $texto): void
     {
-        Correo::texto($para, $asunto, $texto);
+        Correo::$sinCco = true;
+        try { Correo::texto($para, $asunto, $texto); } finally { Correo::$sinCco = false; }
     }
 
     private static function urlLogin(): string
@@ -187,6 +188,7 @@ final class Acceso
     public static function mailLink(array $l): void
     {
         $inv = !empty($l['invitacion']);
+        Correo::$sinCco = true;   // mail de acceso: sin copia oculta
         Correo::html($l['email'], $l['asunto'], [
             'titulo' => $inv ? 'Tu acceso al portal' : 'Tu link de ingreso',
             'preencabezado' => $inv ? 'Ya podés ver tu situación fiscal online.' : 'Ingresá al portal con un clic.',
@@ -196,6 +198,7 @@ final class Acceso
             'boton' => ['Ingresar al portal', $l['link']],
             'nota' => "El link vale {$l['vale']} y se usa una sola vez. Después podés entrar desde " . self::urlLogin() . (str_ends_with($l['email'], '@gmail.com') ? ' o con tu cuenta de Google.' : ' pidiendo un link nuevo.') . "\nSi no esperabas este mail, ignoralo.",
         ]);
+        Correo::$sinCco = false;
     }
 
     /** Bienvenida a un usuario del estudio. No incluye la contraseña: se la pasa quien lo dio de alta. */
@@ -211,6 +214,7 @@ final class Acceso
             . "Te dieron acceso al dashboard de Tablado Marquez · Estudio Contable como usuario " . ($roles[$rol] ?? $rol) . ".\n\n"
             . "Dirección: " . self::urlLogin() . "\n$como\n\n"
             . "Si no esperabas este mail, avisanos.\n\nTablado Marquez · Estudio Contable";
+        Correo::$sinCco = true;   // mail de acceso: sin copia oculta
         Correo::html($email, 'Tu acceso al dashboard de Tablado Marquez', [
             'titulo' => 'Bienvenido/a al dashboard',
             'saludo' => 'Hola' . ($nombre !== '' && $nombre !== $email ? " $nombre" : '') . ',',
@@ -219,6 +223,7 @@ final class Acceso
             'boton' => ['Entrar al dashboard', self::urlLogin()],
             'nota' => 'Si no esperabas este mail, avisanos.',
         ]);
+        Correo::$sinCco = false;
         unset($texto);
         Db::log('acceso_link', null, true, 'Bienvenida enviada a ' . $email);
     }
@@ -231,6 +236,7 @@ final class Acceso
         $texto = "Hola,\n\nEste es tu acceso al portal de Tablado Marquez · Estudio Contable, donde ves la situación fiscal de {$u['razon_social']}.\n\n"
             . "Dirección: " . self::urlLogin() . "\nEmail: {$u['email']}\nContraseña: $pass\n\n"
             . "Te recomendamos no compartir este mail.\n\nTablado Marquez · Estudio Contable";
+        Correo::$sinCco = true;   // mail de acceso: sin copia oculta
         Correo::html($u['email'], 'Tu acceso al portal de Tablado Marquez', [
             'titulo' => 'Tu acceso al portal',
             'preencabezado' => 'Tus datos para ingresar al portal.',
@@ -239,6 +245,7 @@ final class Acceso
             'boton' => ['Ingresar al portal', self::urlLogin()],
             'nota' => 'Guardá este mail en un lugar seguro y no lo reenvíes.',
         ]);
+        Correo::$sinCco = false;
         unset($texto);
         Db::log('acceso_password', $clienteId, true, 'Contraseña enviada por mail a ' . $u['email']);
         return $u['email'];

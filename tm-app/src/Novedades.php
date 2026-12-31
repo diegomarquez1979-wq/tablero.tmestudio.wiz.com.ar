@@ -11,6 +11,10 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.77', '2026-12-31', 'Copia oculta de los mails a clientes', [
+            'En Clientes y usuarios › Envío de mails hay un campo «Copia oculta (CCO)»: a esa dirección le llega una copia de cada mail que sale a los clientes (reportes, cierres, DDJJ y VEP, recibos, evolución, honorarios). El cliente no la ve.',
+            'No se copian los mails de acceso al portal (invitaciones y links para ingresar). Vacío = desactivado.',
+        ]],
         ['1.76', '2026-12-30', 'Tanda 4: compartir el resumen por WhatsApp', [
             'Tanda 4 en la ficha: «Enviar cierre por mail» manda el resumen con el PDF a ese cliente y deja la tanda como enviada; además se puede mandar por WhatsApp. El link al cierre de todos los clientes sigue abajo.',
             'En la ficha del cliente, en la tanda 4 (resumen impositivo del mes), al lado de «Ver PDF» está «Compartir por WhatsApp» con dos opciones: la app de WhatsApp de la PC o WhatsApp Web. Abre el chat con el mensaje y el link al PDF (vence a los 30 días).',
