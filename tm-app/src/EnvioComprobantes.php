@@ -77,7 +77,7 @@ final class EnvioComprobantes
         $detalle = []; $total = 0.0;
         foreach ($recibos as $kR => $n) {
             [$tipoR, $perR] = explode('|', (string)$kR, 2);
-            $detalle[($tipoR === 'SAC' ? 'Recibos SAC ' : 'Recibos de haberes ') . Obligaciones::etiquetaPeriodo($perR)] = $n . ' recibo' . ($n > 1 ? 's' : '');
+            $detalle[($tipoR === 'SAC' ? 'Recibos SAC ' : 'Recibos de sueldo ') . Obligaciones::etiquetaPeriodo($perR)] = $n . ' recibo' . ($n > 1 ? 's' : '');
         }
         $soloSac = $recibos && !array_filter(array_keys($recibos), fn($k) => str_starts_with((string)$k, 'H|'));
         foreach ($porFila as $pf) {
@@ -99,16 +99,17 @@ final class EnvioComprobantes
         $lineas = preg_split('/\R{2,}/', trim($mensaje)) ?: [];
         $lineas = array_values(array_filter($lineas, fn($l) => trim($l) !== ''));
         $saludo = 'Hola,';
-        if ($lineas && preg_match('/^(hola|buen[oa]s?|estimad)/iu', $lineas[0]) && mb_strlen($lineas[0]) < 60) $saludo = array_shift($lineas);
+        if ($lineas && preg_match('/^(hola|buen[oa]s?|estimad)/iu', $lineas[0]) && mb_strlen($lineas[0]) < 100) $saludo = array_shift($lineas);
         if ($lineas && preg_match('/^(saludos|abrazo|cordialmente|atte)/iu', (string)end($lineas))) array_pop($lineas);
-        $txtR = $soloSac ? self::TXT_SAC : self::TXT_RECIBOS;
+        $perH = array_map(fn($k) => substr((string)$k, 2), array_filter(array_keys($recibos), fn($k) => str_starts_with((string)$k, 'H|')));
+        $txtR = $soloSac ? self::TXT_SAC : self::txtRecibos(count($perH) === 1 ? self::mesTexto((string)reset($perH)) : '');
         if ($recibos && !preg_match('/recibo/iu', implode(' ', $lineas))) $lineas[] = $porFila ? 'Además, ' . lcfirst($txtR) : $txtR;
         $tiposSel = array_merge([], ...array_map(fn($pf) => $pf['tipos'], array_values($porFila)));
         $docsSel = self::queDocs((bool)array_intersect($tiposSel, ['DDJJ', 'Acuse']), in_array('VEP', $tiposSel, true));
-        $titulo = $porFila ? 'Tus ' . $docsSel . ($total > 0 ? ' para pagar' : '') . ($recibos ? ' y recibos de haberes' : '') : ($soloSac ? 'Recibos SAC' : 'Recibos de haberes');
+        $titulo = $porFila ? 'Tus ' . $docsSel . ($total > 0 ? ' para pagar' : '') . ($recibos ? ' y recibos de sueldo' : '') : ($soloSac ? 'Recibos SAC' : 'Recibos de sueldo');
         Correo::html(implode(', ', $mails), trim($asunto) ?: ($docsSel ?: 'Comprobantes') . ' - ' . $c['razon_social'], [
             'titulo' => $titulo,
-            'preencabezado' => $total > 0 ? 'Total a pagar: ' . $fmt($total) . '.' : ($recibos && !$porFila ? ($soloSac ? 'Recibos SAC' : 'Recibos de haberes') . ' para imprimir, firmar y archivar.' : 'Te adjuntamos los comprobantes.'),
+            'preencabezado' => $total > 0 ? 'Total a pagar: ' . $fmt($total) . '.' : ($recibos && !$porFila ? ($soloSac ? 'Recibos SAC para imprimir, firmar y archivar.' : $txtR) : 'Te adjuntamos los comprobantes.'),
             'saludo' => $saludo,
             'parrafos' => $lineas ?: ['Te adjuntamos los comprobantes.'],
             'datos' => $detalle, 'datos_ancho' => 150,
@@ -121,7 +122,32 @@ final class EnvioComprobantes
         return ['adjuntos' => count($adj), 'total' => $total, 'detalle' => $detalle];
     }
 
-    public const TXT_RECIBOS = 'Compartimos los recibos de haberes del personal para su impresión, firma y archivo.';
+    public const TXT_RECIBOS = 'Compartimos los recibos de sueldo.';
+
+    /** «Compartimos los recibos de sueldo período diciembre 2026.» */
+    public static function txtRecibos(string $mesLiq): string
+    {
+        return 'Compartimos los recibos de sueldo' . ($mesLiq !== '' ? " período $mesLiq" : '') . '.';
+    }
+
+    /** «diciembre 2026» de un período AAAAMM. */
+    public static function mesTexto(string $per): string
+    {
+        $meses = ['', 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+        return preg_match('/^(\d{4})(\d{2})$/', $per, $m) ? $meses[(int)$m[2]] . ' ' . $m[1] : '';
+    }
+
+    /** Mail de solo recibos de sueldo: asunto y mensaje. */
+    public static function textoRecibos(string $mesLiq, string $razon): array
+    {
+        return ['Recibos de sueldo' . ($mesLiq !== '' ? " · $mesLiq" : '') . " - $razon",
+            'Hola ' . EnvioEvolucion::nombre($razon) . ",
+
+" . self::txtRecibos($mesLiq) . "
+
+Saludos,
+Tablado Marquez · Estudio Contable"];
+    }
     public const TXT_SAC = 'Compartimos los recibos SAC del personal para su impresión, firma y archivo.';
 
     /** «DDJJ y VEP», «DDJJ» o «VEP» según lo que se adjunta (el acuse cuenta como DDJJ). */
@@ -138,14 +164,15 @@ final class EnvioComprobantes
     {
         $fmt = '$ ' . number_format($total, 2, ',', '.');
         $docs = self::queDocs($ddjj, $vep);
-        $rec = $sac ? 'recibos SAC' : 'recibos de haberes';
+        if ($recibos && !$sac && $docs === '') return self::textoRecibos($mesLiq, $razon);
+        $rec = $sac ? 'recibos SAC' : 'recibos de sueldo';
         $que = $docs !== '' ? ($recibos ? ($docs === 'DDJJ y VEP' ? 'DDJJ, VEP y ' : $docs . ' y ') . $rec : $docs) : ($recibos ? ucfirst($rec) : 'Comprobantes');
         $asunto = $que . ($mesLiq !== '' ? ' · ' . $mesLiq : '') . ($total > 0 ? ' · a pagar ' . $fmt : '') . ' - ' . $razon;
         $art = ['DDJJ y VEP' => 'las DDJJ y los VEP', 'DDJJ' => 'las DDJJ', 'VEP' => 'los VEP'][$docs] ?? '';
         $par = [];
         if ($art !== '') $par[] = "Te adjuntamos $art " . ($mesLiq !== '' ? "correspondientes a $mesLiq" : 'del mes') . '.' . ($total > 0 ? ' Abajo tenés el detalle de lo que hay que pagar y sus vencimientos.' : ' Abajo tenés el detalle.');
-        $txtR = $sac ? self::TXT_SAC : self::TXT_RECIBOS;
-        if ($recibos) $par[] = $art !== '' ? 'Además, ' . lcfirst($txtR) : ($mesLiq !== '' && !$sac ? str_replace('del personal', "del personal de $mesLiq", $txtR) : $txtR);
+        $txtR = $sac ? self::TXT_SAC : self::txtRecibos($mesLiq);
+        if ($recibos) $par[] = $art !== '' ? 'Además, ' . lcfirst($txtR) : $txtR;
         if (!$par) $par[] = 'Te adjuntamos los comprobantes.';
         return [$asunto, "Hola,\n\n" . implode("\n\n", $par) . "\n\nCualquier consulta, estamos a disposición.\n\nSaludos,\nTablado Marquez · Estudio Contable"];
     }
@@ -171,12 +198,13 @@ final class EnvioComprobantes
             return ["Recibos SAC · $mesSac - $razon",
                 "Hola,\n\n" . self::TXT_SAC . "\n\nCualquier consulta, estamos a disposición.\n\nSaludos,\nTablado Marquez · Estudio Contable"];
         }
-        // Texto genérico (el cliente no ve la palabra "tanda"); los recibos de haberes van aparte
-        $que = $recibos && $otros ? 'DDJJ, VEP y recibos de haberes' : ($recibos ? 'Recibos de haberes' : 'DDJJ y VEP');
+        // Texto genérico (el cliente no ve la palabra "tanda"); los recibos de sueldo van aparte
+        if ($recibos && !$otros) return self::textoRecibos($mesLiq, $razon);
+        $que = $recibos ? 'DDJJ, VEP y recibos de sueldo' : 'DDJJ y VEP';
         $asunto = $que . ' · ' . $mesLiq . ($total > 0 ? ' · a pagar ' . $fmt : '') . ' - ' . $razon;
         $par = [];
         if ($otros) $par[] = "Te adjuntamos las DDJJ y VEP correspondientes a $mesLiq." . ($total > 0 ? ' Abajo tenés el detalle de lo que hay que pagar y sus vencimientos.' : ' Abajo tenés el detalle.');
-        if ($recibos) $par[] = $otros ? 'Además, ' . lcfirst(self::TXT_RECIBOS) : str_replace('del personal', "del personal de $mesLiq", self::TXT_RECIBOS);
+        if ($recibos) $par[] = 'Además, ' . lcfirst(self::txtRecibos($mesLiq));
         $msj = "Hola,\n\n" . implode("\n\n", $par) . "\n\nCualquier consulta, estamos a disposición.\n\nSaludos,\nTablado Marquez · Estudio Contable";
         return [$asunto, $msj];
     }

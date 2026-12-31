@@ -145,7 +145,7 @@ layout_top('Envíos del mes', $user); ?>
         <select name="tanda_de[<?= h($cod) ?>]" style="padding:4px"><?php foreach ([1, 2, 3] as $t): ?><option value="<?= $t ?>"<?= $mapa[$cod] === $t ? ' selected' : '' ?>>Tanda <?= $t ?></option><?php endforeach ?></select></label>
     <?php endforeach ?>
     </div>
-    <p class="nota">Los recibos de haberes (CUIL.pdf en la carpeta Sueldos) van siempre en la tanda 1.</p>
+    <p class="nota">Los recibos de sueldo (CUIL.pdf en la carpeta Sueldos del mes anterior) van siempre en la tanda 1.</p>
     <button type="submit">Guardar</button>
   </form>
 </details>

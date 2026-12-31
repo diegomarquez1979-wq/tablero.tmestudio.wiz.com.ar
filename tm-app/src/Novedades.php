@@ -11,6 +11,11 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.73', '2026-12-30', 'Mail de recibos de sueldo', [
+            'Asunto: «Recibos de sueldo · diciembre 2026 - RAZÓN SOCIAL».',
+            'Cuerpo: «Hola <cliente>, Compartimos los recibos de sueldo período diciembre 2026.»',
+            'Si el mail también lleva DDJJ o VEP, el renglón de recibos dice «Además, compartimos los recibos de sueldo período …». Los recibos SAC no cambian.',
+        ]],
         ['1.72', '2026-12-30', 'Calendario: solo lo pendiente', [
             'En el calendario del panel cada día muestra solo lo que falta: si un día tiene 4 recibos y se cerraron los 4, desaparece; si hay 4 autónomos y se cerraron 3, queda «Autónomos 1».',
             'Un día con todo cerrado muestra un ✓ verde. Tocando el día se sigue viendo el detalle completo abajo, con lo hecho y lo pendiente.',
