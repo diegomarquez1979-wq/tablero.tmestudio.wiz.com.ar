@@ -440,6 +440,15 @@ if (!$esCli):
       <div class="paso-pie">
         <div class="tot<?= $tw['estado'] === 'enviada' ? ' cero' : '' ?>"><?= $tw['estado'] === 'enviada' ? 'Resumen enviado' : 'Se envía el ' . h(date('d/m', strtotime($tw['limite']))) ?></div>
         <a class="btn btn-sec" href="reporte.php?id=<?= $id ?>&amp;p=<?= h($perW) ?>&amp;ver=1" target="_blank" rel="noopener">Ver PDF</a>
+        <?php try { $waC = TM\Compartir::resumen($id, $perW); } catch (Throwable $e) { $waC = null; } if ($waC): echo TM\Compartir::CSS; ?>
+        <details class="wa-menu">
+          <summary class="btn btn-sec"><?= TM\Compartir::ICONO ?>Compartir por WhatsApp</summary>
+          <div class="wa-op">
+            <a href="<?= h(TM\Compartir::urlApp($waC['mensaje'])) ?>"><b>WhatsApp de la PC (app)</b><span>Abre la app con el mensaje y el link al PDF (vence el <?= date('d/m', $waC['vence']) ?>). Elegís el chat o grupo.</span></a>
+            <a href="<?= h(TM\Compartir::urlWeb($waC['mensaje'])) ?>" target="whatsapp"><b>WhatsApp Web</b><span>Lo mismo, en la pestaña de WhatsApp Web.</span></a>
+          </div>
+        </details>
+        <?php endif ?>
         <a class="btn<?= $tw['estado'] === 'enviada' ? ' btn-sec' : '' ?>" href="cierre.php?m=<?= h($mesW) ?>"><?= icono('mail', 15) ?>Cierre del mes</a>
       </div>
     <?php endif ?>

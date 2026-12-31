@@ -11,6 +11,9 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.76', '2026-12-30', 'Tanda 4: compartir el resumen por WhatsApp', [
+            'En la ficha del cliente, en la tanda 4 (resumen impositivo del mes), al lado de «Ver PDF» está «Compartir por WhatsApp» con dos opciones: la app de WhatsApp de la PC o WhatsApp Web. Abre el chat con el mensaje y el link al PDF (vence a los 30 días).',
+        ]],
         ['1.75', '2026-12-30', 'Compartir el resumen por WhatsApp', [
             'En el resumen del cliente, al lado de «Descargar PDF», está «Compartir por WhatsApp» con tres opciones:',
             '«Enviar el PDF»: abre el Compartir de Windows con el PDF adjunto; elegís WhatsApp (la app de la PC) y el chat o grupo del cliente.',
