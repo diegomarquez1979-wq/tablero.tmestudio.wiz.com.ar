@@ -13,6 +13,7 @@ final class Novedades
     public const LISTA = [
         ['1.79', '2026-12-31', 'Evolución de facturación: compartir por email y WhatsApp', [
             'En Evolución de facturación, al lado de «Exportar PDF»: «Compartir por WhatsApp» (app de la PC o WhatsApp Web, con el mensaje y un link al PDF que vence a los 30 días) y «Compartir por email» (manda el PDF adjunto a los mails del cliente).',
+            'Debajo de los totales se agregaron IVA ventas, IVA compras y Diferencia IVA (responsables inscriptos, cuando se ve Neto o Total; con IVA ya están arriba).',
             'Lo que se comparte es lo que se está viendo: por mes, por semana o rango, ventas, compras o ambas, IVA, neto o total.',
         ]],
         ['1.78', '2026-12-31', 'Reportes estudio: tandas por cliente', [

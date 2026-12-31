@@ -226,6 +226,14 @@ layout_top('Evolución de facturación', $user); ?>
   <div class="kpi"><div class="l">Promedio por <?= ['mes' => 'mes', 'semana' => 'semana', 'dia' => 'día'][$agrupar] ?></div><div class="n"><?= h($fmt(($verV ? $totV : $totC) / max(1, $nb))) ?></div><div class="d"><?= $nCb ?> comprobante<?= $nCb === 1 ? '' : 's' ?></div></div>
   <?php endif ?>
 </div>
+<?php if (!$mono && $medida !== 'iva'): $ivaV = (float)$D['ivaV']; $ivaC = (float)$D['ivaC']; ?>
+<div class="kpis">
+  <?php if ($verV): ?><div class="kpi"><div class="l">IVA ventas</div><div class="n"><?= h($fmt($ivaV)) ?></div><div class="d">Débito fiscal · <?= $etqKpi ?></div></div><?php endif ?>
+  <?php if ($verC): ?><div class="kpi"><div class="l">IVA compras</div><div class="n"><?= h($fmt($ivaC)) ?></div><div class="d">Crédito fiscal · <?= $etqKpi ?></div></div><?php endif ?>
+  <?php if ($verV && $verC): ?><div class="kpi"><div class="l">Diferencia IVA</div><div class="n"<?= $ivaV - $ivaC < 0 ? ' style="color:var(--ok)"' : '' ?>><?= h($fmt($ivaV - $ivaC)) ?></div>
+    <div class="d"><?= $ivaV - $ivaC >= 0 ? 'Posible IVA a pagar (sin retenciones ni saldos a favor)' : 'Posible saldo a favor' ?></div></div><?php endif ?>
+</div>
+<?php endif ?>
 
 <div class="card" style="margin-bottom:18px">
   <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap">
