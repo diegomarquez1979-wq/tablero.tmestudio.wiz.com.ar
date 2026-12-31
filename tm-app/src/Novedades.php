@@ -11,6 +11,10 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.72', '2026-12-30', 'Calendario: solo lo pendiente', [
+            'En el calendario del panel cada día muestra solo lo que falta: si un día tiene 4 recibos y se cerraron los 4, desaparece; si hay 4 autónomos y se cerraron 3, queda «Autónomos 1».',
+            'Un día con todo cerrado muestra un ✓ verde. Tocando el día se sigue viendo el detalle completo abajo, con lo hecho y lo pendiente.',
+        ]],
         ['1.71', '2026-12-30', 'Sueldos: recibos mensuales del 30 al 2', [
             'La tarea «Recibos sueldos» va del 30 del mes al 2 del mes siguiente: vence el 2 (si cae sábado o domingo, el lunes) y en el panel y en Reportes estudio se ve «desde el 30». En febrero arranca el último día del mes.',
             'Los quincenales siguen igual: novedades el 14 y recibos el 15; y las novedades mensuales, el 28.',

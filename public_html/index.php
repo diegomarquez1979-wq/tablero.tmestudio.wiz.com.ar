@@ -62,9 +62,12 @@ if ($dia !== '') $lista = array_filter($lista, fn($f) => $f['fecha'] === $dia);
 $url = fn(array $x) => 'index.php?' . h(http_build_query(array_filter(array_merge(['m' => $mSel, 'f' => $filtro, 'imp' => $imp, 'q' => $q, 'd' => $dia], $x), fn($v) => $v !== '' && $v !== null)));
 
 // Calendario: por día y por impuesto (respeta el filtro de impuesto)
-$porDia = [];
+$porDia = []; $hechoDia = [];
 foreach ($todas as $f) {
     if (!$f['fecha'] || substr($f['fecha'], 0, 7) !== $mSel || ($imp !== '' && $f['codigo'] !== $imp)) continue;
+    // En el calendario solo queda lo que falta: lo presentado, pagado, hecho o por débito automático deja de mostrarse
+    $hechoDia[$f['fecha']] = ($hechoDia[$f['fecha']] ?? 0) + (in_array($f['estado'], ['cumplida', 'programado'], true) ? 1 : 0);
+    if (in_array($f['estado'], ['cumplida', 'programado'], true)) continue;
     $porDia[$f['fecha']][$f['codigo']][] = $f;
 }
 // Avisos: estados contables (PUB) que vencen en 2 meses
@@ -116,6 +119,7 @@ layout_top('Panel de control', $user); ?>
   .avisos-eecc .tit { font-weight:700; color:#5b3891; margin-bottom:6px } .avisos-eecc .it { padding:3px 0 } .avisos-eecc .cuit { display:inline; margin-left:4px }
   .c-ok { background:#e7f5ec; color:#1a7e44 } .c-mut { background:#f0f2f4; color:#6b7785 }
   .mas { font-size:11.5px; color:var(--mut); margin-top:3px }
+  .cal .n .listo { color:#1a7e44; font-size:13px; font-weight:700 }
   .leyenda { display:flex; flex-wrap:wrap; gap:12px; font-size:12.5px; color:var(--mut); margin:10px 0 22px; align-items:center }
   .leyenda i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; vertical-align:-1px }
   .seccion-t { display:flex; justify-content:space-between; align-items:baseline; gap:10px; flex-wrap:wrap; margin:6px 0 10px }
@@ -165,9 +169,9 @@ layout_top('Panel de control', $user); ?>
     <?php if ($fuera): ?><div class="dd<?= $cl ?>"><div class="n"><b><?= $dd->format('j') ?></b></div></div>
     <?php else: ?>
     <a class="dd<?= $cl ?>" href="<?= $ds === $dia ? $url(['d' => null]) : $url(['d' => $ds, 'f' => 'todas']) ?>#detalle" title="<?= $ds === $dia ? 'Ver todo el mes' : 'Ver los vencimientos de este día' ?>">
-      <div class="n"><b><?= $dd->format('j') ?></b><?php if ($grupos): ?><span style="font-size:11px;font-weight:500"><?= array_sum(array_map('count', $grupos)) ?></span><?php endif ?></div>
+      <div class="n"><b><?= $dd->format('j') ?></b><?php if ($grupos): ?><span style="font-size:11px;font-weight:500" title="Pendientes del día"><?= array_sum(array_map('count', $grupos)) ?></span><?php elseif (!empty($hechoDia[$ds])): ?><span class="listo" title="<?= (int)$hechoDia[$ds] ?> hecha(s): todo cerrado">✓</span><?php endif ?></div>
       <?php $k = 0; foreach ($grupos as $cod => $fs): if (++$k > 4) break; $e = $peor($fs); ?>
-        <div class="chip <?= $CLS[$e] ?>" title="<?= h(O::nombre($cod) . ': ' . count($fs) . ' cliente(s) · ' . $ETQ[$e]) ?>"><span><?= h(O::corto($cod)) ?></span><b><?= count($fs) ?></b></div>
+        <div class="chip <?= $CLS[$e] ?>" title="<?= h(O::nombre($cod) . ': ' . count($fs) . ' pendiente(s) · ' . $ETQ[$e]) ?>"><span><?= h(O::corto($cod)) ?></span><b><?= count($fs) ?></b></div>
       <?php endforeach ?>
       <?php if (count($grupos) > 4): ?><div class="mas">+<?= count($grupos) - 4 ?> más</div><?php endif ?>
       <?php if (!empty($avisosDia[$ds])): ?><div class="chip c-aviso" title="<?= h('Aviso: estados contables (PUB) que vencen en ' . O::AVISO_EECC_MESES . ' meses · ' . implode(', ', array_column($avisosDia[$ds], 'razon_social'))) ?>"><span>⚑ Aviso EECC</span><b><?= count($avisosDia[$ds]) ?></b></div><?php endif ?>
@@ -176,9 +180,9 @@ layout_top('Panel de control', $user); ?>
   <?php endfor ?>
 </div>
 <div class="leyenda">
-  <span><i style="background:#b42318"></i>Vencido sin presentar</span><span><i style="background:#dc8a1e"></i>Por vencer</span><span><i style="background:#3a78b5"></i>En fecha</span><span><i style="background:#1a7e44"></i>Todo presentado</span>
+  <span><i style="background:#b42318"></i>Vencido sin presentar</span><span><i style="background:#dc8a1e"></i>Por vencer</span><span><i style="background:#3a78b5"></i>En fecha</span><span style="color:#1a7e44;font-weight:700">✓</span><span style="margin-left:-8px">Día cerrado</span>
   <span><i style="background:#7a4fb5"></i>Aviso EECC (vence en <?= O::AVISO_EECC_MESES ?> meses)</span>
-  <span>· Tocá un día para ver su detalle abajo. El número es la cantidad de clientes.</span>
+  <span>· El calendario muestra solo lo pendiente: lo que se cierra deja de aparecer. Tocá un día para ver todo su detalle abajo.</span>
 </div>
 <?php $avLista = array_merge(...array_values($dia !== '' ? array_intersect_key($avisosDia, [$dia => 1]) : $avisosDia)); if ($avLista): ?>
 <div class="avisos-eecc">
