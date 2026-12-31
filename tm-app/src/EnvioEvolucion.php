@@ -198,42 +198,6 @@ final class EnvioEvolucion
         return $h . '</tr></table>';
     }
 
-    /** Posición anual: un renglón por mes (ventas, compras y, para RI, posición IVA) y el total. */
-    private static function tablaMeses(array $baldes, bool $ri): string
-    {
-        $e = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
-        $th = 'padding:8px 4px 6px;font-size:10px;color:' . self::C_GRIS . ';font-weight:600;text-transform:uppercase;letter-spacing:.2px;border-bottom:1px solid #e1e8ef';
-        $h = '<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:6px 0 18px;background:#f5f8fb;border:1px solid #e1e8ef;border-radius:8px">'
-           . '<tr><td style="' . $th . ';padding-left:10px">Mes</td><td align="right" style="' . $th . '">' . ($ri ? 'Ventas brutas' : 'Ventas') . '</td><td align="right" style="' . $th . ($ri ? '' : ';padding-right:12px') . '">' . ($ri ? 'Compras brutas' : 'Compras') . '</td>'
-           . ($ri ? '<td align="right" style="' . $th . ';padding-right:10px">Pos. IVA</td>' : '') . '</tr>';
-        $t = ['ve' => 0, 'co' => 0, 'iva' => 0];
-        $fila = function (string $rot, float $ve, float $co, float $iva, bool $tot) use ($e, $ri): string {
-            // Importes sin centavos y sin «$» en la tabla anual, para que entren 4 columnas en el celular
-            $st = $tot ? 'border-top:2px solid ' . self::C_NAVY . ';font-weight:700;' : 'border-bottom:1px solid #e9eef3;';
-            $td = 'padding:7px 4px;font-size:12px;color:' . self::C_NAVY . ';white-space:nowrap;' . $st;
-            return '<tr><td style="' . $td . 'padding-left:10px">' . $e($rot) . '</td><td align="right" style="' . $td . '">' . $e(self::num($ve)) . '</td>'
-                . '<td align="right" style="' . $td . ($ri ? '' : 'padding-right:10px;') . '">' . $e(self::num($co)) . '</td>'
-                . ($ri ? '<td align="right" style="' . $td . 'padding-right:10px">' . $e(self::num($iva)) . '</td>' : '') . '</tr>';
-        };
-        foreach ($baldes as $b) {
-            // RI: ventas y compras brutas (sin IVA), igual que el resumen de la semana; los demás, totales
-            $iva = (float)$b['vi'] - (float)$b['ci'];
-            $ve = (float)$b['ve'] - ($ri ? (float)$b['vi'] : 0); $co = (float)$b['co'] - ($ri ? (float)$b['ci'] : 0);
-            $h .= $fila(ucfirst((string)$b['etq']), $ve, $co, $iva, false);
-            $t['ve'] += $ve; $t['co'] += $co; $t['iva'] += $iva;
-        }
-        if (count($baldes) > 1) $h .= $fila('Total', $t['ve'], $t['co'], $t['iva'], true);
-        return $h . '</table>';
-    }
-
-    private static function tablaMesesTexto(array $baldes, bool $ri): string
-    {
-        $t = '';
-        foreach ($baldes as $b) $t .= '  ' . ucfirst((string)$b['etq']) . ': ventas ' . self::pesos((float)$b['ve'] - ($ri ? (float)$b['vi'] : 0)) . ' · compras ' . self::pesos((float)$b['co'] - ($ri ? (float)$b['ci'] : 0))
-            . ($ri ? ' · posición IVA ' . self::pesos((float)$b['vi'] - (float)$b['ci']) : '') . "\n";
-        return rtrim($t);
-    }
-
     private static function tablaTexto(array $cols, bool $ri, array $iibb = []): string
     {
         $t = '';
@@ -335,12 +299,19 @@ final class EnvioEvolucion
             $aIni = $mIni->modify('first day of january this year'); $aFin = $mIni->modify('-1 day');
             $da = EvolucionFacturacion::datos($cid, self::param($c, $aIni->format('Y-m-d'), $aFin->format('Y-m-d'), 'mes'));
             if (abs($da['totV']) > 0.004 || abs($da['totC']) > 0.004) {
+                // Resumen semanal liviano: el acumulado del año en un recuadro y el mes a mes en un PDF (link firmado, sin ingresar)
                 $rango = $ML[1] . ($aFin->format('n') !== '1' ? ' a ' . $ML[(int)$aFin->format('n')] : '') . ' ' . $aIni->format('Y');
-                $anual = '<p style="margin:26px 0 4px;padding-top:16px;border-top:1px solid #e1e8ef;font-size:15px;font-weight:700;color:' . self::C_NAVY . '">Posición anual · ' . htmlspecialchars($rango, ENT_QUOTES, 'UTF-8') . '</p>'
-                    . '<p style="margin:0 0 8px;font-size:12px;color:' . self::C_GRIS . '">Meses completos del año hasta el mes anterior. Importes en pesos.</p>'
-                    . self::tablaMeses($da['baldes'], $ri)
-                    . self::graficoHtml($da['baldes'], 'Meses de ' . $aIni->format('Y'), fn($x) => $x['etq']);
-                $anualTxt = "\n\nPosición anual · $rango\n" . self::tablaMesesTexto($da['baldes'], $ri);
+                $pA = self::param($c, $aIni->format('Y-m-d'), $aFin->format('Y-m-d'), 'mes');
+                $linkA = Compartir::evolucion($cid, $pA, $da['periodo'] ?? $rango)['link'];
+                $vA = (float)$da['totV'] - ($ri ? (float)$da['ivaV'] : 0); $cA = (float)$da['totC'] - ($ri ? (float)$da['ivaC'] : 0);
+                $celdas = [[$ri ? 'Ventas brutas' : 'Ventas', $vA], [$ri ? 'Compras brutas' : 'Compras', $cA]];
+                if ($ri) $celdas[] = ['Posición IVA', (float)$da['ivaV'] - (float)$da['ivaC']];
+                $e = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
+                $anual = '<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:22px 0 18px;border:1px solid #e1e8ef;border-radius:8px;background:#ffffff">'
+                    . '<tr><td colspan="' . count($celdas) . '" style="padding:10px 12px 2px;font-size:13px;font-weight:700;color:' . self::C_NAVY . '">Acumulado del año · ' . $e($rango) . '</td></tr><tr>';
+                foreach ($celdas as [$rot, $val]) $anual .= '<td style="padding:4px 12px 10px;vertical-align:top"><div style="font-size:11px;color:' . self::C_GRIS . '">' . $e($rot) . '</div><div style="font-size:14px;font-weight:700;color:' . self::C_NAVY . ';white-space:nowrap">' . $e(self::pesos($val)) . '</div></td>';
+                $anual .= '</tr><tr><td colspan="' . count($celdas) . '" style="padding:0 12px 12px;font-size:13px"><a href="' . $e($linkA) . '" style="color:#2a65a3;font-weight:600;text-decoration:none">Ver mes a mes (PDF) →</a></td></tr></table>';
+                $anualTxt = "\n\nAcumulado del año · $rango: " . implode(' · ', array_map(fn($x) => $x[0] . ' ' . self::pesos($x[1]), $celdas)) . "\nMes a mes (PDF): $linkA";
             }
         }
         $graf = self::graficoHtml($dm['baldes'], 'Semanas de ' . $per['mes'], function ($x) use ($M) {
