@@ -11,6 +11,11 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.74', '2026-12-30', 'Mail de honorarios', [
+            'En Honorarios se cargan una vez el día de vencimiento y los datos bancarios (titular, CUIT, banco, CBU / CVU y alias), más un texto opcional.',
+            'Cada cliente tiene un botón «Enviar» (y en su cuenta corriente, «Enviarme una prueba»). El mail lleva el honorario del mes, los cargos extra, lo de los clientes incluidos en su fee y el saldo anterior (deuda o a favor), con el total a pagar, el vencimiento y los datos para transferir.',
+            '«Enviar mails de honorarios» los manda juntos a todos los que tienen algo a pagar, todavía no lo recibieron este mes y no tienen el fee pagado. Cada envío queda registrado («enviado dd/mm»).',
+        ]],
         ['1.73', '2026-12-30', 'Mail de recibos de sueldo', [
             'Asunto: «Recibos de sueldo · diciembre 2026 - RAZÓN SOCIAL».',
             'Cuerpo: «Hola <cliente>, Compartimos los recibos de sueldo período diciembre 2026.»',

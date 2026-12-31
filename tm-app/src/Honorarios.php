@@ -35,6 +35,125 @@ final class Honorarios
             cliente_id INT PRIMARY KEY, incluido_en INT NOT NULL, usuario VARCHAR(120) NULL, creado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             KEY ix_en (incluido_en)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        Db::exec("CREATE TABLE IF NOT EXISTS hon_envios (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            cliente_id INT NOT NULL, mes CHAR(7) NOT NULL, enviado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            para VARCHAR(400) NULL, total DECIMAL(16,2) NULL, usuario VARCHAR(120) NULL,
+            KEY ix_cm (cliente_id, mes)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    }
+
+    // ---------- Mail de honorarios ----------
+
+    public const CONFIG_DEF = ['dia_vto' => 10, 'titular' => '', 'cuit' => '', 'banco' => '', 'cbu' => '', 'alias' => '', 'nota' => ''];
+
+    /** Vencimiento y datos bancarios para el mail de honorarios (Ajustes). */
+    public static function config(): array
+    {
+        $r = Db::one("SELECT valor FROM ajustes WHERE clave='hon_mail'");
+        $c = $r ? (json_decode((string)$r['valor'], true) ?: []) : [];
+        return array_merge(self::CONFIG_DEF, array_intersect_key($c, self::CONFIG_DEF));
+    }
+
+    public static function guardarConfig(array $d): void
+    {
+        $c = self::CONFIG_DEF;
+        foreach ($c as $k => $v) if (isset($d[$k])) $c[$k] = $k === 'dia_vto' ? max(1, min(28, (int)$d[$k])) : mb_substr(trim((string)$d[$k]), 0, $k === 'nota' ? 300 : 120);
+        $c['cbu'] = preg_replace('/\D/', '', $c['cbu']);
+        if ($c['cbu'] !== '' && strlen($c['cbu']) !== 22) throw new \RuntimeException('El CBU / CVU tiene que tener 22 números.');
+        Db::exec("REPLACE INTO ajustes (clave, valor) VALUES ('hon_mail', ?)", [json_encode($c, JSON_UNESCAPED_UNICODE)]);
+    }
+
+    /** Vencimiento del honorario de un mes (día configurado de ese mes). */
+    public static function vencimiento(string $mes): string
+    {
+        return $mes . '-' . sprintf('%02d', self::config()['dia_vto']);
+    }
+
+    /**
+     * Lo que se le cobra a un cliente en un mes, sumando a los clientes incluidos en su fee:
+     * honorario del mes, cargos extra del mes y saldo anterior (deuda o saldo a favor al cierre del mes anterior).
+     * @return array{lineas: array<int,array{0:string,1:float}>, incluye: string[], mes: float, anterior: float, total: float}
+     */
+    public static function aCobrar(int $cid, string $mes): array
+    {
+        self::asegurarTablas();
+        self::generar(null, date('Y-m'));
+        $ids = array_merge([$cid], array_map(fn($x) => (int)$x['id'], self::incluidos($cid)));
+        $finAnt = date('Y-m-t', strtotime($mes . '-01 -1 month'));
+        $lineas = []; $mesT = 0.0; $ant = 0.0; $incluye = [];
+        foreach ($ids as $i => $id) {
+            $nom = (string)(Db::one('SELECT razon_social FROM clientes WHERE id=?', [$id])['razon_social'] ?? '');
+            $suf = $i ? ' · ' . $nom : '';
+            $hon = (float)(Db::one("SELECT COALESCE(SUM(importe),0) s FROM hon_movimientos WHERE cliente_id=? AND mes=? AND tipo='honorario'", [$id, $mes])['s']);
+            if ($mes > date('Y-m') && ($f = self::fee($id, $mes))) $hon = $f;   // mes futuro: proyectado
+            if ($hon > 0.004) { $lineas[] = ['Honorarios ' . self::mesTexto($mes) . $suf, $hon]; $mesT += $hon; }
+            elseif ($i) $incluye[] = $nom;
+            foreach (Db::all("SELECT concepto, importe FROM hon_movimientos WHERE cliente_id=? AND mes=? AND tipo='cargo' AND importe>0 ORDER BY fecha, id", [$id, $mes]) as $x) {
+                $lineas[] = [$x['concepto'] . $suf, (float)$x['importe']]; $mesT += (float)$x['importe'];
+            }
+            $ant += self::saldo($id, $finAnt);
+        }
+        $ant = round($ant, 2);
+        return ['lineas' => $lineas, 'incluye' => $incluye, 'mes' => round($mesT, 2), 'anterior' => $ant, 'total' => round(max(0, $mesT + $ant), 2)];
+    }
+
+    public static function ultimoEnvio(int $cid, string $mes): ?array
+    {
+        self::asegurarTablas();
+        return Db::one('SELECT enviado, para, total FROM hon_envios WHERE cliente_id=? AND mes=? ORDER BY id DESC LIMIT 1', [$cid, $mes]);
+    }
+
+    /**
+     * Manda el mail de honorarios del mes al cliente (a los mails de reportes) o, si viene $para, solo ahí como prueba.
+     * @return array{para:string, total:float}
+     */
+    public static function enviarMail(int $cid, string $mes, string $usuario, ?string $para = null): array
+    {
+        self::asegurarTablas();
+        $c = Db::one('SELECT id, razon_social FROM clientes WHERE id=?', [$cid]);
+        if (!$c) throw new \RuntimeException('Cliente inexistente.');
+        if (self::incluidoEn($cid)) throw new \RuntimeException("{$c['razon_social']} está incluido en el fee de otro cliente: el mail se manda a ese.");
+        $mails = $para !== null ? [$para] : Acceso::emailsReporte($cid);
+        if (!$mails) throw new \RuntimeException("{$c['razon_social']} no tiene email cargado.");
+        $a = self::aCobrar($cid, $mes);
+        if ($a['total'] <= 0.004) throw new \RuntimeException("{$c['razon_social']} no tiene nada a pagar en " . self::mesTexto($mes) . '.');
+        $cfg = self::config();
+        $fmt = fn($v) => "$\u{00A0}" . number_format((float)$v, 2, ',', '.');   // espacio que no corta: «$ 180.000,00» en una línea
+        $datos = [];
+        foreach ($a['lineas'] as [$rot, $v]) { $k = $rot; for ($n = 2; isset($datos[$k]); $n++) $k = "$rot ($n)"; $datos[$k] = $fmt($v); }
+        if (abs($a['anterior']) > 0.5) $datos[$a['anterior'] > 0 ? 'Saldo anterior pendiente' : 'Saldo a favor'] = ($a['anterior'] < 0 ? '−' : '') . $fmt(abs($a['anterior']));
+        $datos['Total a pagar'] = $fmt($a['total']);
+        $venc = self::vencimiento($mes);
+        $datos['Vencimiento'] = date('d/m/Y', strtotime($venc));
+        $e = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
+        $banco = array_filter(['Titular' => $cfg['titular'], 'CUIT' => $cfg['cuit'], 'Banco' => $cfg['banco'], 'CBU / CVU' => $cfg['cbu'], 'Alias' => $cfg['alias']], fn($v) => $v !== '');
+        $html = '';
+        if ($banco) {
+            $html = '<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:0 0 18px;border:1px solid #cfe0f1;background:#f3f8fd;border-radius:8px">'
+                  . '<tr><td colspan="2" style="padding:10px 14px 4px;font-size:13px;font-weight:700;color:#1f5596">Datos para la transferencia</td></tr>';
+            foreach ($banco as $k => $v) $html .= '<tr><td style="padding:3px 6px 3px 14px;font-size:13px;color:#5b6875;width:90px">' . $e($k) . '</td><td style="padding:3px 14px 3px 6px;font-size:14px;color:#13283f;font-weight:600">' . $e($v) . '</td></tr>';
+            $html .= '<tr><td colspan="2" style="height:8px"></td></tr></table>';
+        }
+        $txtBanco = $banco ? "Datos para la transferencia:\n" . implode("\n", array_map(fn($k, $v) => "$k: $v", array_keys($banco), $banco)) : '';
+        $par = ['Te enviamos el detalle de los honorarios de ' . self::mesTexto($mes) . '. El total a pagar es de ' . $fmt($a['total']) . ', con vencimiento el ' . date('d/m/Y', strtotime($venc)) . '.'];
+        if ($a['incluye']) $par[] = 'Incluye también a ' . implode(', ', $a['incluye']) . '.';
+        if ($cfg['nota'] !== '') $par[] = $cfg['nota'];
+        $asunto = 'Honorarios ' . self::mesTexto($mes) . ' - ' . $c['razon_social'];
+        Correo::html(implode(', ', $mails), ($para !== null ? '[Prueba] ' : '') . $asunto, [
+            'titulo' => 'Honorarios ' . self::mesTexto($mes),
+            'preencabezado' => 'Total a pagar: ' . $fmt($a['total']) . ' · vence el ' . date('d/m/Y', strtotime($venc)) . '.',
+            'saludo' => 'Hola ' . EnvioEvolucion::nombre((string)$c['razon_social']) . ',',
+            'parrafos' => $par,
+            'datos' => $datos, 'datos_ancho' => 140,
+            'extra_html' => $html, 'extra_texto' => $txtBanco,
+            'nota' => 'Si ya hiciste el pago, no tengas en cuenta este mensaje.',
+        ]);
+        if ($para === null) {
+            Db::exec('INSERT INTO hon_envios (cliente_id, mes, para, total, usuario) VALUES (?,?,?,?,?)', [$cid, $mes, mb_substr(implode(', ', $mails), 0, 400), $a['total'], $usuario]);
+            Db::log('honorarios_mail', $cid, true, 'Honorarios ' . $mes . ' a ' . implode(', ', $mails) . ' · ' . $fmt($a['total']) . ' · por ' . $usuario);
+        }
+        return ['para' => implode(', ', $mails), 'total' => $a['total']];
     }
 
     /** Cliente en cuyo fee está incluido este (id y razón social), o null. */

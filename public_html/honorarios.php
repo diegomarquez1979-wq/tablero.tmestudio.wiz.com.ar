@@ -28,6 +28,25 @@ $volver = fn() => 'honorarios.php?' . http_build_query(array_filter(['m' => $mes
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     Auth::checkCsrf();
     $acc = (string)($_POST['accion'] ?? '');
+    // Mail de honorarios: configuración y envío a todos (no son de un cliente)
+    if ($acc === 'hon_config' || $acc === 'mail_todos') {
+        try {
+            if ($acc === 'hon_config') { H::guardarConfig($_POST); $_SESSION['flash_msg'] = 'Vencimiento y datos bancarios guardados.'; }
+            else {
+                @set_time_limit(300);
+                $ok = []; $mal = [];
+                foreach (H::resumenMes($mes) as $f) {
+                    if (in_array($f['estado'], ['sin_fee', 'incluido'], true) || $f['pago_mes'] || H::ultimoEnvio((int)$f['id'], $mes)) continue;
+                    if (H::aCobrar((int)$f['id'], $mes)['total'] <= 0.004) continue;
+                    try { H::enviarMail((int)$f['id'], $mes, (string)$user['nombre']); $ok[] = $f['razon_social']; }
+                    catch (Throwable $e) { $mal[] = $f['razon_social'] . ': ' . $e->getMessage(); }
+                }
+                $_SESSION['flash_msg'] = $ok ? count($ok) . ' mail' . (count($ok) > 1 ? 's' : '') . ' de honorarios enviados.' : 'No había mails para enviar (ya enviados, pagados o sin nada a pagar).';
+                if ($mal) $_SESSION['flash_err'] = 'No se enviaron: ' . implode(' · ', $mal);
+            }
+        } catch (Throwable $e) { $_SESSION['flash_err'] = $e->getMessage(); }
+        header('Location: honorarios.php?m=' . $mes); exit;
+    }
     $cid = (int)($_POST['cliente_id'] ?? 0);
     $c = Db::one('SELECT razon_social FROM clientes WHERE id=?', [$cid]);
     try {
@@ -60,6 +79,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($acc === 'quitar_inclusion') {
             H::quitarInclusion($cid);
             $_SESSION['flash_msg'] = "{$c['razon_social']} ya no está incluido en otro fee.";
+        } elseif ($acc === 'mail' || $acc === 'mail_prueba') {
+            $yo = $acc === 'mail_prueba' ? (string)(Db::one('SELECT email FROM usuarios WHERE id=?', [(int)$user['uid']])['email'] ?? '') : null;
+            if ($acc === 'mail_prueba' && $yo === '') throw new RuntimeException('Tu usuario no tiene email.');
+            $r = H::enviarMail($cid, $mes, $u, $yo);
+            $_SESSION['flash_msg'] = ($yo ? 'Prueba enviada a ' : "{$c['razon_social']}: honorarios de " . H::mesTexto($mes) . ' enviados a ') . $r['para'] . ' (' . $fmt($r['total']) . ').';
         } elseif ($acc === 'borrar') {
             H::borrar($cid, (int)($_POST['mov_id'] ?? 0));
             $_SESSION['flash_msg'] = 'Movimiento borrado.';
@@ -125,13 +149,35 @@ layout_top('Honorarios', $user); ?>
   <div><span>Deuda total de clientes</span><b style="color:<?= $deuda > 0 ? 'var(--red)' : 'inherit' ?>"><?= $fmt($deuda) ?></b></div>
   <div><span>Clientes atrasados</span><b><?= $atrasados ?></b> <span style="display:inline">de <?= count($conFee) ?> con fee</span></div>
 </div>
+<?php $cfgH = H::config(); $sinBanco = $cfgH['cbu'] === '' && $cfgH['alias'] === ''; ?>
+<details class="card" style="margin:0 0 14px"<?= $sinBanco ? ' open' : '' ?>>
+  <summary style="cursor:pointer;font-weight:700">Mail de honorarios · vencimiento y datos bancarios<?php if (!$sinBanco): ?> <span class="cuit" style="display:inline;font-weight:400">· vence el día <?= (int)$cfgH['dia_vto'] ?> · <?= h($cfgH['alias'] ?: $cfgH['cbu']) ?></span><?php endif ?></summary>
+  <form method="post" class="form-mov" style="margin-top:12px"><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="m" value="<?= h($mes) ?>"><input type="hidden" name="accion" value="hon_config">
+    <label>Vence el día<input name="dia_vto" type="number" min="1" max="28" value="<?= (int)$cfgH['dia_vto'] ?>"></label>
+    <label>Titular de la cuenta<input name="titular" value="<?= h($cfgH['titular']) ?>"></label>
+    <label>CUIT<input name="cuit" value="<?= h($cfgH['cuit']) ?>"></label>
+    <label>Banco<input name="banco" value="<?= h($cfgH['banco']) ?>"></label>
+    <label>CBU / CVU<input name="cbu" inputmode="numeric" value="<?= h($cfgH['cbu']) ?>"></label>
+    <label>Alias<input name="alias" value="<?= h($cfgH['alias']) ?>"></label>
+    <label style="grid-column:1/-1">Texto adicional (opcional)<input name="nota" value="<?= h($cfgH['nota']) ?>" placeholder="Ej.: Enviá el comprobante de la transferencia por WhatsApp."></label>
+    <button type="submit" style="grid-column:1/-1">Guardar</button>
+  </form>
+  <p class="nota" style="margin:8px 0 0">El mail lleva el honorario del mes, los cargos extra, lo de los clientes incluidos en su fee y el saldo anterior (deuda o a favor), con el total, el vencimiento (este día del mes) y estos datos para transferir. Va a los mails de reportes del cliente.</p>
+</details>
+<?php if ($mes <= date('Y-m', strtotime('+1 month'))): ?>
+<form method="post" style="margin:0 0 12px" onsubmit="return confirm('¿Mandar el mail de honorarios de <?= h(H::mesTexto($mes)) ?> a todos los que tienen algo a pagar y todavía no lo recibieron ni pagaron el mes?')">
+  <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="m" value="<?= h($mes) ?>"><input type="hidden" name="accion" value="mail_todos">
+  <button class="btn"<?= $sinBanco ? ' disabled title="Cargá primero los datos bancarios"' : '' ?>><?= icono('mail', 16) ?>Enviar mails de honorarios de <?= h(H::mesTexto($mes)) ?></button>
+  <span class="cuit" style="display:inline;margin-left:8px">Solo a los que todavía no lo recibieron este mes y no tienen el fee pagado.</span>
+</form>
+<?php endif ?>
 <p style="margin:0 0 10px;font-size:13.5px">Ver:
   <?php foreach (['' => 'Todos', 'deben' => 'Los que deben', 'atrasado' => 'Atrasados', 'al_dia' => 'Al día', 'sin_fee' => 'Sin fee', 'incluido' => 'Incluidos en otro fee'] as $k => $l): ?>
     <a href="?m=<?= h($mes) ?><?= $k ? '&amp;f=' . $k : '' ?>" style="margin-right:10px;<?= $filtro === $k ? 'font-weight:700' : '' ?>"><?= $l ?></a>
   <?php endforeach ?></p>
 <div class="tabla"><div class="scroll">
 <table class="hon">
-  <thead><tr><th>Cliente</th><th class="num">Honorario del mes</th><th>Fee pagado</th><th class="num">Extras</th><th class="num">Cobrado</th><th class="num">Saldo</th></tr></thead>
+  <thead><tr><th>Cliente</th><th class="num">Honorario del mes</th><th>Fee pagado</th><th class="num">Extras</th><th class="num">Cobrado</th><th class="num">Saldo</th><th>Mail</th></tr></thead>
   <tbody>
   <?php foreach ($filas as $f): [$etq, $cls] = H::ESTADOS[$f['estado']]; ?>
     <tr>
@@ -160,9 +206,15 @@ layout_top('Honorarios', $user); ?>
       <td class="num"><?= $f['pagado'] > 0 ? $fmt($f['pagado']) : '—' ?><?php if ($f['ultimo_pago']): ?><div class="cuit">último: <?= h(date('d/m/Y', strtotime($f['ultimo_pago']['fecha']))) ?></div><?php endif ?></td>
       <td class="num"><?php if ($f['estado'] === 'incluido'): ?><span class="tag <?= $cls ?>">Incluido</span><?php elseif ($f['estado'] === 'sin_fee'): ?><span class="tag <?= $cls ?>"><?= $etq ?></span><?php else: ?><b style="color:<?= $f['saldo'] > 0.5 ? 'var(--red)' : ($f['saldo'] < -0.5 ? '#1a7e44' : 'inherit') ?>"><?= $f['saldo'] < -0.5 ? '−' . $fmt(-$f['saldo']) : $fmt(max(0, $f['saldo'])) ?></b>
         <div style="margin-top:3px"><span class="tag <?= $cls ?>"><?= $etq ?></span><?php if ($f['meses'] >= 1.5): ?> <span class="cuit"><?= number_format($f['meses'], 1, ',', '') ?> meses</span><?php endif ?></div><?php endif ?></td>
+      <td><?php if (!in_array($f['estado'], ['sin_fee', 'incluido'], true)): $envH = H::ultimoEnvio((int)$f['id'], $mes); ?>
+        <form method="post"<?= $envH ? ' onsubmit="return confirm(\'Ya se envió el ' . date('d/m', strtotime($envH['enviado'])) . '. ¿Reenviar?\')"' : '' ?>><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="m" value="<?= h($mes) ?>"><input type="hidden" name="volver" value="lista">
+          <input type="hidden" name="accion" value="mail"><input type="hidden" name="cliente_id" value="<?= (int)$f['id'] ?>">
+          <button class="<?= $envH ? 'link-btn' : 'btn-sec' ?>" style="white-space:nowrap"<?= $sinBanco ? ' disabled' : '' ?>><?= $envH ? 'Reenviar' : 'Enviar' ?></button>
+          <?php if ($envH): ?><div class="cuit">enviado <?= h(date('d/m', strtotime($envH['enviado']))) ?></div><?php endif ?></form>
+      <?php endif ?></td>
     </tr>
   <?php endforeach ?>
-  <?php if (!$filas): ?><tr><td colspan="6" style="text-align:center;color:var(--mut);padding:24px">No hay clientes para mostrar.</td></tr><?php endif ?>
+  <?php if (!$filas): ?><tr><td colspan="7" style="text-align:center;color:var(--mut);padding:24px">No hay clientes para mostrar.</td></tr><?php endif ?>
   </tbody>
 </table>
 </div></div>
@@ -226,6 +278,25 @@ layout_top('Honorarios', $user); ?>
       <button type="submit" style="grid-column:1/-1">Registrar</button>
     </form>
   </div>
+
+  <?php if (!H::incluidoEn($id)): $acH = H::aCobrar($id, $mes); $envH = H::ultimoEnvio($id, $mes); $cfgH = H::config(); ?>
+  <div class="card" style="margin-top:14px">
+    <h3 style="margin:0 0 8px">Mail de honorarios · <?= h(H::mesTexto($mes)) ?></h3>
+    <table style="font-size:13.5px;width:100%"><tbody>
+      <?php foreach ($acH['lineas'] as [$rot, $v]): ?><tr><td><?= h($rot) ?></td><td class="num"><?= $fmt($v) ?></td></tr><?php endforeach ?>
+      <?php if (abs($acH['anterior']) > 0.5): ?><tr><td><?= $acH['anterior'] > 0 ? 'Saldo anterior pendiente' : 'Saldo a favor' ?></td><td class="num"><?= $acH['anterior'] < 0 ? '−' : '' ?><?= $fmt(abs($acH['anterior'])) ?></td></tr><?php endif ?>
+      <tr><td><b>Total a pagar</b></td><td class="num"><b><?= $fmt($acH['total']) ?></b></td></tr>
+      <tr><td>Vencimiento</td><td class="num"><?= h(date('d/m/Y', strtotime(H::vencimiento($mes)))) ?></td></tr>
+    </tbody></table>
+    <?php if ($acH['incluye']): ?><p class="nota" style="margin:6px 0 0">Incluye también a <?= h(implode(', ', $acH['incluye'])) ?>.</p><?php endif ?>
+    <form method="post" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="m" value="<?= h($mes) ?>"><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="cliente_id" value="<?= $id ?>">
+      <button name="accion" value="mail"<?= $acH['total'] <= 0 || ($cfgH['cbu'] === '' && $cfgH['alias'] === '') ? ' disabled' : '' ?><?= $envH ? ' onclick="return confirm(\'Ya se envió el ' . date('d/m', strtotime($envH['enviado'])) . '. ¿Reenviar?\')"' : '' ?>><?= $envH ? 'Reenviar' : 'Enviar' ?> al cliente</button>
+      <button name="accion" value="mail_prueba" class="btn-sec"<?= $acH['total'] <= 0 ? ' disabled' : '' ?>>Enviarme una prueba</button>
+    </form>
+    <p class="nota" style="margin:6px 0 0"><?= $envH ? 'Enviado el ' . h(date('d/m/Y H:i', strtotime($envH['enviado']))) . ' a ' . h($envH['para']) . '.' : 'Va a: ' . (($mm = TM\Acceso::emailsReporte($id)) ? h(implode(', ', $mm)) : 'el cliente no tiene email cargado') . '.' ?>
+      <?php if ($cfgH['cbu'] === '' && $cfgH['alias'] === ''): ?> Falta cargar los datos bancarios en <a href="honorarios.php?m=<?= h($mes) ?>">Honorarios</a>.<?php endif ?></p>
+  </div>
+  <?php endif ?>
 
   <?php $enW = H::incluidoEn($id); $incW = H::incluidos($id); ?>
   <div class="card" style="margin-top:14px">
