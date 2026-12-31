@@ -11,6 +11,11 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.75', '2026-12-30', 'Compartir el resumen por WhatsApp', [
+            'En el resumen del cliente, al lado de «Descargar PDF», está «Compartir por WhatsApp» con tres opciones:',
+            '«Enviar el PDF»: abre el Compartir de Windows con el PDF adjunto; elegís WhatsApp (la app de la PC) y el chat o grupo del cliente.',
+            '«Mandar el link · WhatsApp de la PC» o «· WhatsApp Web»: abre WhatsApp con el mensaje y un link al PDF que el cliente abre sin ingresar al portal. El link va firmado y vence a los 30 días.',
+        ]],
         ['1.74', '2026-12-30', 'Mail de honorarios', [
             'En Honorarios se cargan una vez el día de vencimiento y los datos bancarios (titular, CUIT, banco, CBU / CVU y alias), más un texto opcional.',
             'Cada cliente tiene un botón «Enviar» (y en su cuenta corriente, «Enviarme una prueba»). El mail lleva el honorario del mes, los cargos extra, lo de los clientes incluidos en su fee y el saldo anterior (deuda o a favor), con el total a pagar, el vencimiento y los datos para transferir.',

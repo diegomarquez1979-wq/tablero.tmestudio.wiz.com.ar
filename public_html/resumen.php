@@ -182,6 +182,48 @@ layout_top('Resumen impositivo', $user); ?>
   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
     <?php if (!$esCli): ?><a class="btn btn-sec" href="facturacion.php?id=<?= $id ?>&amp;vista=mensual">Evolución de facturación</a><?php endif ?>
     <?php if ($r): ?><a class="btn" href="reporte.php?id=<?= $id ?>&amp;p=<?= h($r['periodo']) ?>"><?= icono('pdf', 16) ?>Descargar PDF</a><?php endif ?>
+    <?php if ($r && !$esCli):
+      // Compartir por WhatsApp: el PDF directo (Compartir de Windows → WhatsApp de la PC) o un link firmado que vence en 30 días
+      $venceL = strtotime('+30 days 23:59:59');
+      $linkPdf = 'https://' . ($_SERVER['HTTP_HOST'] ?? 'clientes.tmestudio.com.ar') . '/compartido.php?' . http_build_query(['c' => $id, 'p' => $r['periodo'], 'v' => $venceL, 't' => TM\Crypto::firmar("resumen|$id|{$r['periodo']}|$venceL")]);
+      $cliWa = Db::one('SELECT razon_social FROM clientes WHERE id=?', [$id]);
+      $txtWa = 'Hola ' . TM\EnvioEvolucion::nombre((string)($cliWa['razon_social'] ?? '')) . ', te compartimos tu resumen impositivo de cierre de ' . mb_strtolower(TM\Resumen::mesCierre($r['periodo'])) . '.';
+    ?>
+    <details class="wa-menu">
+      <summary class="btn btn-sec"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.4.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.1-1.2l-.4-.2z"/></svg>Compartir por WhatsApp</summary>
+      <div class="wa-op">
+        <button type="button" id="wa-pdf"><b>Enviar el PDF</b><span>Abre «Compartir» de la PC: elegí WhatsApp y el chat o grupo. El PDF va adjunto.</span></button>
+        <a href="whatsapp://send?text=<?= h(rawurlencode($txtWa . ' Lo podés ver acá: ' . $linkPdf)) ?>"><b>Mandar el link · WhatsApp de la PC</b><span>Abre la app de WhatsApp con el mensaje y el link al PDF (vence el <?= date('d/m', $venceL) ?>).</span></a>
+        <a href="https://web.whatsapp.com/send?text=<?= h(rawurlencode($txtWa . ' Lo podés ver acá: ' . $linkPdf)) ?>" target="whatsapp"><b>Mandar el link · WhatsApp Web</b><span>Lo mismo, en la pestaña de WhatsApp Web.</span></a>
+      </div>
+    </details>
+    <style>
+      .wa-menu { position:relative } .wa-menu summary { list-style:none; cursor:pointer; display:inline-flex; align-items:center; gap:6px } .wa-menu summary::-webkit-details-marker { display:none }
+      .wa-menu summary svg { color:#1f9d55 }
+      .wa-op { position:absolute; right:0; top:calc(100% + 6px); z-index:30; width:320px; background:#fff; border:1px solid var(--line); border-radius:10px; box-shadow:0 10px 28px rgba(16,24,40,.16); padding:6px }
+      .wa-op a, .wa-op button { display:block; width:100%; text-align:left; background:none; border:0; border-radius:7px; padding:9px 10px; color:var(--tx); text-decoration:none; cursor:pointer; height:auto; min-height:0; font:inherit }
+      .wa-op a:hover, .wa-op button:hover { background:#f3f7f4 }
+      .wa-op b { display:block; font-size:14px } .wa-op span { display:block; font-size:12px; color:var(--mut); font-weight:400; white-space:normal; margin-top:2px }
+    </style>
+    <script>
+    (function () {
+      const b = document.getElementById('wa-pdf');
+      const pdfUrl = <?= json_encode('reporte.php?id=' . $id . '&p=' . $r['periodo']) ?>, texto = <?= json_encode($txtWa, JSON_UNESCAPED_UNICODE) ?>, link = <?= json_encode($linkPdf) ?>;
+      b.addEventListener('click', async () => {
+        const viejo = b.querySelector('b').textContent; b.querySelector('b').textContent = 'Preparando el PDF…';
+        try {
+          const res = await fetch(pdfUrl, {credentials: 'same-origin'});
+          const nom = (res.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/);
+          const file = new File([await res.blob()], nom ? nom[1] : 'Resumen impositivo.pdf', {type: 'application/pdf'});
+          if (navigator.canShare && navigator.canShare({files: [file]})) { await navigator.share({files: [file], text: texto}); }
+          else { alert('Este navegador no permite compartir archivos. Se abre WhatsApp con el link al PDF.'); location.href = 'whatsapp://send?text=' + encodeURIComponent(texto + ' Lo podés ver acá: ' + link); }
+        } catch (e) { if (e && e.name !== 'AbortError') alert('No se pudo compartir: ' + e.message); }
+        b.querySelector('b').textContent = viejo;
+        b.closest('details').open = false;
+      });
+    })();
+    </script>
+    <?php endif ?>
   </div>
 </div>
 

@@ -40,6 +40,12 @@ final class Crypto
         return self::$key;
     }
 
+    /** Firma corta (HMAC con la clave maestra) para links públicos que vencen, p. ej. el PDF compartido por WhatsApp. */
+    public static function firmar(string $dato): string
+    {
+        return substr(rtrim(strtr(base64_encode(hash_hmac('sha256', $dato, self::key(), true)), '+/', '-_'), '='), 0, 32);
+    }
+
     public static function encrypt(string $plain): string
     {
         $iv = random_bytes(12);
