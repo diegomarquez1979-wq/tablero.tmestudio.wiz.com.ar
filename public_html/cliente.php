@@ -469,7 +469,6 @@ if (!$esCli):
           <button type="submit" class="btn<?= $tw['estado'] === 'enviada' ? ' btn-sec' : '' ?>" title="Manda el resumen con el PDF a los mails del cliente y deja la tanda 4 como enviada"><?= icono('mail', 15) ?><?= $tw['estado'] === 'enviada' ? 'Reenviar por email' : 'Compartir por email' ?></button></form>
         <?php endif ?>
         </div>
-        <a class="link-btn" href="cierre.php?m=<?= h($mesW) ?>" style="width:100%">Cierre del mes de todos los clientes</a>
       </div>
     <?php endif ?>
   </div>
