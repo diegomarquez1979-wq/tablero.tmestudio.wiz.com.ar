@@ -260,7 +260,7 @@ final class Drive
                     $lista = self::listar($sub['id'], $pref . ' / ' . $sub['name'], 2, $desde);
                     $validos = count(array_filter($lista, fn($f) => Liquidaciones::nombre($f['name']) || preg_match('/aviso|deuda/i', $f['name']) || Liquidaciones::esRecibo($f['name'], $f['carpeta'])));
                     $diag[] = "«{$sub['name']}»: " . count($lista) . ' archivo(s), ' . $validos . ' con el formato IMPUESTO-CUIT-DDJJ|VEP-MMAA.pdf'
-                        . (count($lista) > $validos ? ' (los demás se ignoran: p. ej. «' . current(array_filter(array_column($lista, 'name'), fn($n) => !Liquidaciones::nombre($n) && !preg_match('/aviso|deuda/i', $n) && !preg_match('/^\d{11}(\s*-?\s*SAC)?\.pdf$/i', $n))) . '»)' : '');
+                        . (count($lista) > $validos ? ' (los demás se ignoran: p. ej. «' . current(array_filter(array_column($lista, 'name'), fn($n) => !Liquidaciones::nombre($n) && !preg_match('/aviso|deuda/i', $n) && !preg_match('/^\d{11}(\s*-?\s*SAC|\s*-\s*[12])?\.pdf$/i', $n))) . '»)' : '');
                     foreach ($lista as $f) $archivos[] = $f + ['raiz' => 'comprobantes'];
                 }
             } catch (\Throwable $e) {
@@ -269,7 +269,9 @@ final class Drive
         }
         $hechos = [];
         // Se saltean los ya cargados; los ignorados o con error se reintentan si el lector se actualizó desde entonces
-        foreach (Db::all("SELECT file_id, modificado FROM drive_archivos WHERE (estado='ok' AND NOT (COALESCE(lector,0) < 3 AND nombre REGEXP '^IIBB-[0-9]{11}-(VEP|PAGO)') AND NOT (COALESCE(lector,0) < 7 AND nombre REGEXP '^[Cc][Mm][Mm]-[0-9]{11}-[Dd][Dd][Jj][Jj]')) OR lector >= ?", [self::LECTOR]) as $r) $hechos[$r['file_id'] . '|' . $r['modificado']] = true;
+        // Ya procesados: mismo archivo y misma versión. Uno ignorado que se movió de carpeta (p. ej. un recibo al que se le
+        // agregó la carpeta del año en Sueldos) se vuelve a leer, aunque Drive no cambie la fecha de modificación.
+        foreach (Db::all("SELECT file_id, modificado, IF(estado='ignorado', carpeta, NULL) AS carpeta FROM drive_archivos WHERE (estado='ok' AND NOT (COALESCE(lector,0) < 3 AND nombre REGEXP '^IIBB-[0-9]{11}-(VEP|PAGO)') AND NOT (COALESCE(lector,0) < 7 AND nombre REGEXP '^[Cc][Mm][Mm]-[0-9]{11}-[Dd][Dd][Jj][Jj]')) OR lector >= ?", [self::LECTOR]) as $r) $hechos[$r['file_id'] . '|' . $r['modificado']] = $r['carpeta'];
         // VEP que quedaron sin importe (leídos con un lector viejo): se vuelven a leer una vez por versión del lector
         foreach (Db::all("SELECT DISTINCT cliente_id FROM obligacion_pagos WHERE importe IS NULL") as $r) {
             $cid = (int)$r['cliente_id'];
@@ -281,7 +283,11 @@ final class Drive
                 if ($f && (int)$f['lector'] < self::LECTOR) unset($hechos[$f['file_id'] . '|' . $f['modificado']]);
             }
         }
-        $nuevos = array_values(array_filter($archivos, fn($f) => !isset($hechos[$f['id'] . '|' . $f['modifiedTime']])));
+        $nuevos = array_values(array_filter($archivos, function ($f) use ($hechos) {
+            $k = $f['id'] . '|' . $f['modifiedTime'];
+            if (!array_key_exists($k, $hechos)) return true;
+            return $hechos[$k] !== null && $hechos[$k] !== mb_substr((string)$f['carpeta'], 0, 300);
+        }));
         usort($nuevos, fn($a, $b) => strcmp($a['modifiedTime'], $b['modifiedTime']));
 
         $res = ['diag' => $diag, 'nuevos' => count($nuevos), 'ok' => 0, 'error' => 0, 'ignorado' => 0, 'pendientes' => 0, 'lineas' => [], 'clientes_nuevos' => []];
@@ -310,7 +316,7 @@ final class Drive
                     $cuitCli = Ingesta::cuitDeCarpeta($f['carpeta']);
                     $clienteId = $cuitCli ? (int)(Db::one('SELECT id FROM clientes WHERE cuit=?', [$cuitCli])['id'] ?? 0) ?: null : null;
                     $perR = Liquidaciones::periodoDeCarpeta($f['carpeta']);
-                    if (!$clienteId || !$perR) { $estado = 'ignorado'; $detalle = 'Recibo de haberes: no se reconoce el cliente o el mes de la carpeta (… / Sueldos / AAAA / MM-Mes).'; }
+                    if (!$clienteId || !$perR) { $estado = 'ignorado'; $detalle = 'Recibo de sueldo: ' . (!$clienteId ? 'no se reconoce el cliente de la carpeta' : 'falta el año o el mes en la carpeta') . ' (va en … / Sueldos / AAAA / MM-Mes, p. ej. Sueldos / 2026 / 12-Dic).'; }
                     else $detalle = (Liquidaciones::esReciboSac($f['name']) ? 'Recibo SAC' : (($q = Liquidaciones::quincenaRecibo($f['name'])) ? "Recibo {$q}ª quincena" : 'Recibo de haberes')) . ' · CUIL ' . substr($f['name'], 0, 11) . ' · ' . Obligaciones::etiquetaPeriodo($perR);
                 } elseif (($f['raiz'] ?? '') === 'comprobantes' && !Liquidaciones::nombre($f['name']) && empty($f['planes']) && empty($f['pagos']) && !preg_match('/aviso|deuda|consultaveps|facilidad/i', $f['name'])) {
                     $estado = 'ignorado';
