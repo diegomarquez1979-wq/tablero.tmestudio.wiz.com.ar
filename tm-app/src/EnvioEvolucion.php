@@ -173,7 +173,7 @@ final class EnvioEvolucion
     {
         $e = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
         $th = 'padding:8px 6px 6px;font-size:10.5px;color:' . self::C_GRIS . ';font-weight:600;text-transform:uppercase;letter-spacing:.2px;line-height:1.25;border-bottom:1px solid #e1e8ef';
-        $h = '<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:6px 0 18px;background:#f5f8fb;border:1px solid #e1e8ef;border-radius:8px">'
+        $h = '<table role="presentation" cellpadding="0" cellspacing="0" width="100%" class="tm-chica" style="margin:6px 0 18px;background:#f5f8fb;border:1px solid #e1e8ef;border-radius:8px">'
            . '<tr><td style="' . $th . ';padding-left:12px"></td>';
         foreach ($cols as $k => $c) $h .= '<td align="right" style="' . $th . ($k === count($cols) - 1 ? ';padding-right:12px' : '') . '">' . $e($c['t1']) . '<br>' . $e($c['t2']) . '</td>';
         $h .= '</tr>';
@@ -316,7 +316,7 @@ final class EnvioEvolucion
                 $celdas = [[$ri ? 'Ventas brutas' : 'Ventas', $vA], [$ri ? 'Compras brutas' : 'Compras', $cA]];
                 if ($ri) $celdas[] = ['Posición IVA', (float)$da['ivaV'] - (float)$da['ivaC']];
                 $e = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
-                $anual = '<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:22px 0 18px;border:1px solid #e1e8ef;border-radius:8px;background:#ffffff">'
+                $anual = '<table role="presentation" cellpadding="0" cellspacing="0" width="100%" class="tm-chica" style="margin:22px 0 18px;border:1px solid #e1e8ef;border-radius:8px;background:#ffffff">'
                     . '<tr><td colspan="' . count($celdas) . '" style="padding:10px 12px 2px;font-size:13px;font-weight:700;color:' . self::C_NAVY . '">Acumulado del año · ' . $e($rango) . '</td></tr><tr>';
                 foreach ($celdas as [$rot, $val]) $anual .= '<td style="padding:4px 12px 10px;vertical-align:top"><div style="font-size:11px;color:' . self::C_GRIS . '">' . $e($rot) . '</div><div style="font-size:14px;font-weight:700;color:' . self::C_NAVY . ';white-space:nowrap">' . $e(self::pesos($val)) . '</div></td>';
                 $anual .= '</tr><tr><td colspan="' . count($celdas) . '" style="padding:0 12px 12px;font-size:13px"><a href="' . $e($linkA) . '" style="color:#2a65a3;font-weight:600;text-decoration:none">Ver mes a mes (PDF) →</a></td></tr></table>';

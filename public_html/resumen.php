@@ -77,9 +77,15 @@ function estado_cls(string $e): string
 function celda(string $v): string
 {
     $partes = explode("\n", $v);
-    $o = h(Planilla::aAr(array_shift($partes)));
+    $o = cts(h(Planilla::aAr(array_shift($partes))));
     foreach ($partes as $p) $o .= '<div class="sub2">' . h($p) . '</div>';
     return $o;
+}
+
+/** Envuelve los centavos de un importe para ocultarlos en el celular (el PDF los conserva). */
+function cts(string $t): string
+{
+    return preg_replace('/(\d),(\d{2})(?!\d)/', '$1<span class="cts">,$2</span>', $t);
 }
 
 layout_top('Resumen impositivo', $user); ?>
@@ -145,6 +151,11 @@ layout_top('Resumen impositivo', $user); ?>
     .hoja .estado { white-space:normal; font-size:12px; padding:3px 6px } .hoja td.c { white-space:normal }
     .hoja th, .hoja td { padding:7px 4px }
   }
+  @media (max-width:480px) {
+    .hoja .cts { display:none }
+    .hoja table { font-size:12.5px } .hoja th { font-size:11.5px }
+    .hoja th, .hoja td { padding:7px 3px }
+  }
   @media print {
     .kpis-mono, .evo-mini { display:none }
     .iva-anual { break-inside:avoid } .iva-anual .evo-sub { font-size:10px }
@@ -169,12 +180,12 @@ layout_top('Resumen impositivo', $user); ?>
 </style>
 
 <div class="barra-res">
-  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0;max-width:100%">
     <?php if (!$esCli): ?><a href="cliente.php?id=<?= $id ?>" style="display:inline-flex;align-items:center;gap:4px;text-decoration:none;font-weight:500"><?= icono('flecha', 16) ?>Volver a la ficha</a>
     <?php elseif (count($visibles) > 1): ?><a href="panel.php" style="display:inline-flex;align-items:center;gap:4px;text-decoration:none;font-weight:500"><?= icono('flecha', 16) ?>Mis cuentas</a><?php endif ?>
     <?php if (count($periodos) > 1): ?>
-      <form method="get"><input type="hidden" name="id" value="<?= $id ?>">
-        <select name="p" onchange="this.form.submit()" aria-label="Mes del resumen">
+      <form method="get" style="max-width:100%;min-width:0"><input type="hidden" name="id" value="<?= $id ?>">
+        <select name="p" style="max-width:100%" onchange="this.form.submit()" aria-label="Mes del resumen">
           <?php foreach ($periodos as $p): ?><option value="<?= h($p) ?>"<?= ($r['periodo'] ?? '') === $p ? ' selected' : '' ?>>Cierre de <?= h(TM\Resumen::mesCierre($p)) ?> · liquidación de <?= h(mb_strtolower(Planilla::etiquetaPeriodo($p))) ?></option><?php endforeach ?>
         </select></form>
     <?php endif ?>
@@ -277,7 +288,7 @@ layout_top('Resumen impositivo', $user); ?>
           <?php else: ?><td class="<?= in_array($i, $centrar, true) ? 'c' : '' ?><?= ($esDeuda && $i === $cols - 1) || (!$esDeuda && $i === 1 && $colEstado !== false && Planilla::num($v)) ? ' fuerte' : '' ?>"><?= celda($v) ?></td><?php endif ?>
         <?php endfor ?></tr>
       <?php endforeach ?>
-      <?php if ($s['total']): ?><tr class="total"><?php for ($i = 0; $i < $cols; $i++): ?><td class="<?= in_array($i, $centrar, true) ? 'c' : '' ?>"><?= h(Planilla::aAr((string)($s['total'][$i] ?? ''))) ?></td><?php endfor ?></tr><?php endif ?>
+      <?php if ($s['total']): ?><tr class="total"><?php for ($i = 0; $i < $cols; $i++): ?><td class="<?= in_array($i, $centrar, true) ? 'c' : '' ?>"><?= cts(h(Planilla::aAr((string)($s['total'][$i] ?? '')))) ?></td><?php endfor ?></tr><?php endif ?>
       </tbody>
     </table>
     <?php endif ?>

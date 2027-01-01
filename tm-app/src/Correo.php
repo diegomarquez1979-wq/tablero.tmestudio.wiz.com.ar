@@ -157,14 +157,14 @@ final class Correo
         if (!empty($m['nota'])) $t .= "\n\n" . $m['nota'];
         $t .= "\n\nTablado Marquez · Estudio Contable";
         // html (tablas e estilos en línea: es lo que respetan todos los clientes de correo)
-        $h = '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . $e($m['titulo'] ?? '') . '</title></head>'
+        $h = '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . $e($m['titulo'] ?? '') . '</title><style>@media only screen and (max-width:480px){.tm-wrap{padding:8px 4px!important}.tm-pad{padding-left:14px!important;padding-right:14px!important}.tm-chica td{padding-left:5px!important;padding-right:5px!important}.tm-chica td div,.tm-chica td[align=right]{font-size:12.5px!important}}</style></head>'
            . '<body style="margin:0;padding:0;background:' . $fondo . ';' . $font . '">'
            . '<div style="display:none;max-height:0;overflow:hidden;opacity:0">' . $e($m['preencabezado'] ?? ($par[0] ?? '')) . '</div>'
-           . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . $fondo . ';padding:24px 12px"><tr><td align="center">'
+           . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="tm-wrap" style="background:' . $fondo . ';padding:24px 12px"><tr><td align="center">'
            . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #dde4ec">'
-           . '<tr><td style="padding:22px 28px 16px"><img src="cid:logo@tm" width="190" alt="Tablado Marquez · Estudio Contable" style="display:block;border:0;width:190px;height:auto"></td></tr>'
-           . '<tr><td style="background:' . $navy . ';border-left:5px solid ' . $azul . ';padding:16px 28px;color:#ffffff;font-size:17px;font-weight:700;letter-spacing:.2px">' . $e($m['titulo'] ?? '') . '</td></tr>'
-           . '<tr><td style="padding:24px 28px 8px;color:#1d2733;font-size:15px;line-height:1.55">'
+           . '<tr><td class="tm-pad" style="padding:22px 28px 16px"><img src="cid:logo@tm" width="190" alt="Tablado Marquez · Estudio Contable" style="display:block;border:0;width:190px;height:auto"></td></tr>'
+           . '<tr><td class="tm-pad" style="background:' . $navy . ';border-left:5px solid ' . $azul . ';padding:16px 28px;color:#ffffff;font-size:17px;font-weight:700;letter-spacing:.2px">' . $e($m['titulo'] ?? '') . '</td></tr>'
+           . '<tr><td class="tm-pad" style="padding:24px 28px 8px;color:#1d2733;font-size:15px;line-height:1.55">'
            . '<p style="margin:0 0 14px">' . $e($saludo) . '</p>';
         foreach ($par as $p) $h .= '<p style="margin:0 0 14px">' . nl2br($e($p)) . '</p>';
         if (!empty($m['datos'])) {
@@ -182,7 +182,7 @@ final class Correo
         }
         if (!empty($m['nota'])) $h .= '<p style="margin:0 0 14px;font-size:13px;color:' . $gris . '">' . nl2br($e($m['nota'])) . '</p>';
         $h .= '</td></tr>'
-           . '<tr><td style="padding:16px 28px 22px;border-top:1px solid #e6ebf0;color:' . $gris . ';font-size:12px;line-height:1.5">'
+           . '<tr><td class="tm-pad" style="padding:16px 28px 22px;border-top:1px solid #e6ebf0;color:' . $gris . ';font-size:12px;line-height:1.5">'
            . '<b style="color:' . $navy . '">Tablado Marquez</b> · Estudio Contable<br>' . $e($m['pie'] ?? 'Ante cualquier duda, respondé este mail o escribinos.') . '</td></tr>'
            . '</table></td></tr></table></body></html>';
         return [$t, $h];
