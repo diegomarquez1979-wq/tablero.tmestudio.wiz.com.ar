@@ -14,7 +14,7 @@ final class Novedades
         ['1.82', '2027-01-01', 'Evolución semanal por WhatsApp', [
             'En la ficha del cliente, en «Evolución de facturación por mail», está «Compartir por WhatsApp» (app de la PC o WhatsApp Web): manda lo mismo que el mail de la última semana.',
             'También en Evolución de facturación: el menú de WhatsApp ofrece «Resumen de la última semana (igual que el mail)» o «PDF de lo que estás viendo».',
-            'En el mensaje van las cifras principales (semana y acumulado del mes: ventas, compras, posición IVA e IIBB y tendencia) y un link a la misma pieza del mail como página, con los gráficos y el acumulado del año. El link muestra la vista previa con el logo y vence a los 30 días.',
+            'El mensaje es corto: «Hola …, te compartimos la evolución de tu facturación de la semana del … La podés ver acá: [link]». El link abre la misma pieza del mail como página (cifras, gráficos y acumulado del año), muestra la vista previa con el logo y vence a los 30 días. El del PDF de la pantalla usa el mismo formato.',
         ]],
         ['1.81', '2027-01-01', 'PDF de evolución por semana: segunda hoja con la posición anual', [
             'El PDF de Evolución de facturación agrupado por semana suma una segunda hoja: «Posición anual», de enero al mes anterior al del reporte, con los mismos totales, IVA, gráfico y tabla, mes por mes. En enero no aparece; en febrero muestra enero completo.',

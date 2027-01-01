@@ -190,7 +190,7 @@ layout_top('Evolución de facturación', $user); ?>
     <div class="wa-op" style="width:340px">
       <?php if ($waS): ?>
       <div style="padding:6px 10px 2px;font-size:11px;font-weight:700;color:var(--mut);text-transform:uppercase">Resumen de la última semana (igual que el mail)</div>
-      <a href="<?= h(TM\Compartir::urlApp($waS['mensaje'])) ?>"><b>WhatsApp de la PC (app)</b><span>Las cifras de la semana y del mes en el mensaje, y el link al detalle con los gráficos.</span></a>
+      <a href="<?= h(TM\Compartir::urlApp($waS['mensaje'])) ?>"><b>WhatsApp de la PC (app)</b><span>Un mensaje corto con el link a la misma pieza del mail (cifras y gráficos).</span></a>
       <a href="<?= h(TM\Compartir::urlWeb($waS['mensaje'])) ?>" target="whatsapp"><b>WhatsApp Web</b><span>Lo mismo, en WhatsApp Web.</span></a>
       <div style="padding:8px 10px 2px;font-size:11px;font-weight:700;color:var(--mut);text-transform:uppercase;border-top:1px solid var(--line);margin-top:4px">PDF de lo que estás viendo</div>
       <?php endif ?>

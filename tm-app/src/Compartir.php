@@ -49,7 +49,7 @@ final class Compartir
         $link = $host . '/compartido.php?' . http_build_query(['k' => 'evo', 'c' => $cid, 'q' => $q, 'v' => $vence, 't' => Crypto::firmar("evo|$cid|$q|$vence")]);
         $rs = (string)(Db::one('SELECT razon_social FROM clientes WHERE id=?', [$cid])['razon_social'] ?? '');
         $texto = 'Hola ' . EnvioEvolucion::nombre($rs) . ', te compartimos la evolución de tu facturación ' . $periodo . '.';
-        $mensaje = $texto . ' La podés ver acá: ' . $link . ' válido hasta el ' . date('d/m/Y', $vence) . '. También la tenés en tu portal: ' . $host . '/';
+        $mensaje = $texto . ' La podés ver acá: ' . $link;
         return ['link' => $link, 'mensaje' => $mensaje, 'texto' => $texto, 'vence' => $vence];
     }
 
@@ -66,7 +66,9 @@ final class Compartir
         $host = 'https://' . (($_SERVER['HTTP_HOST'] ?? '') ?: 'clientes.tmestudio.com.ar');
         $vence = time() + self::DIAS * 86400;
         $link = $host . '/compartido.php?' . http_build_query(['k' => 'sem', 'c' => $cid, 'f' => $f, 'v' => $vence, 't' => Crypto::firmar("sem|$cid|$f|$vence")]);
-        return ['link' => $link, 'mensaje' => $r['wa'] . "\n\nDetalle con gráficos: " . $link, 'vence' => $vence];
+        $per = EnvioEvolucion::periodos($hoy);
+        $mensaje = 'Hola ' . EnvioEvolucion::nombre((string)$c['razon_social']) . ', te compartimos la evolución de tu facturación de la ' . $per['titulo'] . '. La podés ver acá: ' . $link;
+        return ['link' => $link, 'mensaje' => $mensaje, 'vence' => $vence];
     }
 
     public static function urlApp(string $mensaje): string { return 'whatsapp://send?text=' . rawurlencode($mensaje); }
