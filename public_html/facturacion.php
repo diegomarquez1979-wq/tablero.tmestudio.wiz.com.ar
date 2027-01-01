@@ -183,12 +183,19 @@ layout_top('Evolución de facturación', $user); ?>
   <?php foreach (['ambas' => 'Ventas y compras', 'ventas' => 'Ventas', 'compras' => 'Compras'] as $k => $l): ?><a class="<?= $serie === $k ? 'on' : '' ?>" href="<?= $q(['serie' => $k === 'ambas' ? null : $k]) ?>"><?= $l ?></a><?php endforeach ?>
   <span style="flex:1"></span>
   <a href="<?= $q(['pdf' => 1]) ?>" target="_blank" style="display:inline-flex;gap:6px;align-items:center"><?= icono('pdf', 15) ?>Exportar PDF</a>
-  <?php if (!$esCli): $waE = TM\Compartir::evolucion($id, $P, $D['periodo']); $mailsE = TM\Acceso::emailsReporte($id); echo TM\Compartir::CSS; ?>
+  <?php if (!$esCli): $waE = TM\Compartir::evolucion($id, $P, $D['periodo']); $mailsE = TM\Acceso::emailsReporte($id); echo TM\Compartir::CSS;
+    try { $waS = TM\Compartir::semanal($c, new DateTimeImmutable('today')); } catch (Throwable $e) { $waS = null; } ?>
   <details class="wa-menu">
     <summary><?= TM\Compartir::ICONO ?>Compartir por WhatsApp</summary>
-    <div class="wa-op">
-      <a href="<?= h(TM\Compartir::urlApp($waE['mensaje'])) ?>"><b>WhatsApp de la PC (app)</b><span>Abre la app con el mensaje y el link al PDF de lo que estás viendo (vence el <?= date('d/m', $waE['vence']) ?>). Elegís el chat o grupo.</span></a>
-      <a href="<?= h(TM\Compartir::urlWeb($waE['mensaje'])) ?>" target="whatsapp"><b>WhatsApp Web</b><span>Lo mismo, en la pestaña de WhatsApp Web.</span></a>
+    <div class="wa-op" style="width:340px">
+      <?php if ($waS): ?>
+      <div style="padding:6px 10px 2px;font-size:11px;font-weight:700;color:var(--mut);text-transform:uppercase">Resumen de la última semana (igual que el mail)</div>
+      <a href="<?= h(TM\Compartir::urlApp($waS['mensaje'])) ?>"><b>WhatsApp de la PC (app)</b><span>Las cifras de la semana y del mes en el mensaje, y el link al detalle con los gráficos.</span></a>
+      <a href="<?= h(TM\Compartir::urlWeb($waS['mensaje'])) ?>" target="whatsapp"><b>WhatsApp Web</b><span>Lo mismo, en WhatsApp Web.</span></a>
+      <div style="padding:8px 10px 2px;font-size:11px;font-weight:700;color:var(--mut);text-transform:uppercase;border-top:1px solid var(--line);margin-top:4px">PDF de lo que estás viendo</div>
+      <?php endif ?>
+      <a href="<?= h(TM\Compartir::urlApp($waE['mensaje'])) ?>"><b>WhatsApp de la PC (app)</b><span>Link al PDF de esta pantalla (vence el <?= date('d/m', $waE['vence']) ?>).</span></a>
+      <a href="<?= h(TM\Compartir::urlWeb($waE['mensaje'])) ?>" target="whatsapp"><b>WhatsApp Web</b><span>Lo mismo, en WhatsApp Web.</span></a>
     </div>
   </details>
   <form method="post" action="<?= $q([]) ?>" style="display:inline" onsubmit="return confirm(<?= h(json_encode($mailsE ? '¿Mandar el PDF de la evolución (' . $D['periodo'] . ') a ' . implode(', ', $mailsE) . '?' : 'El cliente no tiene email cargado.', JSON_UNESCAPED_UNICODE)) ?>)<?= $mailsE ? '' : ' && false' ?>">
