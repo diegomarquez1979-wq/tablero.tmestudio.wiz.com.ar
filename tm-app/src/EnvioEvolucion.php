@@ -242,13 +242,22 @@ final class EnvioEvolucion
      * $para: si viene, se manda solo ahí (prueba) y no se registra ni se controla el duplicado.
      * @return array{estado:string, detalle:string}  estado: enviado | ya_enviado | pendiente | sin_datos | sin_email | simulado
      */
-    public static function enviarCliente(array $c, \DateTimeImmutable $hoy, ?string $para = null, bool $simular = false, bool $forzar = false): array
+    /**
+     * Lo mismo que el mail, sin mandarlo: para la página web (link de WhatsApp) y el mensaje de WhatsApp.
+     * @return array{estado:string, detalle?:string, asunto?:string, m?:array, wa?:string}
+     */
+    public static function armar(array $c, \DateTimeImmutable $hoy): array
+    {
+        return self::enviarCliente($c, $hoy, null, false, true, true);
+    }
+
+    public static function enviarCliente(array $c, \DateTimeImmutable $hoy, ?string $para = null, bool $simular = false, bool $forzar = false, bool $armar = false): array
     {
         self::asegurarTablas();
         $per = self::periodos($hoy);
         $cid = (int)$c['id'];
-        $prueba = $para !== null;
-        $mails = $prueba ? [$para] : Acceso::emailsReporte($cid);
+        $prueba = $para !== null || $armar;
+        $mails = $armar ? ['—'] : ($para !== null ? [$para] : Acceso::emailsReporte($cid));
         if (!$mails) return ['estado' => 'sin_email', 'detalle' => 'El cliente no tiene email.'];
         if (!$prueba && !$forzar && Db::one('SELECT id FROM evolucion_envios WHERE cliente_id=? AND tipo=? AND periodo=?', [$cid, 'semanal', $per['periodo']])) {
             return ['estado' => 'ya_enviado', 'detalle' => 'Ya se había enviado.'];
@@ -322,14 +331,14 @@ final class EnvioEvolucion
         $asunto = self::nombre((string)$c['razon_social']) . ' - Evolución de facturación: ' . preg_replace('/^semana del /', '', $per['titulo']);
         $parrafos = ["Te enviamos la evolución de ventas y compras de la {$per['titulo']}."];
         $notaDif = 'Números referenciales: no es una DDJJ mensual definitiva.';
-        $nota = ($prueba && !$alDia ? 'ATENCIÓN (solo en la prueba): Mis Comprobantes de este cliente no está actualizado después del ' . date('d/m', strtotime($per['domingo'])) . '; el envío automático espera a que se actualice. ' : '')
+        $nota = ($prueba && !$armar && !$alDia ? 'ATENCIÓN (solo en la prueba): Mis Comprobantes de este cliente no está actualizado después del ' . date('d/m', strtotime($per['domingo'])) . '; el envío automático espera a que se actualice. ' : '')
               . 'Datos de Mis Comprobantes de ARCA' . (($dm['ultima'] ?? null) ? ', con comprobantes registrados hasta el ' . date('d/m/Y', strtotime($dm['ultima'])) : '') . '.'
               . ($ri ? '' : ' Importes totales de los comprobantes.');
         $host = ($_SERVER['HTTP_HOST'] ?? '') ?: 'clientes.tmestudio.com.ar';
 
         if ($simular) return ['estado' => 'simulado', 'detalle' => 'A ' . implode(', ', $mails) . ' · ' . $asunto];
 
-        Correo::html(implode(', ', $mails), ($prueba ? '[Prueba] ' : '') . $asunto, [
+        $m = [
             'titulo' => 'Evolución de tu facturación',
             'preencabezado' => $parrafos[0],
             'saludo' => 'Hola ' . self::nombre((string)$c['razon_social']) . ',',
@@ -340,7 +349,19 @@ final class EnvioEvolucion
             'extra_texto' => self::tablaTexto($cols, $ri, $iibb) . "\n\n" . $notaDif . $anualTxt,
             'boton' => ['Ver en el portal', 'https://' . $host . '/login.php'],
             'nota' => $nota,
-        ]);
+        ];
+        if ($armar) {
+            // Mensaje de WhatsApp: las cifras principales en el chat (con *negrita* de WhatsApp) y el detalle con gráficos en el link
+            $wa = '*Evolución de facturación · ' . $per['titulo'] . "*\n" . 'Hola ' . self::nombre((string)$c['razon_social']) . ",\n";
+            foreach ($cols as $cc) {
+                $wa .= "\n*" . $cc['t1'] . ' ' . $cc['t2'] . "*\n";
+                foreach (self::filasResumen($ri, $iibb) as [$rot, $f, $est]) if ($est !== 'normal' && $est !== 'sub') $wa .= '• ' . $rot . ': ' . self::pesos((float)$f($cc)) . "\n";
+                if ($cc['tend'][0] !== null) $wa .= '• Tendencia de ventas: ' . self::tendencia($cc['tend'][0]) . ' ' . $cc['tend'][1] . "\n";
+            }
+            $wa .= "\n_" . $notaDif . '_';
+            return ['estado' => 'armado', 'asunto' => $asunto, 'm' => $m, 'wa' => $wa, 'periodo' => $per['periodo']];
+        }
+        Correo::html(implode(', ', $mails), ($prueba ? '[Prueba] ' : '') . $asunto, $m);
 
         if (!$prueba) {
             Db::exec('INSERT INTO evolucion_envios (cliente_id, tipo, periodo, destinatarios, enviado) VALUES (?,?,?,?,NOW())

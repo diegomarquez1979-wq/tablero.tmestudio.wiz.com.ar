@@ -1129,6 +1129,15 @@ cmSuma();
     <button name="accion" value="evolucion_guardar" class="btn-sec">Guardar</button>
     <button name="accion" value="evolucion_prueba" class="btn-sec" title="Te manda a vos el mail que recibiría el próximo lunes">Enviarme una prueba</button>
   </form>
+  <?php try { $waS = TM\Compartir::semanal($c, new DateTimeImmutable('today')); } catch (Throwable $e) { $waS = null; } if ($waS): echo TM\Compartir::CSS; ?>
+  <details class="wa-menu" style="margin-top:8px">
+    <summary class="btn btn-sec"><?= TM\Compartir::ICONO ?>Compartir por WhatsApp</summary>
+    <div class="wa-op" style="left:0;right:auto">
+      <a href="<?= h(TM\Compartir::urlApp($waS['mensaje'])) ?>"><b>WhatsApp de la PC (app)</b><span>Lo mismo que el mail de la última semana: las cifras en el mensaje y el link al detalle con los gráficos (vence el <?= date('d/m', $waS['vence']) ?>).</span></a>
+      <a href="<?= h(TM\Compartir::urlWeb($waS['mensaje'])) ?>" target="whatsapp"><b>WhatsApp Web</b><span>Lo mismo, en la pestaña de WhatsApp Web.</span></a>
+    </div>
+  </details>
+  <?php endif ?>
 </div>
 <?php endif ?>
 

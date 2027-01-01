@@ -53,6 +53,22 @@ final class Compartir
         return ['link' => $link, 'mensaje' => $mensaje, 'texto' => $texto, 'vence' => $vence];
     }
 
+    /**
+     * Evolución semanal (lo mismo que el mail de los lunes): mensaje de WhatsApp con las cifras y link a la versión web.
+     * @return array{link:string, mensaje:string, vence:int}|null  null si no hay datos
+     */
+    public static function semanal(array $c, \DateTimeImmutable $hoy): ?array
+    {
+        $r = EnvioEvolucion::armar($c, $hoy);
+        if (($r['estado'] ?? '') !== 'armado') return null;
+        $cid = (int)$c['id'];
+        $f = $hoy->modify('monday this week')->format('Y-m-d');
+        $host = 'https://' . (($_SERVER['HTTP_HOST'] ?? '') ?: 'clientes.tmestudio.com.ar');
+        $vence = time() + self::DIAS * 86400;
+        $link = $host . '/compartido.php?' . http_build_query(['k' => 'sem', 'c' => $cid, 'f' => $f, 'v' => $vence, 't' => Crypto::firmar("sem|$cid|$f|$vence")]);
+        return ['link' => $link, 'mensaje' => $r['wa'] . "\n\nDetalle con gráficos: " . $link, 'vence' => $vence];
+    }
+
     public static function urlApp(string $mensaje): string { return 'whatsapp://send?text=' . rawurlencode($mensaje); }
     public static function urlWeb(string $mensaje): string { return 'https://web.whatsapp.com/send?text=' . rawurlencode($mensaje); }
 

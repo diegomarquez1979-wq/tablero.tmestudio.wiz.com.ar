@@ -11,6 +11,10 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.82', '2027-01-01', 'Evolución semanal por WhatsApp', [
+            'En la ficha del cliente, en «Evolución de facturación por mail», está «Compartir por WhatsApp» (app de la PC o WhatsApp Web): manda lo mismo que el mail de la última semana.',
+            'En el mensaje van las cifras principales (semana y acumulado del mes: ventas, compras, posición IVA e IIBB y tendencia) y un link a la misma pieza del mail como página, con los gráficos y el acumulado del año. El link muestra la vista previa con el logo y vence a los 30 días.',
+        ]],
         ['1.81', '2027-01-01', 'PDF de evolución por semana: segunda hoja con la posición anual', [
             'El PDF de Evolución de facturación agrupado por semana suma una segunda hoja: «Posición anual», de enero al mes anterior al del reporte, con los mismos totales, IVA, gráfico y tabla, mes por mes. En enero no aparece; en febrero muestra enero completo.',
             'Va en «Exportar PDF», en «Compartir por email» y en el link de WhatsApp.',
