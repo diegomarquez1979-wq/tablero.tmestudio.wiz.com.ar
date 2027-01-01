@@ -1123,21 +1123,22 @@ cmSuma();
   <p class="nota" style="margin:4px 0 8px">Los lunes a la mañana le llega un mail con ventas y compras de la semana anterior, el acumulado del mes y un gráfico con las semanas del mes (responsables inscriptos: también la diferencia de IVA). La semana no se mezcla con el mes siguiente: la última del mes muestra todas sus semanas y el envío siguiente arranca de 0. No hay resumen mensual (lo cubre el reporte del estudio). Sale de Mis Comprobantes: espera a que se importe después del domingo (si el lunes no está, prueba hasta el miércoles) y si no hay comprobantes, no se manda.<br>
     Se envía a: <?= $evoMails ? h(implode(', ', $evoMails)) : '<i>el cliente no tiene email cargado</i>' ?>
     <?php if ($evoUlt): ?> · Último envío: <?= h(date('d/m/Y', strtotime($evoUlt['enviado']))) ?> (semana del <?= h(date('d/m', strtotime($evoUlt['periodo']))) ?>)<?php endif ?></p>
+  <?php try { $waS = TM\Compartir::semanal($c, new DateTimeImmutable('today')); } catch (Throwable $e) { $waS = null; } if ($waS) echo TM\Compartir::CSS; ?>
   <form method="post" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
     <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><input type="hidden" name="cliente_id" value="<?= $id ?>">
     <label><input type="checkbox" name="envio_evolucion" value="1" <?= $evoSi ? 'checked' : '' ?>> Enviarle la evolución de facturación</label>
     <button name="accion" value="evolucion_guardar" class="btn-sec">Guardar</button>
-    <button name="accion" value="evolucion_prueba" class="btn-sec" title="Te manda a vos el mail que recibiría el próximo lunes">Enviarme una prueba</button>
+    <button name="accion" value="evolucion_prueba" class="btn-sec" style="display:inline-flex;align-items:center;gap:6px" title="Te manda a vos el mail que recibiría el próximo lunes"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>Enviar prueba</button>
+    <?php if ($waS): ?>
+    <details class="wa-menu">
+      <summary class="btn btn-sec" title="Mensaje de WhatsApp con el link a lo mismo que el mail de la última semana"><?= TM\Compartir::ICONO ?>Enviar prueba</summary>
+      <div class="wa-op" style="left:0;right:auto">
+        <a href="<?= h(TM\Compartir::urlApp($waS['mensaje'])) ?>"><b>WhatsApp de la PC (app)</b><span>Un mensaje corto con el link a lo mismo que el mail de la última semana (vence el <?= date('d/m', $waS['vence']) ?>).</span></a>
+        <a href="<?= h(TM\Compartir::urlWeb($waS['mensaje'])) ?>" target="whatsapp"><b>WhatsApp Web</b><span>Lo mismo, en la pestaña de WhatsApp Web.</span></a>
+      </div>
+    </details>
+    <?php endif ?>
   </form>
-  <?php try { $waS = TM\Compartir::semanal($c, new DateTimeImmutable('today')); } catch (Throwable $e) { $waS = null; } if ($waS): echo TM\Compartir::CSS; ?>
-  <details class="wa-menu" style="margin-top:8px">
-    <summary class="btn btn-sec"><?= TM\Compartir::ICONO ?>Compartir por WhatsApp</summary>
-    <div class="wa-op" style="left:0;right:auto">
-      <a href="<?= h(TM\Compartir::urlApp($waS['mensaje'])) ?>"><b>WhatsApp de la PC (app)</b><span>Un mensaje corto con el link a lo mismo que el mail de la última semana (vence el <?= date('d/m', $waS['vence']) ?>).</span></a>
-      <a href="<?= h(TM\Compartir::urlWeb($waS['mensaje'])) ?>" target="whatsapp"><b>WhatsApp Web</b><span>Lo mismo, en la pestaña de WhatsApp Web.</span></a>
-    </div>
-  </details>
-  <?php endif ?>
 </div>
 <?php endif ?>
 
