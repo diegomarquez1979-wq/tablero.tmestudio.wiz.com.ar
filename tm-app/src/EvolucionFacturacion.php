@@ -205,138 +205,156 @@ final class EvolucionFacturacion
             $y = 100;
         };
         $pagina();
-        $plata = fn(float $v) => '$ ' . number_format($v, 2, ',', '.');
-        $verV = $p['serie'] !== 'compras'; $verC = $p['serie'] !== 'ventas';
+        // Una sección = indicadores, gráfico, tabla y nota de un juego de datos
+        $seccion = function (array $p, array $d, ?string $titulo = null) use ($pdf, $c, $R, &$y, $pagina) {
+            $plata = fn(float $v) => '$ ' . number_format($v, 2, ',', '.');
+            $verV = $p['serie'] !== 'compras'; $verC = $p['serie'] !== 'ventas';
 
-        // Cliente y filtros
-        $pdf->text(self::L, $y, $pdf->fit((string)$c['razon_social'], 380, 14, true), 14, true, self::NAVY);
-        $pdf->text($R, $y, 'CUIT ' . preg_replace('/^(\d{2})(\d{8})(\d)$/', '$1-$2-$3', (string)$c['cuit']), 9, false, self::GRIS, 'R');
-        $y += 15;
-        $pdf->text(self::L, $y, $pdf->fit(ucfirst($d['titulo']), $R - self::L, 9.5, false), 9.5, false, self::GRIS);
-        $y += 20;
+            // Cliente y filtros
+            $pdf->text(self::L, $y, $pdf->fit((string)$c['razon_social'], 380, 14, true), 14, true, self::NAVY);
+            $pdf->text($R, $y, 'CUIT ' . preg_replace('/^(\d{2})(\d{8})(\d)$/', '$1-$2-$3', (string)$c['cuit']), 9, false, self::GRIS, 'R');
+            $y += 15;
+            $pdf->text(self::L, $y, $pdf->fit($titulo ?? ucfirst($d['titulo']), $R - self::L, 9.5, $titulo !== null), 9.5, $titulo !== null, $titulo !== null ? self::NAVY : self::GRIS);
+            $y += 20;
 
-        // Indicadores
-        $kpis = [];
-        if ($verV) $kpis[] = [$d['nomV'], $plata($d['totV']), self::V];
-        if ($verC) $kpis[] = [$d['nomC'], $plata($d['totC']), self::C];
-        if ($verV && $verC) $kpis[] = [!$p['mono'] && $p['medida'] === 'iva' ? 'Saldo técnico estimado' : 'Diferencia', $plata($d['totV'] - $d['totC']), self::NAVY];
-        $filasK = [$kpis];
-        // Debajo, el IVA (responsables inscriptos, cuando se ve neto o total; con IVA ya está en la fila de arriba)
-        if (!$p['mono'] && $p['medida'] !== 'iva') {
-            $kI = [];
-            if ($verV) $kI[] = ['IVA ventas (débito fiscal)', $plata((float)$d['ivaV']), self::VI];
-            if ($verC) $kI[] = ['IVA compras (crédito fiscal)', $plata((float)$d['ivaC']), self::CI];
-            if ($verV && $verC) $kI[] = [((float)$d['ivaV'] - (float)$d['ivaC'] >= 0 ? 'Diferencia IVA · posible a pagar' : 'Diferencia IVA · posible saldo a favor'), $plata((float)$d['ivaV'] - (float)$d['ivaC']), self::NAVY];
-            $filasK[] = $kI;
-        }
-        foreach ($filasK as $fk) {
-            $kw = ($R - self::L - 10 * (count($fk) - 1)) / count($fk);
-            foreach ($fk as $i => [$l, $v, $col]) {
-                $x = self::L + $i * ($kw + 10);
-                $pdf->rect($x, $y, $kw, 44, '#d9e0e8'); $pdf->rect($x + 0.6, $y + 0.6, $kw - 1.2, 42.8, '#f7f9fb');
-                $pdf->rect($x, $y, 2.6, 44, $col);
-                $pdf->text($x + 10, $y + 15, $pdf->fit($l, $kw - 16, 7.5), 7.5, false, self::GRIS);
-                $pdf->text($x + 10, $y + 33, $v, 12, true, self::NAVY);
+            // Indicadores
+            $kpis = [];
+            if ($verV) $kpis[] = [$d['nomV'], $plata($d['totV']), self::V];
+            if ($verC) $kpis[] = [$d['nomC'], $plata($d['totC']), self::C];
+            if ($verV && $verC) $kpis[] = [!$p['mono'] && $p['medida'] === 'iva' ? 'Saldo técnico estimado' : 'Diferencia', $plata($d['totV'] - $d['totC']), self::NAVY];
+            $filasK = [$kpis];
+            // Debajo, el IVA (responsables inscriptos, cuando se ve neto o total; con IVA ya está en la fila de arriba)
+            if (!$p['mono'] && $p['medida'] !== 'iva') {
+                $kI = [];
+                if ($verV) $kI[] = ['IVA ventas (débito fiscal)', $plata((float)$d['ivaV']), self::VI];
+                if ($verC) $kI[] = ['IVA compras (crédito fiscal)', $plata((float)$d['ivaC']), self::CI];
+                if ($verV && $verC) $kI[] = [((float)$d['ivaV'] - (float)$d['ivaC'] >= 0 ? 'Diferencia IVA · posible a pagar' : 'Diferencia IVA · posible saldo a favor'), $plata((float)$d['ivaV'] - (float)$d['ivaC']), self::NAVY];
+                $filasK[] = $kI;
             }
-            $y += 52;
-        }
-        $y += 6;
-
-        // Gráfico
-        $b = $d['baldes']; $n = count($b);
-        $alto = 190;
-        $pdf->rect(self::L, $y, $R - self::L, $alto + 40, '#d9e0e8'); $pdf->rect(self::L + 0.6, $y + 0.6, $R - self::L - 1.2, $alto + 38.8, '#ffffff');
-        $lx = self::L + 10;
-        $ley = $d['apilar']
-            ? array_filter([$verV ? ['Ventas netas (sin IVA)', self::V] : null, $verV ? ['IVA ventas', self::VI] : null, $verC ? ['Compras netas (sin IVA)', self::C] : null, $verC ? ['IVA compras', self::CI] : null])
-            : array_filter([$verV ? [$d['nomV'], self::V] : null, $verC ? [$d['nomC'], self::C] : null]);
-        foreach ($ley as [$l, $col]) {
-            $pdf->rect($lx, $y + 9, 7, 7, $col); $pdf->text($lx + 11, $y + 15.5, $l, 7.8, false, self::GRIS);
-            $lx += 22 + $pdf->width($l, 7.8);
-        }
-        $gL = self::L + 52; $gR = $R - 10; $gT = $y + 30; $gB = $y + $alto + 18;
-        $vals = array_merge($verV ? array_column($b, 've') : [], $verC ? array_column($b, 'co') : []);
-        $max = max(0.0, ...$vals ?: [0.0]); $min = min(0.0, ...$vals ?: [0.0]);
-        if ($max == $min) $max = 1;
-        $paso0 = ($max - $min) / 4; $mag = 10 ** floor(log10($paso0));
-        $paso = $mag; foreach ([1, 2, 2.5, 5, 10] as $f) if ($paso0 / $mag <= $f) { $paso = $mag * $f; break; }
-        $top = ceil($max / $paso) * $paso; $bot = floor($min / $paso) * $paso;
-        $yv = fn(float $v) => $gT + ($top - $v) / ($top - $bot) * ($gB - $gT);
-        $corto = fn(float $v) => abs($v) >= 1e6 ? '$' . rtrim(rtrim(number_format($v / 1e6, 1, ',', '.'), '0'), ',') . ' M' : (abs($v) >= 1e3 ? '$' . number_format($v / 1e3, 0, ',', '.') . ' k' : '$' . number_format($v, 0, ',', '.'));
-        for ($g = $bot; $g <= $top + $paso / 2; $g += $paso) {
-            $yy = $yv($g);
-            $pdf->line($gL, $yy, $gR, $yy, abs($g) < 1e-9 ? '#b8c1cc' : '#edf1f5', 0.5);
-            $pdf->text($gL - 5, $yy + 2.5, $corto($g), 6.5, false, '#6b7785', 'R');
-        }
-        $ns = ($verV ? 1 : 0) + ($verC ? 1 : 0);
-        $grupo = ($gR - $gL) / max(1, $n); $bw = min(16, ($grupo * 0.72 - ($ns - 1)) / $ns);
-        $largo = max(array_map(fn($pt) => $pdf->width($pt['etq'], 6.5), $b) ?: [10]);
-        $cada = max(1, (int)ceil(($largo + 6) / max(1, $grupo)));   // etiquetas del eje: que no se pisen
-        $y0 = $yv(0);
-        foreach ($b as $i => $pt) {
-            $cx = $gL + $grupo * ($i + 0.5);
-            $x = $cx - ($bw * $ns + ($ns - 1)) / 2;
-            foreach (array_filter([$verV ? ['ve', 'vi', self::V, self::VI] : null, $verC ? ['co', 'ci', self::C, self::CI] : null]) as [$k, $ki, $col, $colI]) {
-                $v = (float)$pt[$k];
-                if (abs($v) >= 0.005) {
-                    $yy = $yv($v);
-                    $iva = (float)$pt[$ki];
-                    if ($d['apilar'] && $v > 0 && $iva > 0 && $iva < $v) {
-                        $yn = $yv($v - $iva);   // neto abajo, IVA arriba
-                        $pdf->rect($x, $yn, $bw, max(0.8, $y0 - $yn), $col);
-                        $pdf->rect($x, $yy, $bw, max(0.5, $yn - $yy), $colI);
-                    } else $pdf->rect($x, min($yy, $y0), $bw, max(0.8, abs($y0 - $yy)), $col);
+            foreach ($filasK as $fk) {
+                $kw = ($R - self::L - 10 * (count($fk) - 1)) / count($fk);
+                foreach ($fk as $i => [$l, $v, $col]) {
+                    $x = self::L + $i * ($kw + 10);
+                    $pdf->rect($x, $y, $kw, 44, '#d9e0e8'); $pdf->rect($x + 0.6, $y + 0.6, $kw - 1.2, 42.8, '#f7f9fb');
+                    $pdf->rect($x, $y, 2.6, 44, $col);
+                    $pdf->text($x + 10, $y + 15, $pdf->fit($l, $kw - 16, 7.5), 7.5, false, self::GRIS);
+                    $pdf->text($x + 10, $y + 33, $v, 12, true, self::NAVY);
                 }
-                $x += $bw + 1;
+                $y += 52;
             }
-            if ($i % $cada === 0) $pdf->text($cx, $gB + 10, $pt['etq'], 6.5, false, '#6b7785', 'C');
-        }
-        $y += $alto + 52;
+            $y += 6;
 
-        // Tabla
-        $defs = self::columnas($p, $d);
-        $muchas = count($defs) > 6;
-        $cols = [[$d['agrupar'] === 'mes' ? 'Mes' : ($d['agrupar'] === 'semana' ? 'Semana' : 'Día'), $muchas ? 108 : 150, 'L']];
-        foreach ($defs as $df) $cols[] = [$muchas && $df['t'] === 'Cbtes. V/C' ? 'Cbtes.' : $df['t'], $df['tipo'] === 'plata' ? 100 : ($df['t'] === 'Dif. %' ? 72 : 58), 'R'];
-        $k = ($R - self::L - 8) / array_sum(array_column($cols, 1));
-        foreach ($cols as &$cc) $cc[1] *= $k;
-        unset($cc);
-        $fs = count($cols) > 7 ? 7.4 : 8.6;
-        $fila = function (array $vals, bool $head = false, bool $total = false) use ($pdf, $cols, &$y, $R, $fs) {
-            if ($head) { $pdf->rect(self::L, $y - 11, $R - self::L, 17, '#edf2f8'); $pdf->line(self::L, $y + 6, $R, $y + 6, self::AZUL, 0.8); }
-            if ($total) { $y += 3; $pdf->rect(self::L, $y - 12, $R - self::L, 19, '#f7f9fb'); $pdf->line(self::L, $y - 12, $R, $y - 12, self::NAVY, 1.4); }
-            $x = self::L + 4;
-            foreach ($cols as $i => [$t, $w, $al]) {
-                $sz = $head ? ($fs < 8 ? 6.4 : 7.5) : $fs;
-                $s = $pdf->fit((string)($vals[$i] ?? ''), $w - ($head ? 4 : 8), $sz, $head || $total);
-                $pdf->text($al === 'R' ? $x + $w - 6 : $x, $y + ($head ? 0.5 : 0), $s, $sz, $head || $total, $head ? self::GRIS : self::TXT, $al);
-                $x += $w;
+            // Gráfico
+            $b = $d['baldes']; $n = count($b);
+            $alto = 190;
+            $pdf->rect(self::L, $y, $R - self::L, $alto + 40, '#d9e0e8'); $pdf->rect(self::L + 0.6, $y + 0.6, $R - self::L - 1.2, $alto + 38.8, '#ffffff');
+            $lx = self::L + 10;
+            $ley = $d['apilar']
+                ? array_filter([$verV ? ['Ventas netas (sin IVA)', self::V] : null, $verV ? ['IVA ventas', self::VI] : null, $verC ? ['Compras netas (sin IVA)', self::C] : null, $verC ? ['IVA compras', self::CI] : null])
+                : array_filter([$verV ? [$d['nomV'], self::V] : null, $verC ? [$d['nomC'], self::C] : null]);
+            foreach ($ley as [$l, $col]) {
+                $pdf->rect($lx, $y + 9, 7, 7, $col); $pdf->text($lx + 11, $y + 15.5, $l, 7.8, false, self::GRIS);
+                $lx += 22 + $pdf->width($l, 7.8);
             }
-            $y += $head ? 19 : 6;
-            if (!$head && !$total) { $pdf->line(self::L, $y, $R, $y, '#e3e7ec'); }
-            if (!$head) $y += 10;
+            $gL = self::L + 52; $gR = $R - 10; $gT = $y + 30; $gB = $y + $alto + 18;
+            $vals = array_merge($verV ? array_column($b, 've') : [], $verC ? array_column($b, 'co') : []);
+            $max = max(0.0, ...$vals ?: [0.0]); $min = min(0.0, ...$vals ?: [0.0]);
+            if ($max == $min) $max = 1;
+            $paso0 = ($max - $min) / 4; $mag = 10 ** floor(log10($paso0));
+            $paso = $mag; foreach ([1, 2, 2.5, 5, 10] as $f) if ($paso0 / $mag <= $f) { $paso = $mag * $f; break; }
+            $top = ceil($max / $paso) * $paso; $bot = floor($min / $paso) * $paso;
+            $yv = fn(float $v) => $gT + ($top - $v) / ($top - $bot) * ($gB - $gT);
+            $corto = fn(float $v) => abs($v) >= 1e6 ? '$' . rtrim(rtrim(number_format($v / 1e6, 1, ',', '.'), '0'), ',') . ' M' : (abs($v) >= 1e3 ? '$' . number_format($v / 1e3, 0, ',', '.') . ' k' : '$' . number_format($v, 0, ',', '.'));
+            for ($g = $bot; $g <= $top + $paso / 2; $g += $paso) {
+                $yy = $yv($g);
+                $pdf->line($gL, $yy, $gR, $yy, abs($g) < 1e-9 ? '#b8c1cc' : '#edf1f5', 0.5);
+                $pdf->text($gL - 5, $yy + 2.5, $corto($g), 6.5, false, '#6b7785', 'R');
+            }
+            $ns = ($verV ? 1 : 0) + ($verC ? 1 : 0);
+            $grupo = ($gR - $gL) / max(1, $n); $bw = min(16, ($grupo * 0.72 - ($ns - 1)) / $ns);
+            $largo = max(array_map(fn($pt) => $pdf->width($pt['etq'], 6.5), $b) ?: [10]);
+            $cada = max(1, (int)ceil(($largo + 6) / max(1, $grupo)));   // etiquetas del eje: que no se pisen
+            $y0 = $yv(0);
+            foreach ($b as $i => $pt) {
+                $cx = $gL + $grupo * ($i + 0.5);
+                $x = $cx - ($bw * $ns + ($ns - 1)) / 2;
+                foreach (array_filter([$verV ? ['ve', 'vi', self::V, self::VI] : null, $verC ? ['co', 'ci', self::C, self::CI] : null]) as [$k, $ki, $col, $colI]) {
+                    $v = (float)$pt[$k];
+                    if (abs($v) >= 0.005) {
+                        $yy = $yv($v);
+                        $iva = (float)$pt[$ki];
+                        if ($d['apilar'] && $v > 0 && $iva > 0 && $iva < $v) {
+                            $yn = $yv($v - $iva);   // neto abajo, IVA arriba
+                            $pdf->rect($x, $yn, $bw, max(0.8, $y0 - $yn), $col);
+                            $pdf->rect($x, $yy, $bw, max(0.5, $yn - $yy), $colI);
+                        } else $pdf->rect($x, min($yy, $y0), $bw, max(0.8, abs($y0 - $yy)), $col);
+                    }
+                    $x += $bw + 1;
+                }
+                if ($i % $cada === 0) $pdf->text($cx, $gB + 10, $pt['etq'], 6.5, false, '#6b7785', 'C');
+            }
+            $y += $alto + 52;
+
+            // Tabla
+            $defs = self::columnas($p, $d);
+            $muchas = count($defs) > 6;
+            $cols = [[$d['agrupar'] === 'mes' ? 'Mes' : ($d['agrupar'] === 'semana' ? 'Semana' : 'Día'), $muchas ? 108 : 150, 'L']];
+            foreach ($defs as $df) $cols[] = [$muchas && $df['t'] === 'Cbtes. V/C' ? 'Cbtes.' : $df['t'], $df['tipo'] === 'plata' ? 100 : ($df['t'] === 'Dif. %' ? 72 : 58), 'R'];
+            $k = ($R - self::L - 8) / array_sum(array_column($cols, 1));
+            foreach ($cols as &$cc) $cc[1] *= $k;
+            unset($cc);
+            $fs = count($cols) > 7 ? 7.4 : 8.6;
+            $fila = function (array $vals, bool $head = false, bool $total = false) use ($pdf, $cols, &$y, $R, $fs) {
+                if ($head) { $pdf->rect(self::L, $y - 11, $R - self::L, 17, '#edf2f8'); $pdf->line(self::L, $y + 6, $R, $y + 6, self::AZUL, 0.8); }
+                if ($total) { $y += 3; $pdf->rect(self::L, $y - 12, $R - self::L, 19, '#f7f9fb'); $pdf->line(self::L, $y - 12, $R, $y - 12, self::NAVY, 1.4); }
+                $x = self::L + 4;
+                foreach ($cols as $i => [$t, $w, $al]) {
+                    $sz = $head ? ($fs < 8 ? 6.4 : 7.5) : $fs;
+                    $s = $pdf->fit((string)($vals[$i] ?? ''), $w - ($head ? 4 : 8), $sz, $head || $total);
+                    $pdf->text($al === 'R' ? $x + $w - 6 : $x, $y + ($head ? 0.5 : 0), $s, $sz, $head || $total, $head ? self::GRIS : self::TXT, $al);
+                    $x += $w;
+                }
+                $y += $head ? 19 : 6;
+                if (!$head && !$total) { $pdf->line(self::L, $y, $R, $y, '#e3e7ec'); }
+                if (!$head) $y += 10;
+            };
+            $num = fn(float $v) => ($fs < 8 ? '' : '$ ') . number_format($v, 2, ',', '.');
+            $vfila = function (array $pt, bool $total = false) use ($defs, $num, $muchas) {
+                // Con muchas columnas, «Semana 2 (2–8 nov)» pasa a «2–8 nov»
+                $r = [$muchas ? preg_replace('/^Semana \d+ \((.*)\)$/u', '$1', $pt['fila']) : $pt['fila']];
+                foreach ($defs as $df) $r[] = $total && $df['acum'] ? '' : ($df['tipo'] === 'plata' ? $num((float)($df['v'])($pt)) : ($df['v'])($pt));
+                return $r;
+            };
+            $encab = array_column($cols, 0);
+            if ($y + 60 > Pdf::H - 40) $pagina();
+            $fila($encab, true);
+            foreach ($b as $pt) {
+                if ($y + 16 > Pdf::H - 50) { $pagina(); $fila($encab, true); }
+                $fila($vfila($pt));
+            }
+            $fila($vfila(self::filaTotal($d), true), false, true);
+            $y += 6;
+            if ($y + 30 > Pdf::H - 30) $pagina();
+            $nota = ($fs < 8 ? 'Importes en pesos. ' : '') . 'Según los comprobantes de Mis Comprobantes de ARCA' . ($d['ultima'] ? ' cargados hasta el ' . date('d/m/Y', strtotime($d['ultima'])) : '') . '. Las notas de crédito restan.'
+                . ($d['apilar'] ? ' Bruto: sin IVA (neto gravado, no gravado, exento y otros tributos); bruto + IVA = total.' : '')
+                . (!$p['mono'] && $p['medida'] === 'iva' && $verV && $verC ? ' El saldo es una estimación sobre los comprobantes: la DDJJ de IVA es la que vale.' : '');
+            $pdf->paragraph(self::L, $y, $R - self::L, $nota, 7.6, self::GRIS);
         };
-        $num = fn(float $v) => ($fs < 8 ? '' : '$ ') . number_format($v, 2, ',', '.');
-        $vfila = function (array $pt, bool $total = false) use ($defs, $num, $muchas) {
-            // Con muchas columnas, «Semana 2 (2–8 nov)» pasa a «2–8 nov»
-            $r = [$muchas ? preg_replace('/^Semana \d+ \((.*)\)$/u', '$1', $pt['fila']) : $pt['fila']];
-            foreach ($defs as $df) $r[] = $total && $df['acum'] ? '' : ($df['tipo'] === 'plata' ? $num((float)($df['v'])($pt)) : ($df['v'])($pt));
-            return $r;
-        };
-        $encab = array_column($cols, 0);
-        if ($y + 60 > Pdf::H - 40) $pagina();
-        $fila($encab, true);
-        foreach ($b as $pt) {
-            if ($y + 16 > Pdf::H - 50) { $pagina(); $fila($encab, true); }
-            $fila($vfila($pt));
+        $seccion($p, $d);
+
+        // Con la evolución por semana: segunda hoja con la posición anual, de enero al mes anterior al del reporte
+        if ($d['agrupar'] === 'semana' && $d['baldes']) {
+            $fin = new \DateTimeImmutable((string)(end($d['baldes'])['b'] ?? $p['hasta']));
+            if ((int)$fin->format('n') > 1) {
+                $aIni = $fin->modify('first day of january this year'); $aFin = $fin->modify('first day of this month')->modify('-1 day');
+                $pA = self::parametros($c, ['vista' => 'rango', 'desde' => $aIni->format('Y-m-d'), 'hasta' => $aFin->format('Y-m-d'), 'agrupar' => 'mes', 'medida' => $p['medida'], 'serie' => $p['serie']]);
+                $dA = self::datos((int)$c['id'], $pA);
+                if (abs((float)$dA['totV']) > 0.004 || abs((float)$dA['totC']) > 0.004) {
+                    $pagina();
+                    $seccion($pA, $dA, 'Posición anual · ' . self::MESES_L[1] . ((int)$aFin->format('n') > 1 ? ' a ' . self::MESES_L[(int)$aFin->format('n')] : '') . ' ' . $aIni->format('Y') . ' (meses completos hasta el mes anterior)');
+                }
+            }
         }
-        $fila($vfila(self::filaTotal($d), true), false, true);
-        $y += 6;
-        if ($y + 30 > Pdf::H - 30) $pagina();
-        $nota = ($fs < 8 ? 'Importes en pesos. ' : '') . 'Según los comprobantes de Mis Comprobantes de ARCA' . ($d['ultima'] ? ' cargados hasta el ' . date('d/m/Y', strtotime($d['ultima'])) : '') . '. Las notas de crédito restan.'
-            . ($d['apilar'] ? ' Bruto: sin IVA (neto gravado, no gravado, exento y otros tributos); bruto + IVA = total.' : '')
-            . (!$p['mono'] && $p['medida'] === 'iva' && $verV && $verC ? ' El saldo es una estimación sobre los comprobantes: la DDJJ de IVA es la que vale.' : '');
-        $pdf->paragraph(self::L, $y, $R - self::L, $nota, 7.6, self::GRIS);
 
         $nombre = trim(preg_replace('/[^A-Za-z0-9 ,.\-]+/', '', (string)iconv('UTF-8', 'ASCII//TRANSLIT', 'Evolucion de facturacion - ' . $c['razon_social'] . ' - ' . date('d-m-Y')))) . '.pdf';
         return ['nombre' => $nombre, 'pdf' => $pdf->output()];

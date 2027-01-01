@@ -11,6 +11,10 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.81', '2027-01-01', 'PDF de evolución por semana: segunda hoja con la posición anual', [
+            'El PDF de Evolución de facturación agrupado por semana suma una segunda hoja: «Posición anual», de enero al mes anterior al del reporte, con los mismos totales, IVA, gráfico y tabla, mes por mes. En enero no aparece; en febrero muestra enero completo.',
+            'Va en «Exportar PDF», en «Compartir por email» y en el link de WhatsApp.',
+        ]],
         ['1.80', '2026-12-31', 'Evolución por mail: posición anual', [
             'Debajo de la semana, el mail trae un recuadro chico con el acumulado del año (meses completos hasta el mes anterior: ventas y compras brutas y posición de IVA para responsables inscriptos; ventas y compras para el resto) y el link «Ver mes a mes (PDF)», que abre la evolución mensual del año sin ingresar al portal.',
             'En enero no aparece; en febrero muestra enero completo; en marzo, enero y febrero, y así.',
