@@ -15,7 +15,7 @@ final class Compartir
     public static function resumen(int $cid, string $periodo): array
     {
         $host = 'https://' . (($_SERVER['HTTP_HOST'] ?? '') ?: 'clientes.tmestudio.com.ar');
-        $vence = strtotime('+' . self::DIAS . ' days 23:59:59');
+        $vence = time() + self::DIAS * 86400;   // exacto al segundo: cada link es distinto y WhatsApp no reusa una vista previa vieja;
         $link = $host . '/compartido.php?' . http_build_query(['c' => $cid, 'p' => $periodo, 'v' => $vence, 't' => Crypto::firmar("resumen|$cid|$periodo|$vence")]);
         $rs = (string)(Db::one('SELECT razon_social FROM clientes WHERE id=?', [$cid])['razon_social'] ?? '');
         $texto = 'Hola ' . EnvioEvolucion::nombre($rs) . ', te compartimos tu resumen impositivo de cierre de ' . mb_strtolower(Resumen::mesCierre($periodo)) . '.';
@@ -44,7 +44,7 @@ final class Compartir
     public static function evolucion(int $cid, array $p, string $periodo): array
     {
         $host = 'https://' . (($_SERVER['HTTP_HOST'] ?? '') ?: 'clientes.tmestudio.com.ar');
-        $vence = strtotime('+' . self::DIAS . ' days 23:59:59');
+        $vence = time() + self::DIAS * 86400;   // exacto al segundo: cada link es distinto y WhatsApp no reusa una vista previa vieja;
         $q = self::codificarEvo($p);
         $link = $host . '/compartido.php?' . http_build_query(['k' => 'evo', 'c' => $cid, 'q' => $q, 'v' => $vence, 't' => Crypto::firmar("evo|$cid|$q|$vence")]);
         $rs = (string)(Db::one('SELECT razon_social FROM clientes WHERE id=?', [$cid])['razon_social'] ?? '');
