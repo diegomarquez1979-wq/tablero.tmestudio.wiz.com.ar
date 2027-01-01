@@ -27,7 +27,10 @@ if (!$cli) { http_response_code(404); exit('No se encontró el resumen.'); }
 
 // Con &pdf=1: el PDF. Sin él: una página mínima con el logo y el título (WhatsApp, también el de la PC y el Web, la lee
 // para armar la vista previa) que en el navegador pasa sola al PDF.
-if (($_GET['pdf'] ?? '') === '1') {
+// Una persona que toca el link (navegación hecha por el usuario: Sec-Fetch-User ?1) recibe el PDF directo. Lo que arma
+// la vista previa (WhatsApp, también el de la PC y el Web, que cargan la página de fondo) recibe la página con el logo.
+$porPersona = ($_SERVER['HTTP_SEC_FETCH_USER'] ?? '') === '?1' && ($_SERVER['HTTP_SEC_FETCH_DEST'] ?? 'document') === 'document';
+if (($_GET['pdf'] ?? '') === '1' || $porPersona) {
     try {
         if ($k === 'evo') {
             $cliE = TM\Db::one('SELECT * FROM clientes WHERE id=?', [$c]);
@@ -72,5 +75,5 @@ header('Content-Type: text/html; charset=UTF-8');
 <meta property="og:image:width" content="600"><meta property="og:image:height" content="600">
 <meta property="og:locale" content="es_AR">
 <meta name="twitter:card" content="summary">
-<script>location.replace(<?= json_encode('?' . http_build_query(array_filter(['k' => $k === 'evo' ? 'evo' : null, 'c' => $c, 'p' => $p ?: null, 'q' => $qe ?: null, 'v' => $v, 't' => $t, 'pdf' => 1]))) ?>);</script>
-</head><body style="font-family:sans-serif;color:#13283f;padding:24px"><p>Abriendo el resumen… Si no se abre, <a href="?<?= $e(http_build_query(array_filter(['k' => $k === 'evo' ? 'evo' : null, 'c' => $c, 'p' => $p ?: null, 'q' => $qe ?: null, 'v' => $v, 't' => $t, 'pdf' => 1]))) ?>">tocá acá</a>.</p></body></html>
+<script>if (document.visibilityState === 'visible' && document.hasFocus()) location.replace(<?= json_encode('?' . http_build_query(array_filter(['k' => $k === 'evo' ? 'evo' : null, 'c' => $c, 'p' => $p ?: null, 'q' => $qe ?: null, 'v' => $v, 't' => $t, 'pdf' => 1]))) ?>);</script>
+</head><body style="font-family:sans-serif;color:#13283f;padding:24px"><p>Abriendo el resumen… Si no se abre, <a style="font-weight:700" href="?<?= $e(http_build_query(array_filter(['k' => $k === 'evo' ? 'evo' : null, 'c' => $c, 'p' => $p ?: null, 'q' => $qe ?: null, 'v' => $v, 't' => $t, 'pdf' => 1]))) ?>">tocá acá</a>.</p></body></html>
