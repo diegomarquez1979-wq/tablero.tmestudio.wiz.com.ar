@@ -11,6 +11,11 @@ final class Novedades
 {
     /** [versión, fecha (Y-m-d), título, [ítems]] — la más nueva primero. */
     public const LISTA = [
+        ['1.83', '2027-01-01', 'Campanita con vencimientos y actividad del equipo', [
+            'La campanita tiene tres pestañas: «Novedades» (las del sistema, como hasta ahora), «Vencimientos» y «Actividad».',
+            'Vencimientos: lo que vence hoy y lo vencido sin cerrar (impuestos y tareas de sueldos del mes actual y el anterior), con el responsable. Cada uno lleva a la ficha del cliente. El número rojo sobre la campanita es la cantidad.',
+            'Actividad: lo que cerró a mano cada persona del estudio en los últimos 7 días, con quién y cuándo. El punto rojo avisa cuando hay cierres de otros que todavía no viste.',
+        ]],
         ['1.82', '2027-01-01', 'Evolución semanal por WhatsApp', [
             'En la ficha del cliente, en «Evolución de facturación por mail», está «Compartir por WhatsApp» (app de la PC o WhatsApp Web): manda lo mismo que el mail de la última semana.',
             'En el celular, el mail de evolución semanal y el resumen impositivo del portal entran en la pantalla sin scroll horizontal (en el resumen se ocultan los centavos en pantallas chicas; el PDF los mantiene).',

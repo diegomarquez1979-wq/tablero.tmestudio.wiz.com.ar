@@ -114,6 +114,22 @@ function layout_top(string $titulo, ?array $user = null): void
   .campana .panel .v b { font-size:13.5px } .campana .panel .v .f { color:var(--mut); font-size:12px }
   .campana .panel ul { margin:6px 0 0; padding-left:18px; font-size:13px; line-height:1.45; color:var(--tx) }
   .campana .panel .todas { display:block; padding:10px 16px; font-size:13px; text-align:center }
+  .campana .panel { width:min(400px, 94vw) }
+  .campana .cnt { position:absolute; top:3px; right:1px; min-width:17px; height:17px; padding:0 4px; border-radius:9px; background:#d92d20; color:#fff; font-size:10.5px; font-weight:700; line-height:17px; text-align:center; box-shadow:0 0 0 2px #fff }
+  .campana .cnt:not([hidden]) ~ .punto { display:none }
+  .campana .tabs-c { display:flex; gap:4px; padding:10px 10px 0; border-bottom:1px solid var(--line2); position:sticky; top:0; background:#fff; z-index:1 }
+  .campana .tabs-c button { border:0; background:none; font:inherit; font-size:13px; font-weight:600; color:var(--mut); padding:7px 8px 9px; cursor:pointer; border-bottom:2px solid transparent; display:flex; align-items:center; gap:5px; white-space:nowrap }
+  .campana .tabs-c button.on { color:var(--tx); border-bottom-color:var(--tm-blue, #2a65a3) }
+  .campana .tabs-c .n { font-style:normal; font-size:11px; font-weight:700; background:#eef1f5; color:var(--mut); border-radius:9px; padding:1px 6px }
+  .campana .tabs-c .n.rojo { background:#d92d20; color:#fff } .campana .tabs-c .n.ambar { background:#fdf0e1; color:#c2600d }
+  .campana .panel .sub { padding:10px 16px 4px; font-size:11px; font-weight:700; color:var(--mut); text-transform:uppercase; letter-spacing:.03em }
+  .campana .panel .cv { display:block; padding:9px 16px; border-bottom:1px solid var(--line2); text-decoration:none; color:var(--tx); font-size:13px; line-height:1.4 }
+  .campana .panel .cv:hover { background:#f7f9fb }
+  .campana .panel .cv b { display:block; font-size:13.5px } .campana .panel .cv .per { font-weight:500; color:var(--mut) }
+  .campana .panel .cv .cl { display:block } .campana .panel .cv .f { display:block; color:var(--mut); font-size:12px; margin-top:2px }
+  .campana .panel .tg { display:inline-block; font-weight:700; font-size:11px; padding:1px 6px; border-radius:3px }
+  .campana .panel .t-hoy { background:#fdf0e1; color:#c2600d } .campana .panel .t-venc { background:#fbeceb; color:#b5291e } .campana .panel .t-ok { background:#e7f5ec; color:#1a7e44 }
+  .campana .panel .vacio { padding:24px 16px; margin:0; text-align:center; color:var(--mut); font-size:13px }
   .usuario summary { list-style:none; display:flex; align-items:center; gap:10px; cursor:pointer; padding:4px; border-radius:8px; color:var(--mut); font-size:13px }
   .usuario summary::-webkit-details-marker { display:none }
   .usuario summary:hover { background:#f2f4f7 }
@@ -247,23 +263,51 @@ function layout_top(string $titulo, ?array $user = null): void
   <div class="der">
   <?php if ($rol !== 'cliente'): $hayNov = TM\Novedades::hayNuevas((int)$user['uid']); ?>
   <details class="campana" id="campana">
-    <summary aria-label="Novedades del tablero" title="Novedades del tablero · versión <?= h(TM\Novedades::actual()) ?>"><?= icono('campana', 19) ?><?php if ($hayNov): ?><span class="punto"></span><?php endif ?></summary>
+    <summary aria-label="Notificaciones" title="Notificaciones"><?= icono('campana', 19) ?><span class="cnt" hidden></span><?php if ($hayNov): ?><span class="punto"></span><?php endif ?></summary>
     <div class="panel">
-      <div class="cab"><b>Novedades del tablero</b><span style="color:var(--mut);font-size:12px">versión <?= h(TM\Novedades::actual()) ?></span></div>
-      <?php foreach (array_slice(TM\Novedades::LISTA, 0, 3) as [$nv, $nf, $nt, $ni]): ?>
-      <div class="v"><b>Versión <?= h($nv) ?> · <?= h($nt) ?></b><div class="f"><?= h(date('d/m/Y', strtotime($nf))) ?></div>
-        <ul><?php foreach ($ni as $it): ?><li><?= h($it) ?></li><?php endforeach ?></ul></div>
-      <?php endforeach ?>
-      <a class="todas" href="novedades.php">Ver todas las novedades</a>
+      <div class="tabs-c" role="tablist">
+        <button type="button" class="on" data-t="nov">Novedades<?php if ($hayNov): ?> <i class="n rojo">nuevo</i><?php endif ?></button>
+        <button type="button" data-t="venc">Vencimientos <i class="n" id="c-venc">…</i></button>
+        <button type="button" data-t="act">Actividad <i class="n" id="c-act">…</i></button>
+      </div>
+      <div data-tab="nov">
+        <?php foreach (array_slice(TM\Novedades::LISTA, 0, 3) as [$nv, $nf, $nt, $ni]): ?>
+        <div class="v"><b>Versión <?= h($nv) ?> · <?= h($nt) ?></b><div class="f"><?= h(date('d/m/Y', strtotime($nf))) ?></div>
+          <ul><?php foreach ($ni as $it): ?><li><?= h($it) ?></li><?php endforeach ?></ul></div>
+        <?php endforeach ?>
+        <a class="todas" href="novedades.php">Ver todas las novedades</a>
+      </div>
+      <div id="campana-dyn"><p class="vacio" data-tab="venc" hidden>Cargando…</p><p class="vacio" data-tab="act" hidden>Cargando…</p></div>
     </div>
   </details>
-  <?php if ($hayNov): ?><script>
-    document.getElementById('campana').addEventListener('toggle', function () {
-      if (!this.open || this.dataset.visto) return; this.dataset.visto = '1';
-      var f = new FormData(); f.append('csrf', <?= json_encode($_SESSION['csrf'] ?? '') ?>);
-      fetch('novedades.php', { method: 'POST', body: f }).then(function () { var p = document.querySelector('#campana .punto'); if (p) p.remove(); });
-    });
-  </script><?php endif ?>
+  <script>
+  (function () {
+    var c = document.getElementById('campana'), csrf = <?= json_encode($_SESSION['csrf'] ?? '') ?>, hayNov = <?= $hayNov ? 'true' : 'false' ?>, nuevas = 0, tab = 'nov';
+    function post(u) { var f = new FormData(); f.append('csrf', csrf); return fetch(u, { method: 'POST', body: f }); }
+    function punto() { var p = c.querySelector('.punto'); if (!hayNov && !nuevas && p) p.remove(); if ((hayNov || nuevas) && !p) { p = document.createElement('span'); p.className = 'punto'; c.querySelector('summary').appendChild(p); } }
+    function mostrar(t) {
+      tab = t;
+      c.querySelectorAll('.tabs-c button').forEach(function (b) { b.classList.toggle('on', b.dataset.t === t); });
+      c.querySelectorAll('.panel [data-tab]').forEach(function (d) { d.hidden = d.dataset.tab !== t; });
+    }
+    function ver(t) {
+      mostrar(t);
+      if (t === 'nov' && hayNov) { hayNov = false; post('novedades.php'); var r = c.querySelector('.tabs-c .rojo'); if (r) r.remove(); punto(); }
+      if (t === 'act' && nuevas) { nuevas = 0; post('campana.php'); document.getElementById('c-act').classList.remove('rojo'); punto(); }
+    }
+    c.querySelectorAll('.tabs-c button').forEach(function (b) { b.addEventListener('click', function () { ver(b.dataset.t); }); });
+    c.addEventListener('toggle', function () { if (this.open) ver(tab); });
+    fetch('campana.php', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
+      document.getElementById('campana-dyn').innerHTML = d.html;
+      document.getElementById('c-venc').textContent = d.venc;
+      if (d.venc) document.getElementById('c-venc').classList.add(d.hoy ? 'rojo' : 'ambar');
+      var ca = document.getElementById('c-act'); ca.textContent = d.act; nuevas = d.nuevas; if (nuevas) ca.classList.add('rojo');
+      var cnt = c.querySelector('.cnt'); if (d.venc) { cnt.textContent = d.venc > 99 ? '99+' : d.venc; cnt.hidden = false; cnt.title = d.venc + ' vencimientos de hoy o vencidos sin cerrar'; }
+      if (c.open) ver(tab); else if (!hayNov) mostrar(d.venc ? 'venc' : (nuevas ? 'act' : 'nov')); else mostrar('nov');
+      punto();
+    }).catch(function () {});
+  })();
+  </script>
   <?php endif ?>
   <details class="usuario">
     <?php if ($rol === 'cliente' && $cuentaAct): ?>
